@@ -50,7 +50,7 @@ resource "bizkit_analytics_funnel" "signup" {
 Required:
 
 - `kind` (String) `page` for a pageview or `event` for a custom event.
-- `match` (String) A page path (exact, or a prefix ending in `*`) or an event name. Write non-ASCII paths percent-encoded, as bizkit stores them.
+- `match` (String) A page path (exact, or a prefix ending in `*`) or an event name. Write paths percent-encoded and without `.` or `..` segments, as bizkit stores them.
 
 ## Import
 

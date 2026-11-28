@@ -3,26 +3,39 @@
 // Names match dev/tofu/main.tf. Reads BIZKIT_ENDPOINT, BIZKIT_API_KEY,
 // BIZKIT_WORKSPACE_ID and TOFU_MANAGED (the `tofu state list` output, whose
 // addresses it skips).
+import { readFileSync } from 'node:fs'
+
 const { BIZKIT_ENDPOINT: endpoint, BIZKIT_API_KEY: key, BIZKIT_WORKSPACE_ID: ws } = process.env
 const managed = new Set((process.env.TOFU_MANAGED ?? '').split('\n').filter(Boolean))
+const config = readFileSync(new URL('../dev/tofu/main.tf', import.meta.url), 'utf8')
 
-// The answer's body, or null for a 404.
-async function fetchJson(path) {
+// Whether main.tf still declares the address, so a row whose resource
+// left the config (a site can't be deleted) gets no import block, which
+// would fail the apply. A for_each key counts when main.tf quotes it.
+function declared(to) {
+  const [, type, name, key] = to.match(/^(\w+)\.(\w+)(?:\["(.+)"\])?$/) ?? []
+  return config.includes(`resource "${type}" "${name}"`) && (!key || config.includes(`"${key}"`))
+}
+
+// The answer's body, or null for a 404 when `missingOk` (a project
+// without an analytics site). Any other failure throws, so a wrong path
+// never reads as "no rows" and makes duplicates.
+async function fetchJson(path, missingOk = false) {
   const res = await fetch(`${endpoint}/api/v1/workspaces/${ws}${path}`, {
     headers: { authorization: `Bearer ${key}` },
   })
-  if (res.status === 404) return null
+  if (missingOk && res.status === 404) return null
   if (!res.ok) throw new Error(`GET ${path}: ${res.status} ${await res.text()}`)
   return res.json()
 }
 
 async function get(path) {
-  return (await fetchJson(path))?.items ?? []
+  return (await fetchJson(path)).items
 }
 
 const blocks = []
 const adopt = (to, id) => {
-  if (!managed.has(to)) blocks.push(`import {\n  to = ${to}\n  id = "${id}"\n}\n`)
+  if (!managed.has(to) && declared(to)) blocks.push(`import {\n  to = ${to}\n  id = "${id}"\n}\n`)
 }
 
 const projects = await get('/projects?limit=500')
@@ -76,7 +89,7 @@ const analytics = {
 }
 for (const [slug, want] of Object.entries(analytics)) {
   const project = projects.find((p) => p.slug === slug)
-  if (!project || !(await fetchJson(`/analytics/site?project_id=${project.id}`))) continue
+  if (!project || !(await fetchJson(`/analytics/site?project_id=${project.id}`, true))) continue
   adopt(`bizkit_analytics_site.${slug}`, project.id)
   const q = `?project_id=${project.id}`
   const byName = (items, name) => items.find((item) => item.name === name)

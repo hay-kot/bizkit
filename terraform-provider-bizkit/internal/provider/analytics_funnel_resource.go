@@ -94,9 +94,9 @@ func (r *analyticsFunnelResource) Schema(_ context.Context, _ resource.SchemaReq
 						Validators: []validator.String{stringvalidator.OneOf("page", "event")},
 					},
 					"match": schema.StringAttribute{
-						Required: true, Validators: []validator.String{trimmed()},
+						Required: true, Validators: []validator.String{trimmed(), storedPath()},
 						MarkdownDescription: "A page path (exact, or a prefix ending in `*`) or an event name. " +
-							"Write non-ASCII paths percent-encoded, as bizkit stores them.",
+							"Write paths percent-encoded and without `.` or `..` segments, as bizkit stores them.",
 					},
 				}},
 			},

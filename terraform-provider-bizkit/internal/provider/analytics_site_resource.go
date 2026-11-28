@@ -71,7 +71,7 @@ func (r *analyticsSiteResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"hostnames": schema.SetAttribute{
 				ElementType: types.StringType, Optional: true, Computed: true, Default: setdefault.StaticValue(emptySet),
-				Validators:          []validator.Set{lowercaseElements()},
+				Validators:          []validator.Set{lowercaseElements(), hostnamePattern()},
 				MarkdownDescription: "Hostnames the snippet may send from, exact or `*.example.com`, in lower case. Empty allows any host.",
 			},
 			"identity_mode": schema.StringAttribute{
@@ -126,8 +126,11 @@ func (r *analyticsSiteResource) Create(ctx context.Context, req resource.CreateR
 	}
 	s, err := r.client.UpdateSite(ctx, r.settings(ctx, plan, &resp.Diagnostics))
 	if err != nil {
-		// The site exists now, so the next apply gets the 409 that says to import it.
-		apiError(&resp.Diagnostics, "set the analytics site settings", err)
+		// No state on purpose: a tainted site would be replaced, and the
+		// create of that replace is a 409, as the API can't delete it.
+		resp.Diagnostics.AddError("Couldn't set the analytics site settings",
+			err.Error()+"\n\nAnalytics is on for the project now. Fix the settings, then import the site: "+
+				"tofu import <address> "+plan.ProjectID.ValueString())
 		return
 	}
 	plan.fill(ctx, s, &resp.Diagnostics)

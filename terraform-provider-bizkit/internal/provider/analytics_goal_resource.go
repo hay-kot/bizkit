@@ -68,7 +68,7 @@ func (r *analyticsGoalResource) Schema(_ context.Context, _ resource.SchemaReque
 				Validators: []validator.String{stringvalidator.OneOf("page", "event")},
 			},
 			"match": schema.StringAttribute{
-				Required: true, PlanModifiers: replace, Validators: []validator.String{trimmed()},
+				Required: true, PlanModifiers: replace, Validators: []validator.String{trimmed(), storedPath()},
 				MarkdownDescription: "A page path starting with `/` (`/signup/done`) or an event name (`signup_completed`).",
 			},
 			"created_at": schema.StringAttribute{

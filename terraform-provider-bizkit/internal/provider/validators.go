@@ -129,3 +129,89 @@ func (jsonObjectValidator) ValidateString(_ context.Context, req validator.Strin
 			"Write the value as one JSON object, for example with jsonencode({...}).")
 	}
 }
+
+// storedPath rejects a page path ("/..." values only; event names pass)
+// that bizkit would rewrite when it stores it: non-ASCII or characters a
+// URL path escapes, "?" and "#" (which end a path), "\" (which a URL
+// parser reads as "/"), or "." and ".." segments, which it resolves.
+func storedPath() validator.String { return storedPathValidator{} }
+
+type storedPathValidator struct{}
+
+func (storedPathValidator) Description(context.Context) string {
+	return "a page path in the form bizkit stores it"
+}
+
+func (v storedPathValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (storedPathValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	p := req.ConfigValue.ValueString()
+	if !strings.HasPrefix(p, "/") {
+		return
+	}
+	for _, segment := range strings.Split(p, "/") {
+		if segment == "." || segment == ".." {
+			resp.Diagnostics.AddAttributeError(req.Path, "Path has dot segments",
+				"bizkit resolves . and .. in "+p+"; write the resolved path.")
+			return
+		}
+	}
+	for _, r := range p {
+		if r <= ' ' || r > '~' || strings.ContainsRune("\"<>`{}?#\\", r) {
+			resp.Diagnostics.AddAttributeError(req.Path, "Path isn't percent-encoded",
+				"bizkit stores "+p+" percent-encoded, as a browser sends it (/über is /%C3%BCber); write it that way.")
+			return
+		}
+	}
+}
+
+// hostnamePattern rejects hostnames the API refuses: it takes a hostname
+// or "*." and a hostname, labels of letters, digits and inner hyphens.
+func hostnamePattern() validator.Set { return hostnameValidator{} }
+
+type hostnameValidator struct{}
+
+var hostLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+func (hostnameValidator) Description(context.Context) string {
+	return "every value is a hostname, or *. and a hostname"
+}
+
+func (v hostnameValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (hostnameValidator) ValidateSet(ctx context.Context, req validator.SetRequest, resp *validator.SetResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	var values []types.String
+	resp.Diagnostics.Append(req.ConfigValue.ElementsAs(ctx, &values, false)...)
+	for _, v := range values {
+		if v.IsUnknown() || v.IsNull() {
+			continue
+		}
+		if !isHostnamePattern(v.ValueString()) {
+			resp.Diagnostics.AddAttributeError(req.Path, "Invalid hostname",
+				v.ValueString()+" must be a hostname, or *. and a hostname.")
+		}
+	}
+}
+
+func isHostnamePattern(pattern string) bool {
+	host := strings.TrimPrefix(pattern, "*.")
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if !hostLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
