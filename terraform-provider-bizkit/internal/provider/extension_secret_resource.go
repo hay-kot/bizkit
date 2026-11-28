@@ -49,7 +49,7 @@ func (r *extensionSecretResource) Metadata(_ context.Context, req resource.Metad
 func (r *extensionSecretResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A project secret that async scripts read as `ctx.secrets.<NAME>`. Needs an API key with `extensions:write`, " +
+		MarkdownDescription: "A project secret that async scripts read as `ctx.secrets.<NAME>`. Needs an API key with `extensions:admin`, " +
 			"and an instance with a secrets key (`secrets_key_env`). The value is in the state, so keep the state safe. " +
 			"bizkit never returns it: a value changed outside OpenTofu shows no diff, and one the instance key can't open is put again on the next apply.",
 		Attributes: map[string]schema.Attribute{

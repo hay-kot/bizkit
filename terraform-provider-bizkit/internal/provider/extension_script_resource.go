@@ -83,7 +83,7 @@ func (r *extensionScriptResource) Schema(_ context.Context, _ resource.SchemaReq
 	emptySet, _ := types.SetValue(types.StringType, nil)
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A workspace script that runs at a hook point, such as `forms.submission_created`. " +
-			"Needs an API key with `extensions:write`. A sync point takes one script per entity: " +
+			"Needs an API key with `extensions:admin`. A sync point takes one script per entity: " +
 			"a second script naming the same entity, or a second one for every entity, fails with a 409.",
 		Attributes: map[string]schema.Attribute{
 			"id":         schema.StringAttribute{Computed: true, MarkdownDescription: "The script ID.", PlanModifiers: keep},
