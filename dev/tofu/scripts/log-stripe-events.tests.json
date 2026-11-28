@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Logs the event type",
+    "input": {
+      "endpoint": {
+        "id": "0190a5f0-0000-7000-8000-000000000004",
+        "name": "Stripe",
+        "project_id": "0190a5f0-0000-7000-8000-000000000002"
+      },
+      "request": {
+        "id": "0190a5f0-0000-7000-8000-000000000005",
+        "method": "POST",
+        "query": null,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "content_type": "application/json",
+        "body": "{\"type\":\"payment_intent.succeeded\"}",
+        "json": {
+          "type": "payment_intent.succeeded"
+        },
+        "received_at": "2026-01-01T00:00:00Z"
+      }
+    },
+    "expect": {
+      "type": "payment_intent.succeeded"
+    }
+  }
+]

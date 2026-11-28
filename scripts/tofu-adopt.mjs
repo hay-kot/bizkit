@@ -61,7 +61,30 @@ if (website) {
   ]) {
     if (row) adopt(to, row.id)
   }
+
+  const newsletter = byName(lists, 'Newsletter')
+  if (newsletter) {
+    const sequences = await get(`/mailing/sequences?list_id=${newsletter.id}`)
+    const welcome = byName(sequences, 'Welcome series')
+    if (welcome) adopt('bizkit_mailing_sequence.welcome', welcome.id)
+  }
+
+  // Script names by the keys dev/tofu/main.tf gives them.
+  const scripts = await get(`/extensions/scripts${q}`)
+  for (const [key, name] of Object.entries({
+    post_to_discord: 'Post to Discord',
+    block_casino_spam: 'Block casino spam',
+    email_new_leads: 'Email new leads',
+    log_stripe_events: 'Log Stripe events',
+    welcome_new_signups: 'Welcome new signups',
+  })) {
+    const row = byName(scripts, name)
+    if (row) adopt(`bizkit_extension_script.this["${key}"]`, row.id)
+  }
 }
+
+// Features always exist: a workspace with no row has every feature on.
+adopt('bizkit_workspace_features.this', ws)
 
 // Analytics, with the names dev/tofu/main.tf gives its insights and
 // dashboards per project.

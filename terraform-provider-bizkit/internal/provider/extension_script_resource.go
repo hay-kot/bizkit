@@ -109,7 +109,7 @@ func (r *extensionScriptResource) Schema(_ context.Context, _ resource.SchemaReq
 					"Unset on create, the server adds one case on the point's sample input.",
 			},
 			"sync":      schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the point runs inside the request.", PlanModifiers: keepBool},
-			"available": schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the point exists in this build; a script for a missing point never runs."},
+			"available": schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the point exists in this build; a script for a missing point never runs.", PlanModifiers: keepBool},
 			"created_at": schema.StringAttribute{
 				Computed: true, MarkdownDescription: "When it was made (RFC 3339).", PlanModifiers: keep,
 			},

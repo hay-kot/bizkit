@@ -531,6 +531,21 @@ mod tests {
         );
         dev(&args, &Context::default(), &mut Vec::new()).await.unwrap();
         assert_eq!(counts().await, first, "a second run changes nothing and queues no mail");
+
+        // The dev stack's OpenTofu config makes the welcome sequence with
+        // its steps and no runs; the seed adds the runs to its steps.
+        let db = bizkit_core::db::Db::open(&data_dir.join("bizkit.db")).await.unwrap();
+        let mut tx = db.write().await.unwrap();
+        for sql in [
+            "DELETE FROM mailing_deliveries WHERE enrollment_id IS NOT NULL",
+            "DELETE FROM mailing_enrollments",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        db.close().await;
+        dev(&args, &Context::default(), &mut Vec::new()).await.unwrap();
+        assert_eq!(counts().await, first, "the sequence made elsewhere gets its runs back");
     }
 
     #[cfg(feature = "analytics")]
