@@ -5,9 +5,9 @@
 # `bizkit dev seed-demo`. Safe to run again. svx runs it as the `seed`
 # service; run it by hand with `svx exec -- scripts/seed-dev.sh`.
 #
-# A stack seeded before the OpenTofu step already has the demo rows. On the
-# first apply (no state yet) this adopts them with generated import blocks
-# instead of making duplicates.
+# A stack seeded before dev/tofu managed a row already has it. Each run
+# adopts such rows with generated import blocks instead of making
+# duplicates, skipping the addresses already in state.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -47,11 +47,13 @@ export TF_IN_AUTOMATION=1
 tofu() { mise exec -- tofu -chdir="$config_dir" "$@"; }
 
 trap 'rm -f "$adopt"' EXIT
-if [[ ! -s "$state_dir/terraform.tfstate" ]]; then
-  log "looking for demo rows to adopt"
-  node "$root/scripts/tofu-adopt.mjs" >"$adopt"
-  [[ -s "$adopt" ]] || rm -f "$adopt"
+managed=""
+if [[ -s "$state_dir/terraform.tfstate" ]]; then
+  managed="$(tofu state list -state="$state_dir/terraform.tfstate")"
 fi
+log "looking for demo rows to adopt"
+TOFU_MANAGED="$managed" node "$root/scripts/tofu-adopt.mjs" >"$adopt"
+[[ -s "$adopt" ]] || rm -f "$adopt"
 
 log "applying dev/tofu"
 # dev_overrides needs no `tofu init`. The state lives with the stack, so

@@ -39,3 +39,22 @@ func TestCanonicalURL(t *testing.T) {
 		}
 	}
 }
+
+func TestStoredPathAndHostnameRules(t *testing.T) {
+	for p, ok := range map[string]bool{
+		"/pricing": true, "/blog/*": true, "/%C3%BCber-uns": true, "signup_completed": true,
+		"/über-uns": false, "/a/./b": false, "/a/../b": false, "/a b": false, "/a?b": false, `/a\\b`: false,
+	} {
+		if validate(storedPath(), p) != ok {
+			t.Errorf("storedPath(%q) valid = %v, want %v", p, !ok, ok)
+		}
+	}
+	for host, ok := range map[string]bool{
+		"example.com": true, "*.example.com": true, "localhost": true, "a-b.example.co.uk": true,
+		"": false, "*.": false, "bad..host": false, "-a.com": false, "example.com:8080": false,
+	} {
+		if isHostnamePattern(host) != ok {
+			t.Errorf("isHostnamePattern(%q) = %v", host, !ok)
+		}
+	}
+}

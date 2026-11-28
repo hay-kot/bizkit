@@ -41,7 +41,7 @@ func (p *bizkitProvider) Schema(_ context.Context, _ provider.SchemaRequest, res
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages one bizkit workspace's configuration with a workspace API key. " +
 			"The key's scopes decide which resources it can manage: most need `<area>:write`, " +
-			"and mailing lists need `mailing:admin`.",
+			"and mailing lists, analytics sites and analytics goals need `<area>:admin`.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "The bizkit base URL, such as `https://bizkit.example.com`. Defaults to `BIZKIT_ENDPOINT`.",
@@ -103,6 +103,11 @@ func (p *bizkitProvider) Resources(context.Context) []func() resource.Resource {
 		newFormResource,
 		newWebhookEndpointResource,
 		newMailingListResource,
+		newAnalyticsSiteResource,
+		newAnalyticsGoalResource,
+		newAnalyticsFunnelResource,
+		newAnalyticsInsightResource,
+		newAnalyticsDashboardResource,
 	}
 }
 

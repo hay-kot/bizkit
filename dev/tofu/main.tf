@@ -75,3 +75,139 @@ resource "bizkit_mailing_list" "updates" {
   footer        = "Tallyho, 1 Main Street, Springfield"
   double_opt_in = false
 }
+
+# Analytics. The seed adds events and people to these rows and skips its
+# own site, goal, funnel and insight rows once they exist, so keep the
+# names in step with crates/bizkit-analytics/src/seed.rs and seed/usage.rs.
+
+resource "bizkit_analytics_site" "website" {
+  project_id    = bizkit_project.this["website"].id
+  identity_mode = "after_identify"
+  # localhost is the demo site (`bizkit dev demo-site`).
+  hostnames = ["example.com", "www.example.com", "localhost"]
+}
+
+resource "bizkit_analytics_site" "docs" {
+  project_id = bizkit_project.this["docs"].id
+}
+
+resource "bizkit_analytics_site" "bizkit" {
+  project_id    = bizkit_project.this["bizkit"].id
+  identity_mode = "always"
+}
+
+resource "bizkit_analytics_goal" "signup" {
+  project_id = bizkit_analytics_site.website.project_id
+  name       = "Signup"
+  kind       = "event"
+  match      = "signup_completed"
+}
+
+resource "bizkit_analytics_goal" "pricing" {
+  project_id = bizkit_analytics_site.website.project_id
+  name       = "Viewed pricing"
+  kind       = "page"
+  match      = "/pricing"
+}
+
+resource "bizkit_analytics_funnel" "signup" {
+  project_id = bizkit_analytics_site.website.project_id
+  name       = "Signup"
+  steps = [
+    { kind = "page", match = "/" },
+    { kind = "page", match = "/pricing" },
+    { kind = "event", match = "signup_started" },
+    { kind = "event", match = "signup_completed" },
+  ]
+}
+
+resource "bizkit_analytics_funnel" "onboarding" {
+  project_id = bizkit_analytics_site.website.project_id
+  name       = "Onboarding"
+  steps = [
+    { kind = "event", match = "signup_completed" },
+    { kind = "event", match = "project_created" },
+    { kind = "event", match = "invite_sent" },
+    { kind = "event", match = "report_viewed" },
+  ]
+}
+
+locals {
+  # Insights by "<project>/<key>", with the tile width on the project's
+  # dashboard.
+  insights = {
+    "website/token_holders" = {
+      project = "website", name = "Token holders", width = 4, display = "auto"
+      query = {
+        kind      = "people"
+        filters   = [{ key = "api_tokens", op = "gt", value = 0 }]
+        breakdown = { source = "trait", key = "plan" }
+      }
+    }
+    "website/share_opening" = {
+      project = "website", name = "Share opening projects", width = 8, display = "number"
+      query   = { kind = "events", event = "project_opened", measure = "share" }
+    }
+    "website/opened_per_user" = {
+      project = "website", name = "Projects opened per user", width = 6, display = "auto"
+      query   = { kind = "events", event = "project_opened", measure = "per_user" }
+    }
+    "website/signups_by_plan" = {
+      project = "website", name = "Signups by plan", width = 6, display = "auto"
+      query = {
+        kind      = "events"
+        event     = "signup_completed"
+        breakdown = { source = "property", key = "plan" }
+      }
+    }
+    "bizkit/key_holders" = {
+      project = "bizkit", name = "API key holders", width = 4, display = "auto"
+      query = {
+        kind      = "people"
+        filters   = [{ key = "api_keys", op = "gt", value = 0 }]
+        breakdown = { source = "trait", key = "api_keys" }
+      }
+    }
+    "bizkit/share_creating_keys" = {
+      project = "bizkit", name = "Share creating API keys", width = 8, display = "bar"
+      query   = { kind = "events", event = "api_key_created", measure = "share" }
+    }
+    "bizkit/sign_ins" = {
+      project = "bizkit", name = "Sign-ins", width = 12, display = "auto"
+      query   = { kind = "events", event = "signed_in", measure = "users" }
+    }
+  }
+  # Tiles in layout order: each row fills 12 columns.
+  dashboards = {
+    website = {
+      name  = "API adoption"
+      tiles = ["website/token_holders", "website/share_opening", "website/opened_per_user", "website/signups_by_plan"]
+    }
+    bizkit = {
+      name  = "bizkit usage"
+      tiles = ["bizkit/key_holders", "bizkit/share_creating_keys", "bizkit/sign_ins"]
+    }
+  }
+  analytics_sites = {
+    website = bizkit_analytics_site.website
+    bizkit  = bizkit_analytics_site.bizkit
+  }
+}
+
+resource "bizkit_analytics_insight" "this" {
+  for_each   = local.insights
+  project_id = local.analytics_sites[each.value.project].project_id
+  name       = each.value.name
+  display    = each.value.display
+  query      = jsonencode(each.value.query)
+}
+
+resource "bizkit_analytics_dashboard" "this" {
+  for_each   = local.dashboards
+  project_id = local.analytics_sites[each.key].project_id
+  name       = each.value.name
+  tiles = [
+    for key in each.value.tiles :
+    { insight_id = bizkit_analytics_insight.this[key].id, width = local.insights[key].width }
+  ]
+}
