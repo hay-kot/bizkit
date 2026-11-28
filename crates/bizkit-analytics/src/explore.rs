@@ -297,6 +297,13 @@ pub(crate) fn props_of(text: Option<String>) -> Map<String, Value> {
     text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
+/// A person's display name from their stored traits, or none when they
+/// don't parse.
+pub(crate) fn display_of(traits: Option<&str>) -> Option<String> {
+    let traits: Map<String, Value> = serde_json::from_str(traits?).ok()?;
+    crate::people::display(&traits)
+}
+
 /// One stored event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub(crate) struct EventItem {
@@ -308,10 +315,24 @@ pub(crate) struct EventItem {
     pub(crate) name: String,
     /// The page path, when it came with a URL.
     pub(crate) path: Option<String>,
+    /// The page's host, lowercase, when it came with a URL.
+    pub(crate) host: Option<String>,
+    /// The referring site's host, when another site sent the visitor.
+    pub(crate) referrer_host: Option<String>,
+    /// The visitor's country, ISO 3166-1 alpha-2, when known.
+    pub(crate) country: Option<String>,
+    /// `desktop`, `mobile` or `tablet`, from the user agent.
+    pub(crate) device: Option<String>,
+    /// The browser family, from the user agent.
+    pub(crate) browser: Option<String>,
+    /// The operating system, from the user agent.
+    pub(crate) os: Option<String>,
     /// The identified person, if any.
     pub(crate) person_id: Option<PersonId>,
     /// The person's user ID, if identified.
     pub(crate) user_id: Option<String>,
+    /// The person's `email` trait, else their `name` trait.
+    pub(crate) display: Option<String>,
     /// Event properties.
     #[schema(value_type = Object)]
     pub(crate) props: Map<String, Value>,
@@ -349,8 +370,9 @@ impl Operation for EventsRecent {
         let before = input.before.unwrap_or(i64::MAX);
         let fetch = i64::from(limit) + 1;
         let rows = sqlx::query!(
-            r#"SELECT e.id AS "id!: i64", e.ts AS "ts: UnixMillis", e.name, e.path, e.props, e.source,
-                      p.id AS "person_id?: PersonId", p.user_id AS "user_id?"
+            r#"SELECT e.id AS "id!: i64", e.ts AS "ts: UnixMillis", e.name, e.path, e.host,
+                      e.referrer_host, e.country, e.device, e.browser, e.os, e.props, e.source,
+                      p.id AS "person_id?: PersonId", p.user_id AS "user_id?", p.traits AS "traits?"
                FROM analytics_events e
                LEFT JOIN analytics_people p ON p.id = substr(e.person, 3) AND substr(e.person, 1, 2) = 'p:'
                  AND p.workspace_id = e.workspace_id AND p.project_id = e.project_id
@@ -383,8 +405,15 @@ impl Operation for EventsRecent {
                 ts: row.ts,
                 name: row.name,
                 path: row.path,
+                host: row.host,
+                referrer_host: row.referrer_host,
+                country: row.country,
+                device: row.device,
+                browser: row.browser,
+                os: row.os,
                 person_id: row.person_id,
                 user_id: row.user_id,
+                display: display_of(row.traits.as_deref()),
                 props: props_of(row.props),
                 source: row.source,
             })

@@ -262,7 +262,8 @@ impl Operation for PeopleGet {
         // The cursor is the row ID, so the order must be too: concurrent
         // ingests can commit a later ts under a lower ID.
         let rows = sqlx::query!(
-            r#"SELECT id AS "id!: i64", ts AS "ts: UnixMillis", name, path, props, source
+            r#"SELECT id AS "id!: i64", ts AS "ts: UnixMillis", name, path, host, referrer_host,
+                      country, device, browser, os, props, source
                FROM analytics_events
                WHERE workspace_id = ? AND project_id = ? AND person = ? AND id < ?
                ORDER BY id DESC LIMIT ?"#,
@@ -274,6 +275,8 @@ impl Operation for PeopleGet {
         )
         .fetch_all(file.db.read())
         .await?;
+        let traits: Map<String, Value> = serde_json::from_str(&person.traits).unwrap_or_default();
+        let shown = display(&traits);
         let mut events: Vec<EventItem> = rows
             .into_iter()
             .map(|row| EventItem {
@@ -281,8 +284,15 @@ impl Operation for PeopleGet {
                 ts: row.ts,
                 name: row.name,
                 path: row.path,
+                host: row.host,
+                referrer_host: row.referrer_host,
+                country: row.country,
+                device: row.device,
+                browser: row.browser,
+                os: row.os,
                 person_id: Some(input.person_id),
                 user_id: Some(person.user_id.clone()),
+                display: shown.clone(),
                 props: props_of(row.props),
                 source: row.source,
             })
@@ -295,7 +305,7 @@ impl Operation for PeopleGet {
             id: input.person_id,
             project_id: person.project_id,
             user_id: person.user_id,
-            traits: serde_json::from_str(&person.traits).unwrap_or_default(),
+            traits,
             first_seen: person.first_seen,
             last_seen: person.last_seen,
             events,

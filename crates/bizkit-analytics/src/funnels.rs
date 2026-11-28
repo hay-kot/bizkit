@@ -23,10 +23,9 @@ use sqlx::SqliteExecutor;
 use utoipa::ToSchema;
 
 use crate::api::{Day, FunnelId, GoalKind, PersonId};
-use crate::explore::{EventItem, props_of};
+use crate::explore::{EventItem, display_of, props_of};
 use crate::files::Files;
 use crate::names;
-use crate::people::display;
 use crate::report::Scope;
 use crate::stats::{check_range, site_scope};
 
@@ -648,10 +647,14 @@ async fn dropoff_events(
     let rows = sqlx::query!(
         r#"SELECT w.rank AS "rank!: i64", w.id AS "id!: i64", w.ts AS "ts!: UnixMillis",
                   w.name AS "name!: String", w.path AS "path?: String", w.props AS "props?: String",
-                  w.source AS "source!: String",
+                  w.source AS "source!: String", w.host AS "host?: String",
+                  w.referrer_host AS "referrer_host?: String", w.country AS "country?: String",
+                  w.device AS "device?: String", w.browser AS "browser?: String",
+                  w.os AS "os?: String",
                   p.id AS "person_id?: PersonId", p.user_id AS "user_id?", p.traits AS "traits?"
            FROM (
              SELECT CAST(k.key AS INTEGER) AS rank, e.id, e.ts, e.name, e.path, e.props, e.source, e.person,
+                    e.host, e.referrer_host, e.country, e.device, e.browser, e.os,
                     ROW_NUMBER() OVER (PARTITION BY k.key ORDER BY e.ts, e.id) AS seq
              FROM json_each(?) AS k
              JOIN analytics_events AS e
@@ -691,17 +694,22 @@ async fn dropoff_events(
         if item.events.is_empty() {
             item.person_id = row.person_id;
             item.user_id.clone_from(&row.user_id);
-            item.display = row.traits.as_deref().and_then(|traits| {
-                serde_json::from_str(traits).ok().and_then(|traits| display(&traits))
-            });
+            item.display = display_of(row.traits.as_deref());
         }
         item.events.push(EventItem {
             id: row.id,
             ts: row.ts,
             name: row.name,
             path: row.path,
+            host: row.host,
+            referrer_host: row.referrer_host,
+            country: row.country,
+            device: row.device,
+            browser: row.browser,
+            os: row.os,
             person_id: row.person_id,
             user_id: row.user_id,
+            display: item.display.clone(),
             props: props_of(row.props),
             source: row.source,
         });

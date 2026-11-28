@@ -97,6 +97,23 @@ mod product {
         assert_eq!(page["items"].as_array().unwrap().len(), 4);
         assert_eq!(page["items"][0]["name"], "pageview", "newest first");
         assert!(page["items"][0]["person_id"].is_string());
+        let every =
+            s.get(&format!("events?project_id={}&from={DAY1}&to={DAY1}", s.project())).await;
+        let pageview_of = |user: &str| {
+            every["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["user_id"] == user && e["name"] == "pageview")
+                .unwrap()
+                .clone()
+        };
+        let ada_view = pageview_of("ada");
+        assert_eq!(
+            (ada_view["host"].as_str(), ada_view["path"].as_str(), ada_view["display"].as_str()),
+            (Some("x.test"), Some("/pricing"), Some("ada@x.test"))
+        );
+        assert_eq!(pageview_of("bob")["display"], Value::Null, "no traits, no display");
         let before = page["next_before"].as_i64().unwrap();
         let rest = s
             .get(&format!(

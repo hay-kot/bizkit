@@ -1,33 +1,34 @@
 <script setup lang="ts">
-import { Activity, Lightbulb, X } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { Activity, Columns3, Download, Lightbulb, RefreshCw, X } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AnalyticsShell from '@/components/analytics/AnalyticsShell.vue'
+import { eventsCsv, OPTIONAL_COLUMNS, useEventColumns } from '@/components/analytics/eventColumns'
+import EventPropertyFilter from '@/components/analytics/EventPropertyFilter.vue'
+import EventsTable from '@/components/analytics/EventsTable.vue'
 import { linkFromExplorer } from '@/components/analytics/insightDraft'
 import RangeToolbar from '@/components/analytics/RangeToolbar.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
-import CodeBlock from '@/components/ui/CodeBlock.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
 import Combobox from '@/components/ui/Combobox.vue'
 import DataTable from '@/components/ui/DataTable.vue'
-import DescriptionList from '@/components/ui/DescriptionList.vue'
-import DetailPanel from '@/components/ui/DetailPanel.vue'
 import PageSection from '@/components/ui/PageSection.vue'
+import Popover from '@/components/ui/Popover.vue'
+import Spinner from '@/components/ui/Spinner.vue'
 import TimeSeriesChart, { type ChartPoint } from '@/components/ui/TimeSeriesChart.vue'
 import { useReportRange } from '@/composables/useReportRange'
-import { formatDateTime, formatNumber, formatShortUtcDay, isPast } from '@/lib/format'
-import {
-  type EventFilter,
-  type EventItem,
-  RECENT_SHOWN,
-  useEventStats,
-  useRecentEvents,
-} from '@/queries/analytics'
+import { downloadText } from '@/lib/csv'
+import { formatNumber, formatShortUtcDay, isPast } from '@/lib/format'
+import { type EventFilter, useEventStats, useRecentEvents } from '@/queries/analytics'
 
 const props = defineProps<{ workspaceId: string; projectId: string; projectName: string }>()
 const route = useRoute()
 const router = useRouter()
 const { today, range } = useReportRange()
+
+/** The events ops take at most this many property filters. */
+const MAX_EXPLORER_FILTERS = 10
 
 /** The filter lives in the URL with the range: `?name=` and repeated `?prop=key=value`. */
 const filter = computed((): EventFilter => {
@@ -83,19 +84,9 @@ const selectedName = computed({
   set: (name: string) => setFilter({ ...filter.value, name: name || null }),
 })
 
-const propDraft = ref('')
-const propError = ref('')
-function addProp() {
-  const draft = propDraft.value.trim()
-  const at = draft.indexOf('=')
-  if (at < 1) {
-    propError.value = 'Write the filter as key=value.'
-    return
-  }
-  propError.value = ''
-  propDraft.value = ''
-  if (!filter.value.props.includes(draft)) {
-    setFilter({ ...filter.value, props: [...filter.value.props, draft] })
+function addProp(prop: string) {
+  if (!filter.value.props.includes(prop)) {
+    setFilter({ ...filter.value, props: [...filter.value.props, prop] })
   }
 }
 function removeProp(prop: string) {
@@ -120,36 +111,20 @@ const nameColumns = [
   { key: 'count', label: 'Count', class: 'text-right' },
   { key: 'users', label: 'Unique users', class: 'text-right' },
 ]
-const recentColumns = [
-  { key: 'time', label: 'Time' },
-  { key: 'name', label: 'Event' },
-  { key: 'person', label: 'Person', interactive: true },
-  { key: 'page', label: 'Page', interactive: true },
-  { key: 'props', label: 'Properties', interactive: true },
-]
+const { visible: visibleColumns, columns: recentColumns } = useEventColumns()
 
-function personPath(personId: string) {
-  return `/w/${props.workspaceId}/p/${props.projectId}/analytics/people/${personId}`
+function reload() {
+  void stats.refetch()
+  void recent.refetch()
 }
 
-function summarize(values: Record<string, unknown>): string {
-  return Object.entries(values)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`)
-    .join(', ')
+function exportCsv() {
+  downloadText(`events-${range.value.from}-${range.value.to}.csv`, eventsCsv(recent.items.value))
 }
 
-const viewing = ref<EventItem | null>(null)
-const viewingFacts = computed(() => {
-  const event = viewing.value
-  if (!event) return []
-  return [
-    { key: 'name', label: 'Event', value: event.name },
-    { key: 'time', label: 'Time', value: formatDateTime(event.ts) },
-    { key: 'page', label: 'Page', value: event.path ?? '—' },
-    { key: 'person', label: 'User ID', value: event.user_id ?? 'Anonymous' },
-    { key: 'source', label: 'Source', value: event.source === 'server' ? 'Server' : 'Browser' },
-  ]
-})
+function filterToEvent(name: string) {
+  setFilter({ ...filter.value, name })
+}
 </script>
 
 <template>
@@ -162,8 +137,43 @@ const viewingFacts = computed(() => {
     description="Custom events sent with bizkit.track or the server API."
   >
     <template #actions>
+      <button type="button" class="btn gap-1.5 btn-sm" @click="reload">
+        <RefreshCw class="size-4" aria-hidden="true" />Reload
+      </button>
+      <Popover label="Columns">
+        <template #trigger="{ toggle, controls, open }">
+          <button
+            type="button"
+            class="btn gap-1.5 btn-sm"
+            aria-haspopup="dialog"
+            :aria-expanded="open"
+            :aria-controls="controls"
+            @click="toggle"
+          >
+            <Columns3 class="size-4" aria-hidden="true" />Columns
+          </button>
+        </template>
+        <fieldset class="flex w-48 flex-col gap-2">
+          <legend class="mb-2 text-xs font-medium text-base-content/70">Show columns</legend>
+          <Checkbox
+            v-for="column in OPTIONAL_COLUMNS"
+            :key="column.key"
+            v-model="visibleColumns"
+            :value="column.key"
+            :label="column.label"
+          />
+        </fieldset>
+      </Popover>
+      <button
+        type="button"
+        class="btn gap-1.5 btn-sm"
+        :disabled="!recent.items.value.length"
+        @click="exportCsv"
+      >
+        <Download class="size-4" aria-hidden="true" />Export
+      </button>
       <RouterLink :to="saveAsInsight" class="btn gap-1.5 btn-sm">
-        <Lightbulb class="size-4" aria-hidden="true" />Save as insight
+        <Lightbulb class="size-4" aria-hidden="true" />Open as new insight
       </RouterLink>
     </template>
     <RangeToolbar v-model:range="range" :today="today">
@@ -176,18 +186,15 @@ const viewingFacts = computed(() => {
         size="toolbar"
         class="w-64"
       />
-      <form class="flex items-center gap-2" @submit.prevent="addProp">
-        <input
-          v-model="propDraft"
-          name="event-prop-filter"
-          class="input h-9 w-48"
-          placeholder="plan=pro"
-          aria-label="Property filter, key=value"
-        />
-        <button type="submit" class="btn h-9">Add filter</button>
-      </form>
+      <EventPropertyFilter
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :range="range"
+        :event="filter.name"
+        :disabled="filter.props.length >= MAX_EXPLORER_FILTERS"
+        @add="addProp"
+      />
     </RangeToolbar>
-    <p v-if="propError" class="text-sm text-error">{{ propError }}</p>
     <div v-if="filter.props.length" class="flex flex-wrap gap-2">
       <button
         v-for="prop in filter.props"
@@ -237,46 +244,27 @@ const viewingFacts = computed(() => {
 
     <PageSection
       title="Recent events"
-      :description="`The latest ${RECENT_SHOWN}, pageviews included unless you pick a name.`"
+      description="Newest first, pageviews included unless you pick a name."
     >
-      <DataTable
+      <EventsTable
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :events="recent.items.value"
         :columns="recentColumns"
-        :rows="recent.data.value?.items"
-        :row-key="(e) => String(e.id)"
         :loading="recent.isPending.value"
         :error="recent.error.value"
-        :empty="{ title: 'No events in this range' }"
-        @row-click="(e) => (viewing = e)"
-      >
-        <template #cell-time="{ row }"
-          ><span class="text-sm">{{ formatDateTime(row.ts) }}</span></template
-        >
-        <template #cell-name="{ row }"
-          ><span class="font-medium">{{ row.name }}</span></template
-        >
-        <template #cell-person="{ row }">
-          <RouterLink v-if="row.person_id" :to="personPath(row.person_id)" class="link text-sm">{{
-            row.user_id ?? 'Person'
-          }}</RouterLink>
-          <span v-else class="text-sm text-base-content/70">Anonymous</span>
-        </template>
-        <template #cell-page="{ row }"
-          ><span class="text-sm">{{ row.path ?? '' }}</span></template
-        >
-        <template #cell-props="{ row }">
-          <span class="line-clamp-1 text-sm text-base-content/70">{{ summarize(row.props) }}</span>
-        </template>
-      </DataTable>
-    </PageSection>
-
-    <DetailPanel :open="viewing !== null" title="Event" @close="viewing = null">
-      <DescriptionList :items="viewingFacts" />
-      <CodeBlock
-        v-if="viewing"
-        :code="JSON.stringify(viewing.props, null, 2)"
-        language="json"
-        size="sm"
+        @filter-event="filterToEvent"
       />
-    </DetailPanel>
+      <div v-if="recent.hasNextPage.value" class="flex justify-center">
+        <button
+          type="button"
+          class="btn gap-1.5 btn-sm"
+          :disabled="recent.asyncStatus.value === 'loading'"
+          @click="recent.loadNextPage()"
+        >
+          <Spinner v-if="recent.asyncStatus.value === 'loading'" />Load more
+        </button>
+      </div>
+    </PageSection>
   </AnalyticsShell>
 </template>
