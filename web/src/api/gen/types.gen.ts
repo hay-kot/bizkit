@@ -2626,7 +2626,9 @@ export type Sequence = {
      * The analytics goal of the list's project that counts as converting:
      * a run converts when an analytics person whose `email` trait is the
      * contact's address reaches it within `goal_window_days` after the run
-     * started. Changing it starts the count over.
+     * started. Changing it starts the count over. Analytics reports a goal
+     * once per person and UTC day, so a run that starts after its contact
+     * reached the goal that day converts on a later day's goal only.
      */
     goal_id?: string | null;
     /**
@@ -2685,7 +2687,8 @@ export type SequencePoint = {
      */
     clicked: number;
     /**
-     * Runs that reached the sequence's goal that day.
+     * Of the runs started that day, those that reached the sequence's goal
+     * in its window since.
      */
     converted: number;
     /**

@@ -221,6 +221,18 @@ mod conversion {
         assert_eq!(report["totals"]["converted"], 1, "ada in the window, bob after it");
         assert_eq!(report["steps"][1]["converted"], 1, "ada's last mail was day one's");
         assert_eq!(s.converted(&sequence).await, [("ada@example.com".to_owned(), true)]);
+
+        s.member.patch(&path, &json!({"goal_window_days": 1})).await.expect(StatusCode::OK);
+        let shorter = s.report(&sequence, day1, s.today()).await;
+        assert_eq!(shorter["totals"]["converted"], 0, "ada converted after a day");
+        assert!(s.converted(&sequence).await.is_empty());
+        s.member.patch(&path, &json!({"goal_window_days": 2})).await.expect(StatusCode::OK);
+        assert_eq!(s.converted(&sequence).await.len(), 1, "the wider window shows it again");
+
+        let other = s.goal("site", "upgrade").await;
+        s.member.patch(&path, &json!({"goal_id": other})).await.expect(StatusCode::OK);
+        s.member.patch(&path, &json!({"goal_id": goal})).await.expect(StatusCode::OK);
+        assert!(s.converted(&sequence).await.is_empty(), "a goal change starts over");
     }
 
     #[tokio::test]
@@ -291,6 +303,12 @@ mod conversion {
         let kept: Value =
             s.member.patch(&path, &json!({"name": "Renamed"})).await.expect(StatusCode::OK).json();
         assert_eq!(kept["goal_id"], site.as_str(), "absent keeps the goal");
+        s.admin
+            .send(Method::DELETE, &s.analytics(&format!("goals/{site}")), None)
+            .await
+            .expect(StatusCode::NO_CONTENT);
+        let stale = json!({"goal_id": site, "name": "Renamed again"});
+        s.member.patch(&path, &stale).await.expect(StatusCode::OK);
         let cleared: Value =
             s.member.patch(&path, &json!({"goal_id": null})).await.expect(StatusCode::OK).json();
         assert_eq!(cleared["goal_id"], Value::Null);

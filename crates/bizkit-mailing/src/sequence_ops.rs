@@ -478,7 +478,7 @@ impl Operation for SequencesUpdate {
 
     async fn call(&self, cx: OpCtx, input: UpdateSequence) -> Result<Sequence, ApiError> {
         let goal_id = match &input.goal_id {
-            Some(Some(goal_id)) => Some(Some(sequence_goal(&cx, &input, goal_id).await?)),
+            Some(Some(goal_id)) => Some(sequence_goal(&cx, &input, goal_id).await?),
             Some(None) => Some(None),
             None => None,
         };
@@ -496,8 +496,11 @@ impl Operation for SequencesUpdate {
         if let Some(tracking) = input.tracking {
             row.tracking = tracking;
         }
-        if let Some(goal_id) = goal_id {
+        if let Some(goal_id) = goal_id
+            && goal_id != row.goal_id
+        {
             row.goal_id = goal_id;
+            store::delete_sequence_conversions(&mut *tx, row.workspace_id, row.id).await?;
         }
         if let Some(days) = input.goal_window_days {
             row.goal_window_days = i64::from(days);
@@ -516,18 +519,25 @@ impl Operation for SequencesUpdate {
 }
 
 /// Checks `goal_id` against the project of the sequence's list, before
-/// the update's transaction, since the goal lookup reads the database.
+/// the update's transaction, since the goal lookup reads the database. The
+/// goal the sequence has passes unchecked, so a goal deleted in analytics
+/// doesn't block saving other changes.
 async fn sequence_goal(
     cx: &OpCtx,
     input: &UpdateSequence,
     goal_id: &str,
-) -> Result<String, ApiError> {
+) -> Result<Option<String>, ApiError> {
     let db = cx.platform().db().read();
     let found = store::find_sequences(db, input.workspace_id, &[input.sequence_id]).await?;
     let Some((sequence, project_id)) = found.into_iter().next() else {
         return Err(ApiError::NotFound);
     };
-    conversion::check_goal(cx.platform(), sequence.workspace_id, project_id, goal_id).await
+    if sequence.goal_id.as_deref() == Some(goal_id) {
+        return Ok(sequence.goal_id);
+    }
+    let checked =
+        conversion::check_goal(cx.platform(), sequence.workspace_id, project_id, goal_id).await?;
+    Ok(Some(checked))
 }
 
 struct SequencesDelete;

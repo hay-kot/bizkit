@@ -18236,7 +18236,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "When it reached the sequence's current goal."
+                "description": "When it reached the sequence's current goal, within its current window."
               },
               {
                 "type": "null"
@@ -21365,7 +21365,7 @@
               "string",
               "null"
             ],
-            "description": "The analytics goal of the list's project that counts as converting:\na run converts when an analytics person whose `email` trait is the\ncontact's address reaches it within `goal_window_days` after the run\nstarted. Changing it starts the count over."
+            "description": "The analytics goal of the list's project that counts as converting:\na run converts when an analytics person whose `email` trait is the\ncontact's address reaches it within `goal_window_days` after the run\nstarted. Changing it starts the count over. Analytics reports a goal\nonce per person and UTC day, so a run that starts after its contact\nreached the goal that day converts on a later day's goal only."
           },
           "goal_window_days": {
             "type": "integer",
@@ -21448,7 +21448,7 @@
           "converted": {
             "type": "integer",
             "format": "int64",
-            "description": "Runs that reached the sequence's goal that day.",
+            "description": "Of the runs started that day, those that reached the sequence's goal\nin its window since.",
             "minimum": 0
           },
           "day": {

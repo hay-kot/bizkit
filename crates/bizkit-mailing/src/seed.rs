@@ -487,6 +487,45 @@ async fn seed_conversion(
     Ok(())
 }
 
+fn welcome_steps(list: &ListRow, sequence_id: SequenceId) -> Vec<StepRow> {
+    STEPS
+        .iter()
+        .zip(0_i64..)
+        .map(|((delay_hours, subject, body_md), position)| StepRow {
+            id: StepId::new(),
+            workspace_id: list.workspace_id,
+            sequence_id,
+            position,
+            delay_hours: *delay_hours,
+            subject: (*subject).to_owned(),
+            body_md: (*body_md).to_owned(),
+        })
+        .collect()
+}
+
+/// Gives a welcome sequence seeded before goals existed the Signup `goal`
+/// and the sample conversions, timed as a fresh seed times them.
+async fn add_goal(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    sequence: SequenceRow,
+    goal: &String,
+) -> anyhow::Result<()> {
+    let sequence = SequenceRow { goal_id: Some(goal.clone()), ..sequence };
+    store::update_sequence(&mut **tx, &sequence).await.context("setting the goal")?;
+    let steps = store::list_steps(&mut **tx, list.workspace_id, sequence.id).await?;
+    for (email, after) in CONVERTED {
+        let runs = store::address_enrollments(&mut **tx, list.workspace_id, email).await?;
+        let Some(run) = runs.into_iter().find(|run| run.sequence_id == sequence.id) else {
+            continue;
+        };
+        let hours: i64 = steps.iter().take(after).map(|step| step.delay_hours).sum();
+        let at = run.created_at.plus(Duration::from_hours(u64::try_from(hours).unwrap_or(0)));
+        seed_conversion(tx, list, Some(goal), email, at).await?;
+    }
+    Ok(())
+}
+
 /// Inserts the 3-step welcome sequence with one completed and two exited
 /// enrollments and their step mails, counting the analytics Signup `goal`
 /// when analytics seeded it, with two runs converted. Seeded enrollments
@@ -498,7 +537,12 @@ async fn seed_sequence(
     now: UnixMillis,
 ) -> anyhow::Result<()> {
     let existing = store::list_sequences(&mut **tx, list.workspace_id, None, Some(list.id)).await?;
-    if existing.iter().any(|sequence| sequence.name == SEQUENCE) {
+    if let Some(sequence) = existing.into_iter().find(|sequence| sequence.name == SEQUENCE) {
+        if sequence.goal_id.is_none()
+            && let Some(goal) = goal
+        {
+            add_goal(tx, list, sequence, goal).await?;
+        }
         return Ok(());
     }
     let created = days_ago(now, 30);
@@ -516,19 +560,7 @@ async fn seed_sequence(
         updated_at: created,
     };
     store::insert_sequence(&mut **tx, &sequence).await?;
-    let steps: Vec<StepRow> = STEPS
-        .iter()
-        .zip(0_i64..)
-        .map(|((delay_hours, subject, body_md), position)| StepRow {
-            id: StepId::new(),
-            workspace_id: list.workspace_id,
-            sequence_id: sequence.id,
-            position,
-            delay_hours: *delay_hours,
-            subject: (*subject).to_owned(),
-            body_md: (*body_md).to_owned(),
-        })
-        .collect();
+    let steps = welcome_steps(list, sequence.id);
     store::set_steps(tx, list.workspace_id, sequence.id, &steps).await?;
 
     for (email, reached, left, last) in ENROLLED {

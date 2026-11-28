@@ -172,7 +172,7 @@ const dirty = computed(() => {
     enabled.value !== current.enabled ||
     tracking.value !== current.tracking ||
     goalId.value !== (current.goal_id ?? '') ||
-    windowDays.value !== current.goal_window_days ||
+    (goalId.value !== '' && windowDays.value !== current.goal_window_days) ||
     !sameSteps(steps.value, draftSteps(current))
   )
 })
@@ -266,6 +266,20 @@ function numberOf(value: number | string): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
+/**
+ * The goal fields that changed. An unchanged goal stays out of the body, so
+ * a goal deleted in analytics doesn't fail the save. The window input is
+ * hidden without a goal, so then the stored window stays.
+ */
+function goalChanges(): { goal_id?: string | null; goal_window_days?: number } {
+  const current = sequence.value
+  const goal = goalId.value || null
+  return {
+    ...(goal !== (current?.goal_id ?? null) ? { goal_id: goal } : {}),
+    ...(goal ? { goal_window_days: numberOf(windowDays.value) } : {}),
+  }
+}
+
 function save() {
   return runAction({
     run: async () => {
@@ -276,8 +290,7 @@ function save() {
           trigger: trigger.value,
           enabled: enabled.value,
           tracking: tracking.value,
-          goal_id: goalId.value || null,
-          goal_window_days: numberOf(windowDays.value) || 30,
+          ...goalChanges(),
           steps: steps.value.map((step) => ({
             id: step.id ?? null,
             delay_hours: numberOf(step.delay_hours),
@@ -289,6 +302,8 @@ function save() {
       // New steps get their IDs here; a second save must send them, or
       // the server would add the same steps again.
       steps.value = draftSteps(saved)
+      goalId.value = saved.goal_id ?? ''
+      windowDays.value = saved.goal_window_days
       synced = saved
       return saved
     },

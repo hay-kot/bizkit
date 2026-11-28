@@ -726,7 +726,8 @@ pub struct SequencePoint {
     pub opened: u64,
     /// Of the step mails sent that day, those with a followed link since.
     pub clicked: u64,
-    /// Runs that reached the sequence's goal that day.
+    /// Of the runs started that day, those that reached the sequence's goal
+    /// in its window since.
     pub converted: u64,
 }
 
@@ -773,7 +774,9 @@ pub struct Sequence {
     /// The analytics goal of the list's project that counts as converting:
     /// a run converts when an analytics person whose `email` trait is the
     /// contact's address reaches it within `goal_window_days` after the run
-    /// started. Changing it starts the count over.
+    /// started. Changing it starts the count over. Analytics reports a goal
+    /// once per person and UTC day, so a run that starts after its contact
+    /// reached the goal that day converts on a later day's goal only.
     pub goal_id: Option<String>,
     /// Days after a run starts that a goal still counts, 1-90.
     pub goal_window_days: u32,
@@ -850,7 +853,7 @@ pub struct Enrollment {
     pub steps_done: u32,
     /// When the next step is due, while active.
     pub next_run_at: Option<UnixMillis>,
-    /// When it reached the sequence's current goal.
+    /// When it reached the sequence's current goal, within its current window.
     pub converted_at: Option<UnixMillis>,
     /// When the contact enrolled.
     pub created_at: UnixMillis,

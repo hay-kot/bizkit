@@ -1552,9 +1552,9 @@ pub(crate) async fn address_enrollments(
                    JOIN mailing_steps s ON s.id = d.step_id AND s.sequence_id = e.sequence_id
                    WHERE d.workspace_id = e.workspace_id AND d.enrollment_id = e.id) AS "steps_done!: i64",
                   e.next_run_at AS "next_run_at: UnixMillis",
-                  (SELECT v.converted_at FROM mailing_conversions v
-                   JOIN mailing_sequences q ON q.id = e.sequence_id AND v.goal_id = q.goal_id
-                   WHERE v.enrollment_id = e.id) AS "converted_at: UnixMillis",
+                  (SELECT v.converted_at FROM mailing_run_conversions v
+                   WHERE v.workspace_id = e.workspace_id AND v.enrollment_id = e.id)
+                    AS "converted_at: UnixMillis",
                   e.created_at AS "created_at: UnixMillis", e.updated_at AS "updated_at: UnixMillis"
            FROM mailing_enrollments e
            JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = e.workspace_id
@@ -2090,9 +2090,9 @@ pub(crate) async fn find_enrollment_view(
                    JOIN mailing_steps s ON s.id = d.step_id AND s.sequence_id = e.sequence_id
                    WHERE d.workspace_id = e.workspace_id AND d.enrollment_id = e.id) AS "steps_done!: i64",
                   e.next_run_at AS "next_run_at: UnixMillis",
-                  (SELECT v.converted_at FROM mailing_conversions v
-                   JOIN mailing_sequences q ON q.id = e.sequence_id AND v.goal_id = q.goal_id
-                   WHERE v.enrollment_id = e.id) AS "converted_at: UnixMillis",
+                  (SELECT v.converted_at FROM mailing_run_conversions v
+                   WHERE v.workspace_id = e.workspace_id AND v.enrollment_id = e.id)
+                    AS "converted_at: UnixMillis",
                   e.created_at AS "created_at: UnixMillis", e.updated_at AS "updated_at: UnixMillis"
            FROM mailing_enrollments e
            JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = e.workspace_id
@@ -2120,18 +2120,17 @@ pub(crate) async fn list_enrollments(
                    JOIN mailing_steps s ON s.id = d.step_id AND s.sequence_id = e.sequence_id
                    WHERE d.workspace_id = e.workspace_id AND d.enrollment_id = e.id) AS "steps_done!: i64",
                   e.next_run_at AS "next_run_at: UnixMillis",
-                  (SELECT v.converted_at FROM mailing_conversions v
-                   JOIN mailing_sequences q ON q.id = e.sequence_id AND v.goal_id = q.goal_id
-                   WHERE v.enrollment_id = e.id) AS "converted_at: UnixMillis",
+                  (SELECT v.converted_at FROM mailing_run_conversions v
+                   WHERE v.workspace_id = e.workspace_id AND v.enrollment_id = e.id)
+                    AS "converted_at: UnixMillis",
                   e.created_at AS "created_at: UnixMillis", e.updated_at AS "updated_at: UnixMillis"
            FROM mailing_enrollments e
            JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = e.workspace_id
            WHERE e.workspace_id = ?1 AND e.sequence_id = ?2
              AND (?3 IS NULL OR e.status = ?3)
              AND (?4 IS NULL OR e.id < ?4)
-             AND (?6 = 0 OR EXISTS (SELECT 1 FROM mailing_conversions v
-                                    JOIN mailing_sequences q ON q.id = e.sequence_id
-                                    WHERE v.enrollment_id = e.id AND v.goal_id = q.goal_id))
+             AND (?6 = 0 OR EXISTS (SELECT 1 FROM mailing_run_conversions v
+                                    WHERE v.workspace_id = ?1 AND v.enrollment_id = e.id))
            ORDER BY e.id DESC LIMIT ?5"#,
         workspace_id,
         sequence_id,
@@ -2284,11 +2283,9 @@ pub(crate) async fn report_totals(
              (SELECT COUNT(*) FROM mailing_enrollments
               WHERE workspace_id = ?1 AND sequence_id = ?2
                 AND created_at >= ?3 AND created_at < ?4) AS "started!: i64",
-             (SELECT COUNT(*) FROM mailing_enrollments ce
-              JOIN mailing_sequences q ON q.id = ce.sequence_id AND q.workspace_id = ?1
-              JOIN mailing_conversions v ON v.enrollment_id = ce.id AND v.goal_id = q.goal_id
-              WHERE ce.workspace_id = ?1 AND ce.sequence_id = ?2
-                AND ce.created_at >= ?3 AND ce.created_at < ?4) AS "converted!: i64",
+             (SELECT COUNT(*) FROM mailing_run_conversions
+              WHERE workspace_id = ?1 AND sequence_id = ?2
+                AND started_at >= ?3 AND started_at < ?4) AS "converted!: i64",
              COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4), 0) AS "sent!: i64",
              COALESCE(SUM(d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "failed!: i64",
              COALESCE(SUM(d.status = 'skipped' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "skipped!: i64",
@@ -2348,12 +2345,10 @@ pub(crate) async fn report_days(
              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
                AND d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4
              UNION ALL
-             SELECT (v.converted_at - ?3) / 86400000, 0, 0, 0, 0, 0, 1
-             FROM mailing_enrollments e
-             JOIN mailing_sequences q ON q.id = e.sequence_id AND q.workspace_id = ?1
-             JOIN mailing_conversions v ON v.enrollment_id = e.id AND v.goal_id = q.goal_id
-             WHERE e.workspace_id = ?1 AND e.sequence_id = ?2
-               AND v.converted_at >= ?3 AND v.converted_at < ?4
+             SELECT (started_at - ?3) / 86400000, 0, 0, 0, 0, 0, 1
+             FROM mailing_run_conversions
+             WHERE workspace_id = ?1 AND sequence_id = ?2
+               AND started_at >= ?3 AND started_at < ?4
            )
            GROUP BY bucket ORDER BY bucket"#,
         workspace_id,
@@ -2398,11 +2393,9 @@ pub(crate) async fn report_reach(
               WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
                 AND d.kind = 'step' AND d.status = 'sent' AND d.clicked_at IS NOT NULL
                 AND e.created_at >= ?3 AND e.created_at < ?4) AS "clicked!: i64",
-             (SELECT COUNT(*) FROM mailing_enrollments e
-              JOIN mailing_sequences q ON q.id = e.sequence_id AND q.workspace_id = ?1
-              JOIN mailing_conversions v ON v.enrollment_id = e.id AND v.goal_id = q.goal_id
-              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND v.step_id = s.id
-                AND e.created_at >= ?3 AND e.created_at < ?4) AS "converted!: i64"
+             (SELECT COUNT(*) FROM mailing_run_conversions v
+              WHERE v.workspace_id = ?1 AND v.sequence_id = ?2 AND v.step_id = s.id
+                AND v.started_at >= ?3 AND v.started_at < ?4) AS "converted!: i64"
            FROM mailing_steps s
            WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
            ORDER BY s.position"#,
@@ -2475,6 +2468,25 @@ pub(crate) async fn insert_conversions(
         reached.goal_id,
         reached.email,
         reached.at,
+    )
+    .execute(exec)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Deletes the conversions of a sequence's runs, when its goal changes.
+pub(crate) async fn delete_sequence_conversions(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    sequence_id: SequenceId,
+) -> sqlx::Result<u64> {
+    let result = sqlx::query!(
+        "DELETE FROM mailing_conversions
+         WHERE workspace_id = ?1
+           AND enrollment_id IN (SELECT id FROM mailing_enrollments
+                                 WHERE workspace_id = ?1 AND sequence_id = ?2)",
+        workspace_id,
+        sequence_id,
     )
     .execute(exec)
     .await?;
