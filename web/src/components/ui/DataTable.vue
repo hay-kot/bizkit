@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T">
-import { computed, watchEffect, type Component } from 'vue'
+import { ChevronRight } from 'lucide-vue-next'
+import { computed, ref, useId, useSlots, watchEffect, type Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -36,6 +37,10 @@ export interface Column {
  * goes nowhere) and `@row-click` makes each row open something on the page,
  * such as a panel. Either way the primary cell renders the one real link or
  * button, and its hit area stretches over the row.
+ *
+ * An `#expanded="{ row }"` slot makes rows expandable: a chevron in a leading
+ * column opens a full-width row under the row with the slot's content. Rows
+ * with no `rowTo` or `@row-click` then expand when clicked.
  */
 const props = withDefaults(
   defineProps<{
@@ -74,8 +79,35 @@ defineSlots<
   } & {
     /** Actions under the empty state, such as a create button. */
     'empty-action'?: () => unknown
+    /** The content of an expanded row; its presence makes rows expandable. */
+    expanded?: (props: { row: T }) => unknown
   }
 >()
+
+const slots = useSlots()
+const expandable = computed(() => slots.expanded !== undefined)
+const tableId = useId()
+const open = ref(new Set<string>())
+
+function isOpen(row: T): boolean {
+  return open.value.has(props.rowKey(row))
+}
+
+function toggle(row: T) {
+  const key = props.rowKey(row)
+  const next = new Set(open.value)
+  if (!next.delete(key)) next.add(key)
+  open.value = next
+}
+
+function detailId(row: T): string {
+  return `${tableId}-${props.rowKey(row)}`
+}
+
+/** What a click on the row does: the caller's handler, else expanding it. */
+const rowAction = computed(
+  () => props.onRowClick ?? (expandable.value ? (row: T) => toggle(row) : undefined),
+)
 
 const primaryKey = computed(
   () =>
@@ -85,7 +117,7 @@ const primaryKey = computed(
 
 if (import.meta.env.DEV) {
   watchEffect(() => {
-    if (!props.rowTo && !props.onRowClick) return
+    if (!props.rowTo && !rowAction.value) return
     const at = props.columns.findIndex((c) => c.key === primaryKey.value)
     if (props.columns.slice(0, at + 1).some((c) => c.interactive)) {
       console.warn(
@@ -98,7 +130,7 @@ if (import.meta.env.DEV) {
 const entries = computed(() => (props.rows ?? []).map((row) => ({ row, to: props.rowTo?.(row) })))
 
 function clickable(to: RouteLocationRaw | undefined): boolean {
-  return to !== undefined || props.onRowClick !== undefined
+  return to !== undefined || rowAction.value !== undefined
 }
 
 function cellClass(column: Column) {
@@ -125,42 +157,69 @@ function cellClass(column: Column) {
     <table class="table" :aria-label="label">
       <thead>
         <tr>
+          <th v-if="expandable" scope="col" class="w-10">
+            <span class="sr-only">Details</span>
+          </th>
           <th v-for="column in columns" :key="column.key" scope="col" :class="column.class">
             <span :class="column.hidden ? 'sr-only' : ''">{{ column.label }}</span>
           </th>
         </tr>
       </thead>
       <tbody>
-        <tr
-          v-for="{ row, to } in entries"
-          :key="rowKey(row)"
-          :class="[
-            clickable(to) ? 'relative cursor-pointer transition-colors hover:bg-base-200' : '',
-            rowClass?.(row),
-          ]"
-        >
-          <td v-for="column in columns" :key="column.key" :class="cellClass(column)">
-            <RouterLink
-              v-if="column.key === primaryKey && to !== undefined"
-              :to="to"
-              :title="rowTitle?.(row)"
-              :class="target"
-            >
-              <slot :name="`cell-${column.key}`" :row="row" />
-            </RouterLink>
-            <button
-              v-else-if="column.key === primaryKey && onRowClick"
-              type="button"
-              class="cursor-pointer text-start"
-              :class="target"
-              :title="rowTitle?.(row)"
-              @click="onRowClick(row)"
-            >
-              <slot :name="`cell-${column.key}`" :row="row" />
-            </button>
-            <slot v-else :name="`cell-${column.key}`" :row="row" />
-          </td>
-        </tr>
+        <template v-for="{ row, to } in entries" :key="rowKey(row)">
+          <tr
+            :class="[
+              clickable(to) ? 'relative cursor-pointer transition-colors hover:bg-base-200' : '',
+              rowClass?.(row),
+            ]"
+          >
+            <!-- z-10 lifts the toggle over the primary cell's stretched hit
+                 area, which paints above earlier cells. It holds no menu, so
+                 its stacking context can't hide one under the next row. -->
+            <td v-if="expandable" class="relative z-10 w-10">
+              <button
+                type="button"
+                class="btn btn-square btn-ghost btn-xs"
+                :aria-expanded="isOpen(row)"
+                :aria-controls="detailId(row)"
+                :aria-label="isOpen(row) ? 'Hide details' : 'Show details'"
+                @click="toggle(row)"
+              >
+                <ChevronRight
+                  class="size-4 transition-transform"
+                  :class="isOpen(row) ? 'rotate-90' : ''"
+                  aria-hidden="true"
+                />
+              </button>
+            </td>
+            <td v-for="column in columns" :key="column.key" :class="cellClass(column)">
+              <RouterLink
+                v-if="column.key === primaryKey && to !== undefined"
+                :to="to"
+                :title="rowTitle?.(row)"
+                :class="target"
+              >
+                <slot :name="`cell-${column.key}`" :row="row" />
+              </RouterLink>
+              <button
+                v-else-if="column.key === primaryKey && rowAction"
+                type="button"
+                class="cursor-pointer text-start"
+                :class="target"
+                :title="rowTitle?.(row)"
+                @click="rowAction(row)"
+              >
+                <slot :name="`cell-${column.key}`" :row="row" />
+              </button>
+              <slot v-else :name="`cell-${column.key}`" :row="row" />
+            </td>
+          </tr>
+          <tr v-if="expandable && isOpen(row)" :id="detailId(row)" class="bg-base-200/50">
+            <td :colspan="columns.length + 1">
+              <slot name="expanded" :row="row" />
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
   </div>
