@@ -111,27 +111,38 @@ function headline(label: string, value: number, share: boolean): InsightHeadline
   return { label, value: share ? formatPercent(value) : formatNumber(value) }
 }
 
-/**
- * A point's label. Hours name the day too when the range has more than
- * one; a week is named by its Monday.
- */
-function pointLabel(start: string, interval: Interval, days: number): string {
-  switch (interval) {
+/** How a chart's labels read, from all its points at once. */
+interface LabelStyle {
+  interval: Interval
+  /** Hours name their day when the points span more than one. */
+  days: number
+  /** Days and weeks name their year when the points span more than one. */
+  years: boolean
+}
+
+function labelStyle(interval: Interval, starts: string[]): LabelStyle {
+  const first = starts[0] ?? ''
+  const last = starts.at(-1) ?? ''
+  return {
+    interval,
+    days: interval === 'hour' ? Math.ceil(starts.length / 24) : 0,
+    years: first.slice(0, 4) !== last.slice(0, 4),
+  }
+}
+
+/** A point's label. A week is named by its Monday. */
+function pointLabel(start: string, style: LabelStyle): string {
+  switch (style.interval) {
     case 'hour': {
       const time = `${start.slice(11, 16)} UTC`
-      return days > 1 ? `${formatShortUtcDay(start)} ${time}` : time
+      return style.days > 1 ? `${formatShortUtcDay(start)} ${time}` : time
     }
     case 'month':
       return formatUtcMonth(start)
     case 'day':
     case 'week':
-      return formatShortUtcDay(start)
+      return style.years ? formatUtcDay(start) : formatShortUtcDay(start)
   }
-}
-
-/** The days hourly points span: one label style for a whole chart. */
-function hourDays(interval: Interval, points: number): number {
-  return interval === 'hour' ? Math.ceil(points / 24) : 0
 }
 
 /**
@@ -167,7 +178,10 @@ function breakdownChart(result: BreakdownResult, now: number): InsightView['char
     interval,
     now,
   )
-  const days = hourDays(interval, first.points.length)
+  const style = labelStyle(
+    interval,
+    first.points.map((point) => point.start),
+  )
   return {
     series: rows.map((row): ChartSeries => {
       const other = row === result.other
@@ -185,7 +199,7 @@ function breakdownChart(result: BreakdownResult, now: number): InsightView['char
     }),
     points: first.points.slice(0, kept).map((point, n) => ({
       t: point.start,
-      label: pointLabel(point.start, interval, days),
+      label: pointLabel(point.start, style),
       values: rows.map((row) => {
         const value = row.points?.[n]?.value ?? 0
         return share ? percent(value) : value
@@ -204,7 +218,10 @@ export function insightView(result: InsightResult, now: number): InsightView {
   switch (result.view) {
     case 'series': {
       const share = result.measure === 'share'
-      const days = hourDays(result.interval, result.points.length)
+      const style = labelStyle(
+        result.interval,
+        result.points.map((point) => point.start),
+      )
       const started = startedBuckets(
         result.points.map((point) => point.start),
         result.interval,
@@ -222,7 +239,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
           ],
           points: kept.map((point) => ({
             t: point.start,
-            label: pointLabel(point.start, result.interval, days),
+            label: pointLabel(point.start, style),
             values: [share ? percent(point.value) : point.value],
           })),
           partialFrom: started.partialFrom,

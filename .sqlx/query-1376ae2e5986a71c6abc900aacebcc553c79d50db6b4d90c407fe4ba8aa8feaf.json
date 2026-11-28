@@ -1,0 +1,49 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH m AS (\n             SELECT CASE WHEN ? THEN\n                 (SELECT CASE t.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'\n                         ELSE CAST(t.atom AS TEXT) END\n                  FROM analytics_people pp, json_each(pp.traits) t\n                  WHERE substr(e.person, 1, 2) = 'p:' AND pp.id = substr(e.person, 3)\n                    AND pp.workspace_id = e.workspace_id AND pp.project_id = e.project_id\n                    AND t.key = ? AND t.type <> 'null')\n               ELSE\n                 (SELECT CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'\n                         ELSE CAST(x.atom AS TEXT) END\n                  FROM json_each(COALESCE(e.props, '{}')) x WHERE x.key = ? AND x.type <> 'null')\n               END AS value, e.person AS person,\n               CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000\n                 WHEN 'week' THEN ts - (ts - 345600000) % 604800000\n                 ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS start\n             FROM analytics_events e\n             WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ? AND name = ?\n               AND (NOT ? OR substr(person, 1, 2) <> 'v:')\n               AND NOT EXISTS (SELECT 1 FROM json_each(?) f WHERE NOT (\n                 CASE json_extract(f.value, '$.op')\n                 WHEN 'is_not' THEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(e.props, '{}')) x\n                   WHERE x.key = json_extract(f.value, '$.k')\n                     AND (CASE WHEN x.type IN ('integer', 'real') AND json_extract(f.value, '$.n') IS NOT NULL\n                         THEN x.atom = json_extract(f.value, '$.n')\n                         ELSE (CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'\n                               ELSE CAST(x.atom AS TEXT) END) = json_extract(f.value, '$.v') END))\n                 ELSE EXISTS (SELECT 1 FROM json_each(COALESCE(e.props, '{}')) x\n                   WHERE x.key = json_extract(f.value, '$.k') AND CASE json_extract(f.value, '$.op')\n                     WHEN 'is' THEN (CASE WHEN x.type IN ('integer', 'real') AND json_extract(f.value, '$.n') IS NOT NULL\n                         THEN x.atom = json_extract(f.value, '$.n')\n                         ELSE (CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'\n                               ELSE CAST(x.atom AS TEXT) END) = json_extract(f.value, '$.v') END)\n                     WHEN 'gt' THEN x.type IN ('integer', 'real') AND x.atom > json_extract(f.value, '$.n')\n                     WHEN 'lt' THEN x.type IN ('integer', 'real') AND x.atom < json_extract(f.value, '$.n')\n                     ELSE x.type <> 'null' END)\n                 END))\n           ),\n           top AS (\n             SELECT value FROM m GROUP BY value\n             ORDER BY CASE WHEN ? THEN COUNT(*) ELSE COUNT(DISTINCT person) END DESC, value IS NULL, value\n             LIMIT ?\n           ),\n           t AS MATERIALIZED (SELECT value, person, start,\n                        EXISTS (SELECT 1 FROM top WHERE top.value IS m.value) AS in_top FROM m)\n           SELECT start AS \"start?: i64\", in_top AS \"in_top!: bool\",\n                  CASE WHEN in_top THEN value END AS \"value?: String\",\n                  COUNT(*) AS \"count!: i64\", COUNT(DISTINCT person) AS \"users!: i64\"\n           FROM t GROUP BY 1, 2, 3\n           UNION ALL\n           SELECT NULL, in_top, CASE WHEN in_top THEN value END, COUNT(*), COUNT(DISTINCT person)\n           FROM t GROUP BY 2, 3",
+  "describe": {
+    "columns": [
+      {
+        "name": "start?: i64",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "in_top!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "value?: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "users!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "1376ae2e5986a71c6abc900aacebcc553c79d50db6b4d90c407fe4ba8aa8feaf"
+}

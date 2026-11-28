@@ -10,13 +10,7 @@ import {
   analyticsSchemaValues,
 } from '@/api/gen/sdk.gen'
 
-import {
-  eventOptions,
-  fitInterval,
-  useRecentEvents,
-  useSchemaEvents,
-  useSchemaValues,
-} from './analytics'
+import { eventOptions, useRecentEvents, useSchemaEvents, useSchemaValues } from './analytics'
 
 vi.mock('@/api/gen/sdk.gen', async (original) => ({
   ...(await original<typeof import('@/api/gen/sdk.gen')>()),
@@ -143,22 +137,5 @@ describe('recent events', () => {
     const last = vi.mocked(analyticsEventsRecent).mock.calls.at(-1)?.[0].query
     expect(last).toMatchObject({ name: 'signup' })
     expect(last?.before).toBeUndefined()
-  })
-})
-
-describe('fitInterval', () => {
-  const hourly = { kind: 'events' as const, event: 'signup', interval: 'hour' as const }
-
-  it('keeps hours up to 7 days and lets the server pick on longer ranges', () => {
-    expect(fitInterval(hourly, { from: '2026-01-01', to: '2026-01-07' })).toBe(hourly)
-    expect(fitInterval(hourly, { from: '2026-01-01', to: '2026-01-08' })).toEqual({
-      kind: 'events',
-      event: 'signup',
-    })
-  })
-
-  it('keeps every other interval', () => {
-    const weekly = { ...hourly, interval: 'week' as const }
-    expect(fitInterval(weekly, { from: '2026-01-01', to: '2026-12-31' })).toBe(weekly)
   })
 })

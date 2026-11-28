@@ -229,6 +229,10 @@ describe('insight views', () => {
       new Date(Date.parse('2026-01-01T00:00:00Z') + n * 3_600_000).toISOString(),
     )
     expect(series('hour', hours)?.[25]).toBe('Jan 2 01:00 UTC')
+    expect(series('week', ['2025-12-29T00:00:00Z', '2026-01-05T00:00:00Z'])).toEqual([
+      'Dec 29, 2025',
+      'Jan 5, 2026',
+    ])
   })
 
   it('keep a month open until the next one starts', () => {

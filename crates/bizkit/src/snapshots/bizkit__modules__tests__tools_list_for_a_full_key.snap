@@ -1029,7 +1029,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Interval",
-                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
                   },
                   {
                     "type": "null"
@@ -1364,7 +1364,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Interval",
-                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
                   },
                   {
                     "type": "null"
@@ -1596,7 +1596,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Interval",
-                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
                   },
                   {
                     "type": "null"

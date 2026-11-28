@@ -420,7 +420,7 @@ mod insights {
     }
 
     #[tokio::test]
-    async fn hours_take_up_to_seven_days() {
+    async fn hours_take_up_to_seven_days_then_fall_back() {
         let s = setup().await;
         let body = |to: &str, query: Value| json!({"project_id": s.project(), "from": DAY1, "to": to, "query": query});
         let hourly = json!({"kind": "events", "event": "pick", "interval": "hour"});
@@ -431,13 +431,13 @@ mod insights {
             .expect(StatusCode::OK)
             .json();
         assert_eq!(week["points"].as_array().unwrap().len(), 7 * 24);
-        let refused: Value = s
+        let fallback: Value = s
             .member
             .post(&s.path("insights/query"), &body("2026-01-08", hourly))
             .await
-            .expect(StatusCode::UNPROCESSABLE_ENTITY)
+            .expect(StatusCode::OK)
             .json();
-        assert!(refused.to_string().contains("query.interval"), "{refused}");
+        assert_eq!(fallback["interval"], "day", "8 days fall back to the range's pick");
         for query in [
             json!({"kind": "people", "interval": "day"}),
             json!({"kind": "events", "event": "pick", "measure": "per_user", "interval": "day"}),

@@ -77,7 +77,7 @@ import type {
   Summary,
 } from '@/api/gen/types.gen'
 import { errorCode } from '@/lib/errors'
-import { type DayRange, rangeLength } from '@/lib/range'
+import type { DayRange } from '@/lib/range'
 
 import { useInvalidate } from './keys'
 
@@ -419,20 +419,8 @@ export function useRetention(
   )
 }
 
-/** The longest range, in days, that takes hourly points; the server refuses more. */
+/** The longest range, in days, that takes hourly points; past it the server picks. */
 export const MAX_HOURLY_DAYS = 7
-
-/**
- * The query to run over `range`: an `hour` interval the range is too long
- * for falls back to the server's pick, so a saved hourly insight still
- * draws on a longer dashboard range.
- */
-export function fitInterval(query: InsightQuery, range: DayRange): InsightQuery {
-  if (query.interval !== 'hour' || rangeLength(range) <= MAX_HOURLY_DAYS) return query
-  const fitted = { ...query }
-  delete fitted.interval
-  return fitted
-}
 
 /**
  * An insight query's numbers. The operation is a POST (the query is a JSON
@@ -453,7 +441,7 @@ export function useInsightResult(
       project_id: toValue(projectId),
       from,
       to,
-      query: fitInterval(toValue(query), { from, to }),
+      query: toValue(query),
     }
     return {
       key: [{ _id: 'analyticsInsightsQuery', path, body: JSON.parse(JSON.stringify(body)) }],

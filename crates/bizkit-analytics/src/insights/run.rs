@@ -40,10 +40,11 @@ pub(crate) struct Range {
 }
 
 impl Range {
-    /// The range with `interval`, or, when it's none, the one its length
-    /// calls for.
+    /// The range with `interval`, or the one its length calls for when
+    /// it's none, or `hour` over a range longer than [`MAX_HOURLY_DAYS`].
     pub(crate) fn new(from: Day, to: Day, oldest_raw: Day, interval: Option<Interval>) -> Self {
         let days = from.days_until(to) + 1;
+        let interval = interval.filter(|&i| i != Interval::Hour || days <= MAX_HOURLY_DAYS);
         let interval = interval.unwrap_or(match days {
             ..=1 => Interval::Hour,
             2..=31 => Interval::Day,
@@ -142,7 +143,7 @@ async fn series(
     let rows = sqlx::query!(
         r#"SELECT CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
                   WHEN 'week' THEN ts - (ts - 345600000) % 604800000
-                  ELSE unixepoch(day, 'start of month') * 1000 END AS "start!: i64", COUNT(*) AS "count!: i64",
+                  ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS "start!: i64", COUNT(*) AS "count!: i64",
                   COUNT(DISTINCT person) AS "users!: i64"
            FROM analytics_events e
            WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ? AND name = ?
@@ -260,7 +261,7 @@ async fn share_rows(
         r#"WITH b AS MATERIALIZED (
              SELECT CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
                   WHEN 'week' THEN ts - (ts - 345600000) % 604800000
-                  ELSE unixepoch(day, 'start of month') * 1000 END AS start, person,
+                  ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS start, person,
                   MAX(name = ? AND NOT EXISTS (SELECT 1 FROM json_each(?) f WHERE NOT (
                CASE json_extract(f.value, '$.op')
                WHEN 'is_not' THEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(e.props, '{}')) x
@@ -532,7 +533,7 @@ async fn breakdown_groups(
                END AS value, e.person AS person,
                CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
                  WHEN 'week' THEN ts - (ts - 345600000) % 604800000
-                 ELSE unixepoch(day, 'start of month') * 1000 END AS start
+                 ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS start
              FROM analytics_events e
              WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ? AND name = ?
                AND (NOT ? OR substr(person, 1, 2) <> 'v:')
@@ -727,6 +728,15 @@ mod tests {
         assert_eq!(
             range("2026-01-01", "2026-01-01", Some(Interval::Month)).interval,
             Interval::Month
+        );
+        assert_eq!(
+            range("2026-01-01", "2026-01-07", Some(Interval::Hour)).interval,
+            Interval::Hour
+        );
+        assert_eq!(
+            range("2026-01-01", "2026-01-08", Some(Interval::Hour)).interval,
+            Interval::Day,
+            "hours over 8 days fall back to the pick"
         );
     }
 

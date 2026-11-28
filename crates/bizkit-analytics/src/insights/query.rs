@@ -158,7 +158,8 @@ pub(crate) struct InsightQuery {
     pub(crate) breakdown: Option<BreakdownBy>,
     /// What one point covers. Absent picks by the range: one day gives
     /// `hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.
-    /// `hour` takes ranges up to 7 days. Not for `per_user` or people,
+    /// `hour` on a range over 7 days falls back to that pick, so a saved
+    /// hourly insight still runs on a longer dashboard range. Not for `per_user` or people,
     /// which have no time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) interval: Option<Interval>,

@@ -74,27 +74,32 @@ const INTERVALS: SelectOption<IntervalChoice>[] = [
   { value: 'month', label: 'Monthly' },
 ]
 const hourly = computed(() => rangeLength(range.value) <= MAX_HOURLY_DAYS)
-// Auto names what the server picked, so the chart's buckets aren't a guess.
-const intervals = computed(() => {
-  const data = result.data.value
-  const picked = data && 'interval' in data ? data.interval : undefined
-  const pickedLabel = INTERVALS.find((option) => option.value === picked)?.label
-  return INTERVALS.filter((option) => hourly.value || option.value !== 'hour').map((option) =>
-    option.value === 'auto' && pickedLabel && interval.value === 'auto'
-      ? { ...option, label: `Auto (${pickedLabel.toLowerCase()})` }
-      : option,
-  )
-})
-// An hourly draft on a longer range runs on the server's pick (fitInterval),
-// so the picker says Auto rather than a choice that isn't drawn.
 const interval = computed({
-  get: (): IntervalChoice => {
-    const picked = editor.value.draft.interval
-    return !picked || (picked === 'hour' && !hourly.value) ? 'auto' : picked
-  },
+  get: (): IntervalChoice => editor.value.draft.interval || 'auto',
   set: (value: IntervalChoice) =>
     (draft.value = { ...draft.value, interval: value === 'auto' ? '' : value }),
 })
+const pickedLabel = computed(() => {
+  const data = result.data.value
+  const picked = data && 'interval' in data ? data.interval : undefined
+  return INTERVALS.find((option) => option.value === picked)?.label.toLowerCase()
+})
+// Auto names what the server picked, so the chart's buckets aren't a
+// guess. Hourly shows only where it fits, or while the draft holds it: on
+// a longer range the server draws its own pick, and the label says so.
+const intervals = computed(() =>
+  INTERVALS.filter(
+    (option) => option.value !== 'hour' || hourly.value || interval.value === 'hour',
+  ).map((option) => {
+    if (option.value === 'auto' && interval.value === 'auto' && pickedLabel.value) {
+      return { ...option, label: `Auto (${pickedLabel.value})` }
+    }
+    if (option.value === 'hour' && !hourly.value && pickedLabel.value) {
+      return { ...option, label: `Hourly: up to 7 days, so ${pickedLabel.value}` }
+    }
+    return option
+  }),
+)
 
 const TYPING_PAUSE_MS = 300
 // The query and whether it can run come from the same settled draft, so

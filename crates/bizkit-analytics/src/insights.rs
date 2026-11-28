@@ -19,7 +19,7 @@ pub(crate) use self::query::InsightQuery;
 use self::query::InsightResult;
 #[cfg(feature = "test-hooks")]
 pub(crate) use self::saved::{InsightDisplay, seed_dashboard};
-use crate::api::{Day, Interval};
+use crate::api::Day;
 use crate::files::Files;
 use crate::stats::{check_range, site_scope};
 
@@ -57,14 +57,6 @@ impl Validate for RunInsight {
         let mut errors = FieldErrors::default();
         check_range(&mut errors, self.from, self.to);
         self.query.check(&mut errors, "query");
-        if self.query.interval == Some(Interval::Hour)
-            && self.from.days_until(self.to) >= run::MAX_HOURLY_DAYS
-        {
-            errors.add(
-                "query.interval",
-                format!("hour takes ranges up to {} days", run::MAX_HOURLY_DAYS),
-            );
-        }
         errors.into_result()
     }
 }
