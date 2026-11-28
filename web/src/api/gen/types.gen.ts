@@ -739,6 +739,7 @@ export type Enrollment = {
      * The contact.
      */
     contact_id: ContactId;
+    converted_at?: Timestamp | null;
     /**
      * When the contact enrolled.
      */
@@ -2622,6 +2623,17 @@ export type Sequence = {
     enabled: boolean;
     enrollments?: EnrollmentCounts | null;
     /**
+     * The analytics goal of the list's project that counts as converting:
+     * a run converts when an analytics person whose `email` trait is the
+     * contact's address reaches it within `goal_window_days` after the run
+     * started. Changing it starts the count over.
+     */
+    goal_id?: string | null;
+    /**
+     * Days after a run starts that a goal still counts, 1-90.
+     */
+    goal_window_days: number;
+    /**
      * The sequence ID.
      */
     id: SequenceId;
@@ -2672,6 +2684,10 @@ export type SequencePoint = {
      * Of the step mails sent that day, those with a followed link since.
      */
     clicked: number;
+    /**
+     * Runs that reached the sequence's goal that day.
+     */
+    converted: number;
     /**
      * The day.
      */
@@ -2769,6 +2785,11 @@ export type SequenceTotals = {
      * Of the step mails sent in the range, those the recipient marked as spam.
      */
     complained: number;
+    /**
+     * Of the runs started in the range, those whose contact reached the
+     * sequence's goal within its window, whenever. 0 without a goal.
+     */
+    converted: number;
     /**
      * Step mails that failed for good, counted on the day they were queued.
      */
@@ -3013,6 +3034,11 @@ export type StepReach = {
      * Of those, the runs that followed a link of the step's tracked mail.
      */
     clicked: number;
+    /**
+     * Runs started in the range that reached the goal with this step's
+     * mail the last one sent to them before it (last touch).
+     */
+    converted: number;
     /**
      * Of those, the runs that opened the step's tracked mail.
      */
@@ -9433,6 +9459,14 @@ export type MailingSequencesCreateData = {
          */
         enabled?: boolean | null;
         /**
+         * An analytics goal of the list's project that counts as converting.
+         */
+        goal_id?: string | null;
+        /**
+         * Days after a run starts that the goal counts, 1-90. Default 30.
+         */
+        goal_window_days?: number | null;
+        /**
          * The list whose contacts it mails.
          */
         list_id: ListId;
@@ -9604,6 +9638,15 @@ export type MailingSequencesUpdateData = {
          */
         enabled?: boolean | null;
         /**
+         * The analytics goal of the list's project that counts as converting;
+         * null removes it. Another goal starts the count over.
+         */
+        goal_id?: string | null;
+        /**
+         * Days after a run starts that the goal counts, 1-90.
+         */
+        goal_window_days?: number | null;
+        /**
          * The name.
          */
         name?: string | null;
@@ -9680,6 +9723,10 @@ export type MailingEnrollmentsListData = {
     };
     query?: {
         before?: EnrollmentId | null;
+        /**
+         * Only runs that reached the sequence's goal.
+         */
+        converted?: boolean;
         /**
          * At most this many, 1-200. Default 50.
          */

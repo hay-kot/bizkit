@@ -36,6 +36,7 @@ url.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
+bizkit-analytics.workspace = true
 bizkit-forms.workspace = true
 bizkit-testkit.workspace = true
 insta.workspace = true

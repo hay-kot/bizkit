@@ -6,6 +6,7 @@ use anyhow::Context as _;
 
 use bizkit_core::DemoSeed;
 use bizkit_core::auth::random_token;
+use bizkit_core::conversions::GoalReached;
 use bizkit_core::db::{Db, WriteTx};
 use bizkit_core::time::UnixMillis;
 
@@ -102,6 +103,11 @@ const ENROLLED: [(&str, usize, bool, LastStep); 3] = [
     ("linus@bizkit.test", 2, true, LastStep::Failed),
 ];
 
+/// The analytics goal the welcome sequence counts, as analytics seeds it.
+const GOAL: (&str, &str) = ("analytics.goal", "Signup");
+/// Enrolled contacts that reached the goal, and after how many step mails.
+const CONVERTED: [(&str, usize); 2] = [("ada@bizkit.test", 2), ("grace@bizkit.test", 1)];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LastStep {
     Sent,
@@ -170,7 +176,8 @@ pub(crate) async fn seed(db: &Db, seed: &mut DemoSeed) -> anyhow::Result<()> {
             let subscribed = seed_contacts(&mut tx, &list, form, seed.now).await?;
             seed_broadcasts(&mut tx, &list, &subscribed, seed.now).await?;
         }
-        seed_sequence(&mut tx, &list, seed.now).await?;
+        let goal = seed.entities.get(&(GOAL.0.to_owned(), GOAL.1.to_owned()));
+        seed_sequence(&mut tx, &list, goal, seed.now).await?;
         seed_suppressions(&mut tx, &list, seed.now).await?;
         seed_privacy(&mut tx, &list, seed.now).await?;
         tx.commit().await?;
@@ -201,7 +208,8 @@ pub(crate) async fn seed(db: &Db, seed: &mut DemoSeed) -> anyhow::Result<()> {
 
     let subscribed = seed_contacts(&mut tx, &list, form, now).await?;
     seed_broadcasts(&mut tx, &list, &subscribed, now).await?;
-    seed_sequence(&mut tx, &list, now).await?;
+    let goal = seed.entities.get(&(GOAL.0.to_owned(), GOAL.1.to_owned()));
+    seed_sequence(&mut tx, &list, goal, now).await?;
     seed_suppressions(&mut tx, &list, now).await?;
     seed_privacy(&mut tx, &list, now).await?;
     tx.commit().await?;
@@ -459,10 +467,36 @@ fn sent_delivery(
     }
 }
 
-/// Inserts the 3-step welcome sequence with one completed and one exited
-/// enrollment and their step mails. Seeded enrollments are never active:
-/// the seed can't queue the job that would advance them.
-async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> anyhow::Result<()> {
+/// Records that `email` reached `goal` an hour after `at`.
+async fn seed_conversion(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    goal: Option<&String>,
+    email: &str,
+    at: UnixMillis,
+) -> anyhow::Result<()> {
+    let Some(goal) = goal else { return Ok(()) };
+    let reached = GoalReached {
+        workspace_id: list.workspace_id,
+        project_id: list.project_id,
+        goal_id: goal.clone(),
+        email: email.to_owned(),
+        at: at.plus(Duration::from_hours(1)),
+    };
+    store::insert_conversions(&mut **tx, &reached).await.context("recording a conversion")?;
+    Ok(())
+}
+
+/// Inserts the 3-step welcome sequence with one completed and two exited
+/// enrollments and their step mails, counting the analytics Signup `goal`
+/// when analytics seeded it, with two runs converted. Seeded enrollments
+/// are never active: the seed can't queue the job that would advance them.
+async fn seed_sequence(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    goal: Option<&String>,
+    now: UnixMillis,
+) -> anyhow::Result<()> {
     let existing = store::list_sequences(&mut **tx, list.workspace_id, None, Some(list.id)).await?;
     if existing.iter().any(|sequence| sequence.name == SEQUENCE) {
         return Ok(());
@@ -476,6 +510,8 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
         trigger: SequenceTrigger::OnJoin.as_str().to_owned(),
         enabled: true,
         tracking: true,
+        goal_id: goal.cloned(),
+        goal_window_days: 30,
         created_at: created,
         updated_at: created,
     };
@@ -529,6 +565,9 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
             }
             track(&mut delivery, index + email.len(), at);
             store::insert_delivery(&mut **tx, &delivery).await?;
+            if CONVERTED.contains(&(email, index + 1)) {
+                seed_conversion(tx, list, goal, email, at).await?;
+            }
         }
         let ended = EnrollmentRow { updated_at: at, ..enrollment };
         store::update_enrollment(&mut **tx, &ended).await?;

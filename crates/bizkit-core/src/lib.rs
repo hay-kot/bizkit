@@ -8,6 +8,7 @@ mod app;
 pub mod auth;
 pub mod config;
 pub mod contacts;
+pub mod conversions;
 mod core_module;
 pub mod db;
 pub mod deps;

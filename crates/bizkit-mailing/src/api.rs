@@ -706,6 +706,9 @@ pub struct SequenceTotals {
     /// Of the tracked step mails sent in the range, those with a followed
     /// link, whenever. Scanners that follow links count too.
     pub clicked: u64,
+    /// Of the runs started in the range, those whose contact reached the
+    /// sequence's goal within its window, whenever. 0 without a goal.
+    pub converted: u64,
 }
 
 /// One UTC day of a sequence report.
@@ -723,6 +726,8 @@ pub struct SequencePoint {
     pub opened: u64,
     /// Of the step mails sent that day, those with a followed link since.
     pub clicked: u64,
+    /// Runs that reached the sequence's goal that day.
+    pub converted: u64,
 }
 
 /// How far the runs started in a range got through one step.
@@ -742,6 +747,9 @@ pub struct StepReach {
     pub opened: u64,
     /// Of those, the runs that followed a link of the step's tracked mail.
     pub clicked: u64,
+    /// Runs started in the range that reached the goal with this step's
+    /// mail the last one sent to them before it (last touch).
+    pub converted: u64,
     /// Active runs waiting for this step now, whatever the range.
     pub waiting: u64,
 }
@@ -762,6 +770,13 @@ pub struct Sequence {
     /// Whether step mails carry an open pixel and click-tracking links.
     /// Contacts who turned tracking off get untracked mail either way.
     pub tracking: bool,
+    /// The analytics goal of the list's project that counts as converting:
+    /// a run converts when an analytics person whose `email` trait is the
+    /// contact's address reaches it within `goal_window_days` after the run
+    /// started. Changing it starts the count over.
+    pub goal_id: Option<String>,
+    /// Days after a run starts that a goal still counts, 1-90.
+    pub goal_window_days: u32,
     /// The steps in order.
     pub steps: Vec<SequenceStep>,
     /// Enrollments by status; only when getting one sequence.
@@ -835,6 +850,8 @@ pub struct Enrollment {
     pub steps_done: u32,
     /// When the next step is due, while active.
     pub next_run_at: Option<UnixMillis>,
+    /// When it reached the sequence's current goal.
+    pub converted_at: Option<UnixMillis>,
     /// When the contact enrolled.
     pub created_at: UnixMillis,
     /// When it last changed.

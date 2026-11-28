@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE mailing_sequences SET name = ?, trigger = ?, enabled = ?, tracking = ?,\n           goal_id = ?, goal_window_days = ?, updated_at = ?\n         WHERE workspace_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "12cbba2540c521cef06018c266ef387915e0e9286e7f1bedb24fbb51402e6d03"
+}

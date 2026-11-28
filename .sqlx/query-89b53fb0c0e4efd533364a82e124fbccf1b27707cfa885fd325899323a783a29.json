@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO mailing_conversions\n           (enrollment_id, goal_id, workspace_id, step_id, converted_at)\n         SELECT e.id, q.goal_id, e.workspace_id,\n                (SELECT d.step_id FROM mailing_deliveries d\n                 WHERE d.workspace_id = ?1 AND d.enrollment_id = e.id AND d.kind = 'step'\n                   AND d.status = 'sent' AND d.sent_at <= ?5\n                 ORDER BY d.sent_at DESC, d.id DESC LIMIT 1),\n                ?5\n         FROM mailing_sequences q\n         JOIN mailing_lists l ON l.id = q.list_id AND l.workspace_id = ?1\n         JOIN mailing_enrollments e ON e.sequence_id = q.id AND e.workspace_id = ?1\n         JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = ?1\n         WHERE q.workspace_id = ?1 AND q.goal_id = ?3 AND l.project_id = ?2 AND c.email = ?4\n           AND e.created_at <= ?5 AND ?5 < e.created_at + q.goal_window_days * 86400000",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "89b53fb0c0e4efd533364a82e124fbccf1b27707cfa885fd325899323a783a29"
+}

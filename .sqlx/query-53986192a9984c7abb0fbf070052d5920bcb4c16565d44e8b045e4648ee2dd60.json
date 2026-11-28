@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: SequenceId\", workspace_id AS \"workspace_id: WorkspaceId\",\n                  list_id AS \"list_id: ListId\", name, trigger, enabled AS \"enabled: bool\", tracking AS \"tracking: bool\",\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM mailing_sequences\n           WHERE workspace_id = ? AND list_id = ? AND trigger = 'on_join' AND enabled = 1\n           ORDER BY id",
+  "query": "SELECT s.id AS \"id: SequenceId\", s.workspace_id AS \"workspace_id: WorkspaceId\",\n                  s.list_id AS \"list_id: ListId\", s.name, s.trigger, s.enabled AS \"enabled: bool\", s.tracking AS \"tracking: bool\", s.goal_id, s.goal_window_days,\n                  s.created_at AS \"created_at: UnixMillis\", s.updated_at AS \"updated_at: UnixMillis\",\n                  l.project_id AS \"project_id: ProjectId\"\n           FROM mailing_sequences s\n           JOIN mailing_lists l ON l.id = s.list_id AND l.workspace_id = s.workspace_id\n           WHERE s.workspace_id = ? AND s.id IN (SELECT value FROM json_each(?))\n           ORDER BY s.name, s.id",
   "describe": {
     "columns": [
       {
@@ -81,8 +81,30 @@
         }
       },
       {
-        "name": "created_at: UnixMillis",
+        "name": "goal_id",
         "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_sequences",
+            "name": "goal_id"
+          }
+        }
+      },
+      {
+        "name": "goal_window_days",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_sequences",
+            "name": "goal_window_days"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,12 +115,23 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 8,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "mailing_sequences",
             "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "project_id: ProjectId",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_lists",
+            "name": "project_id"
           }
         }
       }
@@ -114,9 +147,12 @@
       false,
       false,
       false,
+      true,
+      false,
+      false,
       false,
       false
     ]
   },
-  "hash": "184e8070e4f0538075621eee7e53b3011df117305fa37f79cd7db5ccc4177651"
+  "hash": "53986192a9984c7abb0fbf070052d5920bcb4c16565d44e8b045e4648ee2dd60"
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO mailing_sequences (id, workspace_id, list_id, name, trigger, enabled,\n                                        tracking, goal_id, goal_window_days, created_at, updated_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "2d6a42f3517d478d0df74d309cb640ec4446ca5f8bd40b2aba5b56c3d276abed"
+}

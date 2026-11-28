@@ -512,6 +512,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "bizkit-analytics",
  "bizkit-core",
  "bizkit-forms",
  "bizkit-testkit",
