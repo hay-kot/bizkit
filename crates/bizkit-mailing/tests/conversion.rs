@@ -192,9 +192,9 @@ mod conversion {
         s.app.clock.advance(Duration::from_hours(25));
         s.app.drain_jobs().await;
         s.reach("ada", "ada@example.com", "signup").await;
-        let report = s.report(&sequence, day1, s.today()).await;
-        assert_eq!(report["totals"]["converted"], 1, "a run converts once");
-        assert_eq!(report["steps"][0]["converted"], 1, "the first conversion keeps its step");
+        let later = s.report(&sequence, day1, s.today()).await;
+        assert_eq!(later["totals"]["converted"], 1, "a run converts once");
+        assert_eq!(later["steps"][0]["converted"], 1, "the first conversion keeps its step");
     }
 
     #[tokio::test]
