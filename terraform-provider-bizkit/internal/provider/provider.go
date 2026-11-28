@@ -109,6 +109,8 @@ func (p *bizkitProvider) Resources(context.Context) []func() resource.Resource {
 		newAnalyticsFunnelResource,
 		newAnalyticsInsightResource,
 		newAnalyticsDashboardResource,
+		newExtensionScriptResource,
+		newExtensionSecretResource,
 	}
 }
 
