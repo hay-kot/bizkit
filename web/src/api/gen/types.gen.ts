@@ -1589,10 +1589,11 @@ export type InsightRow = {
 };
 
 /**
- * How long one chart point covers: `hour`, `day`, `week` (Monday to
- * Sunday, UTC) or `month` (a UTC calendar month). Traffic reports and the
- * explorer use `hour` and `day` only. A point that starts before the range
- * or ends after it counts only the days inside the range.
+ * How long one chart point covers.
+ *
+ * `week` is Monday to Sunday, UTC, and `month` a UTC calendar month.
+ * Traffic reports and the explorer use `hour` and `day` only. A point that
+ * starts before the range or ends after it counts only the days inside it.
  */
 export type Interval = 'hour' | 'day' | 'week' | 'month';
 

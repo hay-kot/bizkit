@@ -1070,7 +1070,7 @@ expression: tools
             "type": "string"
           },
           "Interval": {
-            "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
+            "description": "How long one chart point covers.\n\n`week` is Monday to Sunday, UTC, and `month` a UTC calendar month.\nTraffic reports and the explorer use `hour` and `day` only. A point that\nstarts before the range or ends after it counts only the days inside it.",
             "enum": [
               "hour",
               "day",
@@ -1393,7 +1393,7 @@ expression: tools
             "type": "object"
           },
           "Interval": {
-            "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
+            "description": "How long one chart point covers.\n\n`week` is Monday to Sunday, UTC, and `month` a UTC calendar month.\nTraffic reports and the explorer use `hour` and `day` only. A point that\nstarts before the range or ends after it counts only the days inside it.",
             "enum": [
               "hour",
               "day",
@@ -1637,7 +1637,7 @@ expression: tools
             "type": "string"
           },
           "Interval": {
-            "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
+            "description": "How long one chart point covers.\n\n`week` is Monday to Sunday, UTC, and `month` a UTC calendar month.\nTraffic reports and the explorer use `hour` and `day` only. A point that\nstarts before the range or ends after it counts only the days inside it.",
             "enum": [
               "hour",
               "day",
