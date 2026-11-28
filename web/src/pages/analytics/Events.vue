@@ -19,7 +19,7 @@ import { formatDateTime, formatNumber, formatShortUtcDay, isPast } from '@/lib/f
 import {
   type EventFilter,
   type EventItem,
-  RECENT_SHOWN,
+  RECENT_PAGE,
   useEventStats,
   useRecentEvents,
 } from '@/queries/analytics'
@@ -237,11 +237,11 @@ const viewingFacts = computed(() => {
 
     <PageSection
       title="Recent events"
-      :description="`The latest ${RECENT_SHOWN}, pageviews included unless you pick a name.`"
+      :description="`The latest ${RECENT_PAGE}, pageviews included unless you pick a name.`"
     >
       <DataTable
         :columns="recentColumns"
-        :rows="recent.data.value?.items"
+        :rows="recent.items.value"
         :row-key="(e) => String(e.id)"
         :loading="recent.isPending.value"
         :error="recent.error.value"

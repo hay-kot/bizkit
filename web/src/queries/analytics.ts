@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from '@pinia/colada'
+import { useInfiniteQuery, useMutation, useQuery } from '@pinia/colada'
 import type { MaybeRefOrGetter } from 'vue'
-import { toValue } from 'vue'
+import { computed, toValue } from 'vue'
 
-import { analyticsInsightsQuery } from '@/api/gen'
+import { analyticsEventsRecent, analyticsInsightsQuery } from '@/api/gen'
 import {
   analyticsDashboardsCreateMutation,
   analyticsDashboardsDeleteMutation,
@@ -10,7 +10,7 @@ import {
   analyticsDashboardsListQuery,
   analyticsDashboardsUpdateMutation,
   analyticsEventsQueryQuery,
-  analyticsEventsRecentQuery,
+  analyticsEventsRecentQueryKey,
   analyticsFunnelsCreateMutation,
   analyticsFunnelsDeleteMutation,
   analyticsFunnelsDropoffsQuery,
@@ -236,26 +236,47 @@ export function useEventStats(
   )
 }
 
-/** The most recent events the explorer lists. */
-export const RECENT_SHOWN = 50
+/** How many events the explorer loads per page. */
+export const RECENT_PAGE = 50
 
+/**
+ * The explorer's events, newest first, a page at a time. A new range or
+ * filter is a new key, so it starts again from the first page.
+ */
 export function useRecentEvents(
   workspaceId: MaybeRefOrGetter<string>,
   projectId: MaybeRefOrGetter<string>,
   range: MaybeRefOrGetter<DayRange>,
   filter: MaybeRefOrGetter<EventFilter>,
 ) {
-  return useQuery(() =>
-    analyticsEventsRecentQuery({
-      path: { workspace_id: toValue(workspaceId) },
-      query: {
-        project_id: toValue(projectId),
-        ...toValue(range),
-        ...toValue(filter),
-        limit: RECENT_SHOWN,
-      },
-    }),
+  const options = () => ({
+    path: { workspace_id: toValue(workspaceId) },
+    query: {
+      project_id: toValue(projectId),
+      ...toValue(range),
+      ...toValue(filter),
+      limit: RECENT_PAGE,
+    },
+  })
+  const pages = useInfiniteQuery({
+    key: () => [...analyticsEventsRecentQueryKey(options()), 'pages'],
+    query: async ({ pageParam, signal }) => {
+      const base = options()
+      const { data } = await analyticsEventsRecent({
+        ...base,
+        query: { ...base.query, before: pageParam ?? undefined },
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
+    initialPageParam: null as number | null,
+    getNextPageParam: (last) => last.next_before ?? null,
+  })
+  const items = computed((): EventItem[] =>
+    (pages.data.value?.pages ?? []).flatMap((page) => page.items),
   )
+  return { ...pages, items }
 }
 
 const FUNNEL_QUERIES = [
