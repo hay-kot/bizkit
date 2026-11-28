@@ -15,11 +15,14 @@ import { TAB_LAYOUT, type TabHeader } from './tabLayout'
  * icon and breadcrumb from the route's module.
  *
  * `childProps` go to every tab's page, on top of its route params.
+ * `crumb` names the entity a detail page's tabs belong to; it ends the
+ * breadcrumb, so the module crumb before it stays a link.
  */
-defineProps<{
+const props = defineProps<{
   tabs: Tab[]
   label: string
   childProps?: Record<string, unknown>
+  crumb?: string
 }>()
 
 const header = reactive<TabHeader>({ title: '' })
@@ -27,8 +30,9 @@ const actions = ref<HTMLElement | null>(null)
 const withActions = ref(0)
 const leaving = ref(false)
 provide(TAB_LAYOUT, { header, actions, withActions, leaving })
-// The tabs name the current page, so the breadcrumb stops at the module.
-const crumbs = usePageCrumbs(() => '', false)
+// The tabs name the current page, so the breadcrumb stops at the module,
+// or at the entity on a detail page with tabs.
+const crumbs = usePageCrumbs(() => props.crumb ?? '', props.crumb !== undefined)
 </script>
 
 <template>

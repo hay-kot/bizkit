@@ -2153,3 +2153,180 @@ pub(crate) async fn unsubscribe_enrollments(
     .await?;
     Ok(())
 }
+
+// ---------------------------------------------------------------- sequence report
+
+/// A sequence's counts between two instants: `from` inclusive, `to` exclusive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReportTotals {
+    pub(crate) started: i64,
+    pub(crate) sent: i64,
+    pub(crate) failed: i64,
+    pub(crate) skipped: i64,
+    pub(crate) bounced: i64,
+    pub(crate) complained: i64,
+}
+
+/// Counts for the `bucket`th day after `from`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReportDay {
+    pub(crate) bucket: i64,
+    pub(crate) started: i64,
+    pub(crate) sent: i64,
+    pub(crate) failed: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StepReachRow {
+    pub(crate) step_id: StepId,
+    pub(crate) position: i64,
+    pub(crate) subject: String,
+    pub(crate) reached: i64,
+    pub(crate) sent: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WaitingRow {
+    pub(crate) step_id: StepId,
+    pub(crate) waiting: i64,
+}
+
+/// Runs started, and step mails by outcome, between `from` and `to`. Sent
+/// mail counts by `sent_at`, and bounces and complaints are of that same
+/// mail, so their rates stay shares of it. A failure or skip counts by
+/// `created_at`, since neither keeps a time of its own.
+pub(crate) async fn report_totals(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    sequence_id: SequenceId,
+    from: UnixMillis,
+    to: UnixMillis,
+) -> sqlx::Result<ReportTotals> {
+    sqlx::query_as!(
+        ReportTotals,
+        r#"SELECT
+             (SELECT COUNT(*) FROM mailing_enrollments
+              WHERE workspace_id = ?1 AND sequence_id = ?2
+                AND created_at >= ?3 AND created_at < ?4) AS "started!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4), 0) AS "sent!: i64",
+             COALESCE(SUM(d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "failed!: i64",
+             COALESCE(SUM(d.status = 'skipped' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "skipped!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.event = 'bounced'), 0) AS "bounced!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.event = 'complained'), 0) AS "complained!: i64"
+           FROM mailing_enrollments e
+           JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
+           WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'"#,
+        workspace_id,
+        sequence_id,
+        from,
+        to,
+    )
+    .fetch_one(exec)
+    .await
+}
+
+/// Runs started, mails sent and mails failed per day from `from` (a UTC
+/// midnight) to `to`. Days with none are left out.
+pub(crate) async fn report_days(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    sequence_id: SequenceId,
+    from: UnixMillis,
+    to: UnixMillis,
+) -> sqlx::Result<Vec<ReportDay>> {
+    sqlx::query_as!(
+        ReportDay,
+        r#"SELECT bucket AS "bucket!: i64", SUM(started) AS "started!: i64",
+                  SUM(sent) AS "sent!: i64", SUM(failed) AS "failed!: i64"
+           FROM (
+             SELECT (created_at - ?3) / 86400000 AS bucket, 1 AS started, 0 AS sent, 0 AS failed
+             FROM mailing_enrollments
+             WHERE workspace_id = ?1 AND sequence_id = ?2 AND created_at >= ?3 AND created_at < ?4
+             UNION ALL
+             SELECT (d.sent_at - ?3) / 86400000, 0, 1, 0
+             FROM mailing_enrollments e
+             JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
+             WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
+               AND d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+             UNION ALL
+             SELECT (d.created_at - ?3) / 86400000, 0, 0, 1
+             FROM mailing_enrollments e
+             JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
+             WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
+               AND d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4
+           )
+           GROUP BY bucket ORDER BY bucket"#,
+        workspace_id,
+        sequence_id,
+        from,
+        to,
+    )
+    .fetch_all(exec)
+    .await
+}
+
+/// For each current step, how many runs started between `from` and `to`
+/// have a mail for it that was sent, failed or skipped (a queued one hasn't
+/// reached anyone yet), and how many of those were sent.
+pub(crate) async fn report_reach(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    sequence_id: SequenceId,
+    from: UnixMillis,
+    to: UnixMillis,
+) -> sqlx::Result<Vec<StepReachRow>> {
+    sqlx::query_as!(
+        StepReachRow,
+        r#"SELECT s.id AS "step_id!: StepId", s.position AS "position!: i64", s.subject AS "subject!: String",
+             (SELECT COUNT(*) FROM mailing_enrollments e
+              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
+              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
+                AND d.kind = 'step' AND d.status IN ('sent', 'failed', 'skipped')
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "reached!: i64",
+             (SELECT COUNT(*) FROM mailing_enrollments e
+              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
+              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
+                AND d.kind = 'step' AND d.status = 'sent'
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "sent!: i64"
+           FROM mailing_steps s
+           WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
+           ORDER BY s.position"#,
+        workspace_id,
+        sequence_id,
+        from,
+        to,
+    )
+    .fetch_all(exec)
+    .await
+}
+
+/// Active runs by the step they wait for: the lowest-position step with no
+/// mail for the run, as [`next_step`] picks it.
+pub(crate) async fn report_waiting(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    sequence_id: SequenceId,
+) -> sqlx::Result<Vec<WaitingRow>> {
+    sqlx::query_as!(
+        WaitingRow,
+        r#"SELECT next AS "step_id!: StepId", COUNT(*) AS "waiting!: i64"
+           FROM (
+             SELECT (SELECT s.id FROM mailing_steps s
+                     WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
+                       AND NOT EXISTS (SELECT 1 FROM mailing_deliveries d
+                                       WHERE d.workspace_id = ?1 AND d.enrollment_id = e.id
+                                         AND d.step_id = s.id)
+                     ORDER BY s.position LIMIT 1) AS next
+             FROM mailing_enrollments e
+             WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND e.status = 'active'
+           )
+           WHERE next IS NOT NULL
+           GROUP BY next"#,
+        workspace_id,
+        sequence_id,
+    )
+    .fetch_all(exec)
+    .await
+}

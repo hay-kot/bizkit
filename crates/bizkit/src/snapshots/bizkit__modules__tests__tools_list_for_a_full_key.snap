@@ -5622,6 +5622,52 @@ expression: tools
     {
       "annotations": {
         "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Count a sequence's runs, step mails, failures, bounces and step reach per UTC day",
+      "inputSchema": {
+        "$defs": {
+          "Day": {
+            "format": "date",
+            "type": "string"
+          },
+          "SequenceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Which days to report.",
+        "properties": {
+          "compare": {
+            "description": "Also count the same number of days before `from`.",
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/$defs/Day",
+            "description": "The first day, UTC."
+          },
+          "sequence_id": {
+            "$ref": "#/$defs/SequenceId",
+            "description": "The sequence."
+          },
+          "to": {
+            "$ref": "#/$defs/Day",
+            "description": "The last day, UTC, inclusive. The range spans at most 400 days."
+          }
+        },
+        "required": [
+          "sequence_id",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "name": "mailing_sequences_report"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
         "readOnlyHint": false
       },
       "description": "Change a sequence and its steps",

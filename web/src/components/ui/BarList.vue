@@ -15,7 +15,8 @@ export interface BarListItem {
 }
 
 /**
- * A ranked list with a share bar behind each row, scaled to the top value.
+ * A ranked list with a share bar behind each row, scaled to the top value
+ * or to `max` when the rows are shares of a known whole.
  * Shows the first `limit` items and a "Show all" button (`show-all`) when
  * there are more.
  */
@@ -27,13 +28,20 @@ const props = withDefaults(
     limit?: number
     loading?: boolean
     empty?: string
+    max?: number
   }>(),
-  { secondaryLabel: undefined, limit: 10, loading: false, empty: 'No data for this range' },
+  {
+    secondaryLabel: undefined,
+    limit: 10,
+    loading: false,
+    empty: 'No data for this range',
+    max: undefined,
+  },
 )
 defineEmits<{ 'show-all': [] }>()
 
 const shown = computed(() => props.items.slice(0, props.limit))
-const max = computed(() => Math.max(1, ...props.items.map((item) => item.value)))
+const max = computed(() => Math.max(1, props.max ?? 0, ...props.items.map((item) => item.value)))
 </script>
 
 <template>

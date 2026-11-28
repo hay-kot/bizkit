@@ -16,6 +16,7 @@ mod render;
 mod seed;
 pub mod send;
 mod sequence_ops;
+mod sequence_report;
 mod sequences;
 mod store;
 mod suppress;

@@ -55,6 +55,19 @@ test('a new subscriber gets the first step of a sequence and can be taken out', 
     timeout: 15_000,
   })
 
+  await page.getByRole('link', { name: 'Overview' }).click()
+  await expect(page).toHaveURL(/\/overview/)
+  const tile = (label: string) => page.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) })
+  await expect(tile('Started')).toContainText('1')
+  await expect(tile('Sent')).toContainText('1')
+  const reach = page.getByRole('region', { name: 'Step reach' })
+  await expect(reach.getByRole('listitem').first()).toContainText(`1. Welcome ${namespace}`)
+  const waiting = page.getByRole('region', { name: 'In the sequence now' })
+  await expect(waiting.getByRole('listitem')).toHaveCount(1)
+  await expect(waiting.getByRole('listitem').first()).toContainText('2. Day one')
+
+  await page.getByRole('link', { name: 'Steps' }).click()
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
   await row.getByRole('button', { name: `Take ${lea} out` }).click()
   await page.getByRole('button', { name: 'Take out' }).click()
   await expect(row).toContainText('exited')

@@ -25,10 +25,9 @@ import DetailActions from '@/components/ui/DetailActions.vue'
 import Field from '@/components/ui/Field.vue'
 import FormPanel from '@/components/ui/FormPanel.vue'
 import MenuItem from '@/components/ui/MenuItem.vue'
-import Page from '@/components/ui/Page.vue'
-import PageHeader from '@/components/ui/PageHeader.vue'
 import PageSection from '@/components/ui/PageSection.vue'
 import Select from '@/components/ui/Select.vue'
+import TabPage from '@/components/ui/TabPage.vue'
 import Timeline from '@/components/ui/Timeline.vue'
 import TimelineItem from '@/components/ui/TimelineItem.vue'
 import { runAction } from '@/lib/action'
@@ -63,13 +62,6 @@ const { data: list } = useMailingList(
   () => props.workspaceId,
   () => sequence.value?.list_id ?? null,
 )
-watch(list, (loaded) => {
-  if (loaded && loaded.project_id !== props.projectId) {
-    void router.replace(
-      `/w/${props.workspaceId}/p/${loaded.project_id}/mailing/sequences/${props.sequenceId}`,
-    )
-  }
-})
 const {
   data: enrollments,
   isPending: enrollmentsPending,
@@ -347,25 +339,25 @@ const logColumns = [
 </script>
 
 <template>
-  <Page>
+  <TabPage
+    :title="sequence?.name ?? ''"
+    description="Timed mails each enrolled contact gets in order. Edits apply to steps a contact hasn't reached."
+  >
+    <template #actions>
+      <DetailActions
+        v-if="sequence"
+        :actions="actions"
+        :save="{ form: 'sequence-form', dirty, pending: update.asyncStatus.value === 'loading' }"
+      >
+        <template #menu>
+          <MenuItem danger @select="onDelete">
+            <Trash2 class="size-4" aria-hidden="true" />Delete sequence
+          </MenuItem>
+        </template>
+      </DetailActions>
+    </template>
     <ErrorAlert v-if="sequenceError" :error="sequenceError" />
     <template v-else-if="sequence">
-      <PageHeader
-        :title="sequence.name"
-        description="Timed mails each enrolled contact gets in order. Edits apply to steps a contact hasn't reached."
-      >
-        <DetailActions
-          :actions="actions"
-          :save="{ form: 'sequence-form', dirty, pending: update.asyncStatus.value === 'loading' }"
-        >
-          <template #menu>
-            <MenuItem danger @select="onDelete">
-              <Trash2 class="size-4" aria-hidden="true" />Delete sequence
-            </MenuItem>
-          </template>
-        </DetailActions>
-      </PageHeader>
-
       <DescriptionList :items="facts" />
 
       <form id="sequence-form" class="flex flex-col gap-8" @submit.prevent="save">
@@ -604,5 +596,5 @@ const logColumns = [
         />
       </Field>
     </FormPanel>
-  </Page>
+  </TabPage>
 </template>

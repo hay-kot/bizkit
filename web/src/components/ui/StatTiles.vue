@@ -18,6 +18,10 @@ export interface StatTile {
   series?: number[]
   /** The sparkline's first open bucket, drawn dotted. */
   partialFrom?: number
+  /** A rise is bad news (failures, bounces), so it pills red. */
+  lowerIsBetter?: boolean
+  /** Why the number can't be known; the tile shows "Not available" with it. */
+  unavailable?: string
 }
 
 /**
@@ -35,6 +39,7 @@ const pills = {
   down: 'badge-error',
   flat: 'badge-neutral',
 }
+const invertedPills = { ...pills, up: 'badge-error', new: 'badge-error', down: 'badge-success' }
 const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
 
 function format(tile: StatTile, value: number): string {
@@ -45,6 +50,8 @@ const rows = computed(() =>
   props.tiles.map((tile) => ({
     label: tile.label,
     value: format(tile, tile.value),
+    unavailable: tile.unavailable,
+    pills: tile.lowerIsBetter ? invertedPills : pills,
     change: tile.previous === undefined ? undefined : changeOf(tile.value, tile.previous),
     prior: tile.previous === undefined ? undefined : `vs. ${format(tile, tile.previous)} prior`,
     series: tile.series?.length ? tile.series : undefined,
@@ -66,11 +73,18 @@ const rows = computed(() =>
         <span class="h-4 w-12 animate-pulse rounded-field bg-base-300"></span>
       </dd>
       <template v-else>
-        <dd class="text-2xl font-semibold tabular-nums">{{ row.value }}</dd>
-        <dd v-if="row.change" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <template v-if="row.unavailable">
+          <dd class="text-2xl font-semibold text-base-content/50">Not available</dd>
+          <dd class="text-sm text-base-content/70">{{ row.unavailable }}</dd>
+        </template>
+        <dd v-else class="text-2xl font-semibold tabular-nums">{{ row.value }}</dd>
+        <dd
+          v-if="row.change && !row.unavailable"
+          class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+        >
           <span
             class="badge gap-0.5 badge-soft badge-sm tabular-nums"
-            :class="pills[row.change.direction]"
+            :class="row.pills[row.change.direction]"
             data-part="change"
           >
             <component :is="icons[row.change.direction]" class="size-3" aria-hidden="true" />
@@ -79,7 +93,7 @@ const rows = computed(() =>
           </span>
           <span class="text-base-content/70 tabular-nums">{{ row.prior }}</span>
         </dd>
-        <dd v-if="row.series" class="mt-auto pt-2">
+        <dd v-if="row.series && !row.unavailable" class="mt-auto pt-2">
           <Sparkline :values="row.series" :partial-from="row.partialFrom" />
         </dd>
       </template>

@@ -93,10 +93,39 @@ const STEPS: [(i64, &str, &str); 3] = [
     ),
 ];
 
-/// Enrolled contacts: address, how many steps they got, and whether they
-/// left before the end.
-const ENROLLED: [(&str, usize, bool); 2] =
-    [("ada@bizkit.test", 3, false), ("grace@bizkit.test", 2, true)];
+/// Enrolled contacts: address, how many steps they got, whether they left
+/// before the end, and what became of their last step mail, so the
+/// sequence Overview has a failure and a bounce to show.
+const ENROLLED: [(&str, usize, bool, LastStep); 3] = [
+    ("ada@bizkit.test", 3, false, LastStep::Sent),
+    ("grace@bizkit.test", 2, true, LastStep::Bounced),
+    ("linus@bizkit.test", 2, true, LastStep::Failed),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LastStep {
+    Sent,
+    Bounced,
+    Failed,
+}
+
+impl LastStep {
+    /// Turns the sent step mail queued at `at` into this outcome.
+    fn apply(self, delivery: &mut DeliveryRow, at: UnixMillis) {
+        match self {
+            Self::Sent => {}
+            Self::Bounced => {
+                delivery.event = Some(DeliveryEvent::Bounced.as_str().to_owned());
+                delivery.event_at = Some(at.plus(Duration::from_secs(60)));
+            }
+            Self::Failed => {
+                DeliveryStatus::Failed.as_str().clone_into(&mut delivery.status);
+                delivery.error = Some("550 5.1.1 mailbox unavailable".to_owned());
+                delivery.sent_at = None;
+            }
+        }
+    }
+}
 
 fn days_ago(now: UnixMillis, days: u64) -> UnixMillis {
     now.minus(Duration::from_hours(24 * days))
@@ -444,7 +473,7 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
         .collect();
     store::set_steps(tx, list.workspace_id, sequence.id, &steps).await?;
 
-    for (email, reached, left) in ENROLLED {
+    for (email, reached, left, last) in ENROLLED {
         let Some(contact) =
             store::find_contact_by_email(&mut **tx, list.workspace_id, list.id, email).await?
         else {
@@ -466,13 +495,16 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
         if !store::insert_enrollment(&mut **tx, &enrollment).await? {
             continue;
         }
-        for step in steps.iter().take(reached) {
+        for (index, step) in steps.iter().take(reached).enumerate() {
             at = at.plus(Duration::from_hours(u64::try_from(step.delay_hours).unwrap_or(0)));
-            let delivery = DeliveryRow {
+            let mut delivery = DeliveryRow {
                 enrollment_id: Some(enrollment.id),
                 step_id: Some(step.id),
                 ..sent_delivery(list, &contact, DeliveryKind::Step, &step.subject, at)
             };
+            if index + 1 == reached {
+                last.apply(&mut delivery, at);
+            }
             store::insert_delivery(&mut **tx, &delivery).await?;
         }
         let ended = EnrollmentRow { updated_at: at, ..enrollment };

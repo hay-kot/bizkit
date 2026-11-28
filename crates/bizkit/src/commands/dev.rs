@@ -523,10 +523,11 @@ mod tests {
         let first = counts().await;
         assert_eq!(
             first[..13],
-            [2, 1, 5, 7, 2, 8, 1, 3, 0, 2, 2, 1, 1],
+            [2, 1, 5, 7, 2, 10, 1, 3, 0, 3, 2, 2, 1],
             "lists (Newsletter, Product updates), form links, subscribed (3 + 2), contacts (5 + 2), \
-             broadcasts, deliveries (3 broadcast, 5 step), sequences, steps, active and all \
-             enrollments, suppressions (one manual, one bounce), bounced deliveries, erasures"
+             broadcasts, deliveries (3 broadcast, 7 step), sequences, steps, active and all \
+             enrollments, suppressions (one manual, one bounce), bounced deliveries (a broadcast \
+             and a step), erasures"
         );
         dev(&args, &Context::default(), &mut Vec::new()).await.unwrap();
         assert_eq!(counts().await, first, "a second run changes nothing and queues no mail");

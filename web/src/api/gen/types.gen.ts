@@ -2647,6 +2647,59 @@ export type SequenceList = {
 };
 
 /**
+ * One UTC day of a sequence report.
+ */
+export type SequencePoint = {
+    /**
+     * The day.
+     */
+    day: Day;
+    /**
+     * Step mails that failed that day.
+     */
+    failed: number;
+    /**
+     * Step mails sent that day.
+     */
+    sent: number;
+    /**
+     * Runs started that day.
+     */
+    started: number;
+};
+
+/**
+ * A sequence's numbers over a range of UTC days. Every count comes from
+ * the enrollments and send log mailing keeps, so erasing an address takes
+ * its runs and mails out of every range.
+ */
+export type SequenceReport = {
+    /**
+     * Runs in the sequence now, whatever the range.
+     */
+    active: number;
+    /**
+     * Whether bounce and complaint events can arrive for this workspace's
+     * mail. They come only from Mailgun's signed webhook; without a signing
+     * key `bounced` and `complained` stay 0 and mean nothing.
+     */
+    events_reported: boolean;
+    previous?: SequenceTotals | null;
+    /**
+     * One point per UTC day of the range.
+     */
+    series: Array<SequencePoint>;
+    /**
+     * The current steps in order, for the runs started in the range.
+     */
+    steps: Array<StepReach>;
+    /**
+     * Counts for the range.
+     */
+    totals: SequenceTotals;
+};
+
+/**
  * One mail of a sequence.
  */
 export type SequenceStep = {
@@ -2670,6 +2723,38 @@ export type SequenceStep = {
      * The subject line.
      */
     subject: string;
+};
+
+/**
+ * A sequence's counts over a range.
+ */
+export type SequenceTotals = {
+    /**
+     * Of the step mails sent in the range, those the provider reported as
+     * hard bounces, whenever the report came.
+     */
+    bounced: number;
+    /**
+     * Of the step mails sent in the range, those the recipient marked as spam.
+     */
+    complained: number;
+    /**
+     * Step mails that failed for good, counted on the day they were queued.
+     */
+    failed: number;
+    /**
+     * Step mails sent.
+     */
+    sent: number;
+    /**
+     * Steps skipped (by the step condition, or because the contact can't
+     * get mail), counted on the day they were queued.
+     */
+    skipped: number;
+    /**
+     * Runs that started (contacts enrolled).
+     */
+    started: number;
 };
 
 /**
@@ -2878,6 +2963,36 @@ export type StepInput = {
      * The subject line.
      */
     subject: string;
+};
+
+/**
+ * How far the runs started in a range got through one step.
+ */
+export type StepReach = {
+    /**
+     * Its place in the sequence, from 0.
+     */
+    position: number;
+    /**
+     * Runs started in the range whose mail for the step was sent, failed or skipped.
+     */
+    reached: number;
+    /**
+     * Of those, the runs whose mail for this step was sent.
+     */
+    sent: number;
+    /**
+     * The step.
+     */
+    step_id: StepId;
+    /**
+     * Its subject line.
+     */
+    subject: string;
+    /**
+     * Active runs waiting for this step now, whatever the range.
+     */
+    waiting: number;
 };
 
 /**
@@ -9664,6 +9779,69 @@ export type MailingEnrollmentsExitResponses = {
 };
 
 export type MailingEnrollmentsExitResponse = MailingEnrollmentsExitResponses[keyof MailingEnrollmentsExitResponses];
+
+export type MailingSequencesReportData = {
+    body?: never;
+    path: {
+        /**
+         * The workspace.
+         */
+        workspace_id: WorkspaceId;
+        /**
+         * The sequence.
+         */
+        sequence_id: SequenceId;
+    };
+    query: {
+        /**
+         * Also count the same number of days before `from`.
+         */
+        compare?: boolean;
+        /**
+         * The first day, UTC.
+         */
+        from: Day;
+        /**
+         * The last day, UTC, inclusive. The range spans at most 400 days.
+         */
+        to: Day;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mailing/sequences/{sequence_id}/report';
+};
+
+export type MailingSequencesReportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorBody;
+    /**
+     * Forbidden
+     */
+    403: ErrorBody;
+    /**
+     * Not Found
+     */
+    404: ErrorBody;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorBody;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorBody;
+};
+
+export type MailingSequencesReportError = MailingSequencesReportErrors[keyof MailingSequencesReportErrors];
+
+export type MailingSequencesReportResponses = {
+    /**
+     * OK
+     */
+    200: SequenceReport;
+};
+
+export type MailingSequencesReportResponse = MailingSequencesReportResponses[keyof MailingSequencesReportResponses];
 
 export type MailingSuppressionsListData = {
     body?: never;

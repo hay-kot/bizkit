@@ -1,7 +1,7 @@
 //! The mailing module's API types.
 
 use bizkit_core::ids::ProjectId;
-use bizkit_core::time::UnixMillis;
+use bizkit_core::time::{Day, UnixMillis};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -650,6 +650,76 @@ pub struct EnrollmentCounts {
     pub exited: u64,
     /// Left the list.
     pub unsubscribed: u64,
+}
+
+/// A sequence's numbers over a range of UTC days. Every count comes from
+/// the enrollments and send log mailing keeps, so erasing an address takes
+/// its runs and mails out of every range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SequenceReport {
+    /// Counts for the range.
+    pub totals: SequenceTotals,
+    /// Counts for the same number of days before the range, when asked.
+    pub previous: Option<SequenceTotals>,
+    /// One point per UTC day of the range.
+    pub series: Vec<SequencePoint>,
+    /// The current steps in order, for the runs started in the range.
+    pub steps: Vec<StepReach>,
+    /// Runs in the sequence now, whatever the range.
+    pub active: u64,
+    /// Whether bounce and complaint events can arrive for this workspace's
+    /// mail. They come only from Mailgun's signed webhook; without a signing
+    /// key `bounced` and `complained` stay 0 and mean nothing.
+    pub events_reported: bool,
+}
+
+/// A sequence's counts over a range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+pub struct SequenceTotals {
+    /// Runs that started (contacts enrolled).
+    pub started: u64,
+    /// Step mails sent.
+    pub sent: u64,
+    /// Step mails that failed for good, counted on the day they were queued.
+    pub failed: u64,
+    /// Steps skipped (by the step condition, or because the contact can't
+    /// get mail), counted on the day they were queued.
+    pub skipped: u64,
+    /// Of the step mails sent in the range, those the provider reported as
+    /// hard bounces, whenever the report came.
+    pub bounced: u64,
+    /// Of the step mails sent in the range, those the recipient marked as spam.
+    pub complained: u64,
+}
+
+/// One UTC day of a sequence report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SequencePoint {
+    /// The day.
+    pub day: Day,
+    /// Runs started that day.
+    pub started: u64,
+    /// Step mails sent that day.
+    pub sent: u64,
+    /// Step mails that failed that day.
+    pub failed: u64,
+}
+
+/// How far the runs started in a range got through one step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct StepReach {
+    /// The step.
+    pub step_id: StepId,
+    /// Its place in the sequence, from 0.
+    pub position: u32,
+    /// Its subject line.
+    pub subject: String,
+    /// Runs started in the range whose mail for the step was sent, failed or skipped.
+    pub reached: u64,
+    /// Of those, the runs whose mail for this step was sent.
+    pub sent: u64,
+    /// Active runs waiting for this step now, whatever the range.
+    pub waiting: u64,
 }
 
 /// Timed mails that each enrolled contact of a list gets in order.

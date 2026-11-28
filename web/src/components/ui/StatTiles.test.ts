@@ -6,6 +6,44 @@ import StatTiles from './StatTiles.vue'
 const text = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 describe('StatTiles', () => {
+  it('pills a rise red when lower is better', () => {
+    const wrapper = mount(StatTiles, {
+      props: {
+        tiles: [
+          { label: 'Failed', value: 4, previous: 2, lowerIsBetter: true },
+          { label: 'Bounces', value: 1, previous: 3, lowerIsBetter: true },
+        ],
+      },
+    })
+    const tiles = wrapper.findAll('dl > div')
+    expect(tiles[0]!.find('.badge-error').exists()).toBe(true)
+    expect(tiles[1]!.find('.badge-success').exists()).toBe(true)
+  })
+
+  it('says a number is not available, with why, instead of a value and change', () => {
+    const wrapper = mount(StatTiles, {
+      props: {
+        tiles: [
+          {
+            label: 'Hard bounce rate',
+            value: 0,
+            previous: 0,
+            format: 'percent',
+            series: [0, 0],
+            unavailable: 'Needs Mailgun events',
+          },
+        ],
+      },
+    })
+    const tile = wrapper.get('dl > div')
+    expect(tile.findAll('dt, dd').map((part) => text(part.text()))).toEqual([
+      'Hard bounce rate',
+      'Not available',
+      'Needs Mailgun events',
+    ])
+    expect(tile.find('[data-part="change"]').exists()).toBe(false)
+  })
+
   it('shows values and deltas against the previous period', () => {
     const wrapper = mount(StatTiles, {
       props: {
