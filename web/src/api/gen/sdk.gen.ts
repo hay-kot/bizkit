@@ -1674,7 +1674,7 @@ export const mailingEnrollmentsExit = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- * Count a sequence's runs, step mails, opens, clicks, failures, bounces and step reach per UTC day
+ * Count a sequence's runs, step mails, opens, clicks, conversions, failures, bounces and step reach per UTC day
  */
 export const mailingSequencesReport = <ThrowOnError extends boolean = false>(options: Options<MailingSequencesReportData, ThrowOnError>): RequestResult<MailingSequencesReportResponses, MailingSequencesReportErrors, ThrowOnError> => (options.client ?? client).get<MailingSequencesReportResponses, MailingSequencesReportErrors, ThrowOnError>({
     security: [{

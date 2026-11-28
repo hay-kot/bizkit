@@ -12614,6 +12614,22 @@
                     ],
                     "description": "Whether new contacts enroll. Default true."
                   },
+                  "goal_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "An analytics goal of the list's project that counts as converting."
+                  },
+                  "goal_window_days": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "description": "Days after a run starts that the goal counts, 1-90. Default 30.",
+                    "minimum": 0
+                  },
                   "list_id": {
                     "$ref": "#/components/schemas/ListId",
                     "description": "The list whose contacts it mails."
@@ -12949,6 +12965,22 @@
                     ],
                     "description": "Whether new contacts enroll. Running enrollments go on either way."
                   },
+                  "goal_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The analytics goal of the list's project that counts as converting;\nnull removes it. Another goal starts the count over."
+                  },
+                  "goal_window_days": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "description": "Days after a run starts that the goal counts, 1-90.",
+                    "minimum": 0
+                  },
                   "name": {
                     "type": [
                       "string",
@@ -13104,6 +13136,15 @@
                   "type": "null"
                 }
               ]
+            }
+          },
+          {
+            "name": "converted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only runs that reached the sequence's goal."
             }
           },
           {
@@ -13452,7 +13493,7 @@
         "tags": [
           "mailing"
         ],
-        "summary": "Count a sequence's runs, step mails, opens, clicks, failures, bounces and step reach per UTC day",
+        "summary": "Count a sequence's runs, step mails, opens, clicks, conversions, failures, bounces and step reach per UTC day",
         "operationId": "mailing.sequences.report",
         "parameters": [
           {
@@ -18191,6 +18232,17 @@
             "$ref": "#/components/schemas/ContactId",
             "description": "The contact."
           },
+          "converted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it reached the sequence's current goal, within its current window."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When the contact enrolled."
@@ -21283,6 +21335,7 @@
           "trigger",
           "enabled",
           "tracking",
+          "goal_window_days",
           "steps",
           "created_at",
           "updated_at"
@@ -21306,6 +21359,19 @@
                 "type": "null"
               }
             ]
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The analytics goal of the list's project that counts as converting:\na run converts when an analytics person whose `email` trait is the\ncontact's address reaches it within `goal_window_days` after the run\nstarted. Changing it starts the count over. Analytics reports a goal\nonce per person and UTC day, so a run that starts after its contact\nreached the goal that day converts on a later day's goal only."
+          },
+          "goal_window_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after a run starts that a goal still counts, 1-90.",
+            "minimum": 0
           },
           "id": {
             "$ref": "#/components/schemas/SequenceId",
@@ -21369,13 +21435,20 @@
           "sent",
           "failed",
           "opened",
-          "clicked"
+          "clicked",
+          "converted"
         ],
         "properties": {
           "clicked": {
             "type": "integer",
             "format": "int64",
             "description": "Of the step mails sent that day, those with a followed link since.",
+            "minimum": 0
+          },
+          "converted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the runs started that day, those that reached the sequence's goal\nin its window since.",
             "minimum": 0
           },
           "day": {
@@ -21509,7 +21582,8 @@
           "complained",
           "tracked",
           "opened",
-          "clicked"
+          "clicked",
+          "converted"
         ],
         "properties": {
           "bounced": {
@@ -21528,6 +21602,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Of the step mails sent in the range, those the recipient marked as spam.",
+            "minimum": 0
+          },
+          "converted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the runs started in the range, those whose contact reached the\nsequence's goal within its window, whenever. 0 without a goal.",
             "minimum": 0
           },
           "failed": {
@@ -21878,6 +21958,7 @@
           "sent",
           "opened",
           "clicked",
+          "converted",
           "waiting"
         ],
         "properties": {
@@ -21885,6 +21966,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Of those, the runs that followed a link of the step's tracked mail.",
+            "minimum": 0
+          },
+          "converted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runs started in the range that reached the goal with this step's\nmail the last one sent to them before it (last touch).",
             "minimum": 0
           },
           "opened": {

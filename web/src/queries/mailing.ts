@@ -431,14 +431,16 @@ export function useDeleteSequence() {
   })
 }
 
+/** A sequence's newest runs; `converted` keeps the runs that reached its goal. */
 export function useEnrollments(
   workspaceId: MaybeRefOrGetter<string>,
   sequenceId: MaybeRefOrGetter<string>,
+  converted: MaybeRefOrGetter<boolean> = false,
 ) {
   return useQuery(() =>
     mailingEnrollmentsListQuery({
       path: { workspace_id: toValue(workspaceId), sequence_id: toValue(sequenceId) },
-      query: { limit: ROWS_SHOWN },
+      query: { limit: ROWS_SHOWN, ...(toValue(converted) ? { converted: true } : {}) },
     }),
   )
 }

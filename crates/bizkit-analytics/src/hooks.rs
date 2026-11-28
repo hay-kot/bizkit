@@ -7,11 +7,13 @@ use std::sync::Arc;
 use anyhow::Context as _;
 use async_trait::async_trait;
 use bizkit_core::Platform;
+use bizkit_core::auth::{is_plausible_email, normalize_email};
+use bizkit_core::conversions::GoalReached;
 use bizkit_core::hooks::{
     HookKind, HookPoint, HookSource, HookTarget, TargetEntity, TargetKind, TargetResolver,
 };
 use bizkit_core::ids::{ProjectId, WorkspaceId};
-use bizkit_core::jobs::{Event, JobCtx};
+use bizkit_core::jobs::{Event, JobCtx, Subscriber};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -158,6 +160,37 @@ impl GoalHookSource {
     }
 }
 
+/// The person's `email` trait, normalized, when it is a plausible address.
+fn trait_email(event: &HookEventRow) -> Option<String> {
+    let traits: Value = serde_json::from_str(event.traits.as_deref()?).ok()?;
+    let email = normalize_email(traits.get("email")?.as_str()?);
+    is_plausible_email(&email).then_some(email)
+}
+
+/// Announces goal conversions of people with an email address as
+/// [`GoalReached`], so mailing can credit its sequence runs.
+#[derive(Debug, Clone)]
+pub(crate) struct GoalReachedPublisher(pub(crate) GoalHookSource);
+
+impl Subscriber<GoalConverted> for GoalReachedPublisher {
+    const NAME: &'static str = "analytics.goal_reached";
+
+    async fn handle(&self, cx: JobCtx, event: GoalConverted) -> anyhow::Result<()> {
+        let Some((goal, row)) = self.0.load(&cx, &event).await? else { return Ok(()) };
+        let Some(email) = trait_email(&row) else { return Ok(()) };
+        let reached = GoalReached {
+            workspace_id: goal.workspace_id,
+            project_id: goal.project_id,
+            goal_id: goal.id.to_string(),
+            email,
+            at: row.ts,
+        };
+        let mut tx = cx.platform.db().write().await.context("starting the publish")?;
+        cx.platform.bus().publish(&mut tx, &reached).await.context("publishing the goal")?;
+        tx.commit().await.context("committing the publish")
+    }
+}
+
 impl HookSource<GoalConverted> for GoalHookSource {
     async fn target(
         &self,
@@ -220,6 +253,22 @@ mod tests {
     fn anonymous_events_have_no_person() {
         let input = goal_converted_input(&goal(), &event(None));
         assert_eq!(input["person"], Value::Null);
+    }
+
+    #[test]
+    fn only_plausible_email_traits_are_announced() {
+        let with = |traits: Option<&str>| HookEventRow {
+            traits: traits.map(str::to_owned),
+            ..event(Some("user_1"))
+        };
+        assert_eq!(
+            trait_email(&with(Some(r#"{"email":" Ada@X.test "}"#))).as_deref(),
+            Some("ada@x.test")
+        );
+        assert_eq!(trait_email(&with(Some(r#"{"email":"not an address"}"#))), None);
+        assert_eq!(trait_email(&with(Some(r#"{"email":42}"#))), None);
+        assert_eq!(trait_email(&with(Some("{}"))), None);
+        assert_eq!(trait_email(&event(None)), None, "anonymous");
     }
 
     #[test]

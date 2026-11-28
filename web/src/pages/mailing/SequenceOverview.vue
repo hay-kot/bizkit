@@ -5,11 +5,13 @@ import { computed, ref } from 'vue'
 import RangeToolbar from '@/components/analytics/RangeToolbar.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import {
+  conversionTiles,
   engagementTiles,
   healthTiles,
   kpiTiles,
   type MessageMetric,
   messageRows,
+  NO_GOAL,
   NOT_TRACKED,
   OPENS_APPROXIMATE,
   reachRows,
@@ -24,6 +26,7 @@ import StatTiles from '@/components/ui/StatTiles.vue'
 import TabPage from '@/components/ui/TabPage.vue'
 import { useReportRange } from '@/composables/useReportRange'
 import { formatNumber } from '@/lib/format'
+import { useGoals } from '@/queries/analytics'
 import { useSequence, useSequenceReport } from '@/queries/mailing'
 
 const props = defineProps<{ workspaceId: string; projectId: string; sequenceId: string }>()
@@ -45,16 +48,43 @@ const {
 // The open day moves on without a reload.
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
 
-const kpis = computed(() => kpiTiles(report.value, compare.value, now.value.getTime()))
+const { data: goals } = useGoals(
+  () => props.workspaceId,
+  () => props.projectId,
+)
+const hasGoal = computed(() => Boolean(sequence.value?.goal_id))
+const conversionDescription = computed(() => {
+  const current = sequence.value
+  if (!current?.goal_id) return NO_GOAL
+  const goal = goals.value?.items.find((item) => item.id === current.goal_id)
+  const days = current.goal_window_days
+  return `Of the runs started in this range, those whose contact reached ${goal ? `the ${goal.name} goal` : 'the goal'} within ${formatNumber(days)} ${days === 1 ? 'day' : 'days'}. Only analytics people identified with an email count.`
+})
+const convertedPeople = computed(
+  () =>
+    `/w/${props.workspaceId}/p/${props.projectId}/mailing/sequences/${props.sequenceId}?enrollments=converted`,
+)
+
+const kpis = computed(() =>
+  kpiTiles(report.value, compare.value, now.value.getTime(), hasGoal.value),
+)
+const conversion = computed(() => conversionTiles(report.value, compare.value, hasGoal.value))
 const engagement = computed(() => engagementTiles(report.value, compare.value))
-const health = computed(() => healthTiles(report.value, compare.value))
+const health = computed(() => healthTiles(report.value, compare.value, now.value.getTime()))
 const metric = ref<MessageMetric>('sent')
 const metricOptions: Segment<MessageMetric>[] = [
   { value: 'sent', label: 'Sent' },
   { value: 'opened', label: 'Opened' },
   { value: 'clicked', label: 'Clicked' },
+  { value: 'converted', label: 'Converted' },
 ]
-const messages = computed(() => messageRows(report.value, metric.value))
+const messages = computed(() => messageRows(report.value, metric.value, hasGoal.value))
+const messagesEmpty = computed(() => {
+  if (metric.value === 'sent') return 'This sequence has no steps'
+  if (metric.value === 'converted')
+    return hasGoal.value ? 'No run converted in this range' : NO_GOAL
+  return NOT_TRACKED
+})
 const metricLabel = computed(
   () => metricOptions.find((option) => option.value === metric.value)?.label ?? '',
 )
@@ -76,9 +106,17 @@ const waitingTotal = computed(() => waiting.value.reduce((sum, row) => sum + row
       <PageSection title="Engagement" :description="OPENS_APPROXIMATE">
         <StatTiles :tiles="engagement" :loading="isPending" />
       </PageSection>
+      <PageSection title="Conversion" :description="conversionDescription">
+        <template #actions>
+          <RouterLink v-if="hasGoal" class="link text-sm" :to="convertedPeople"
+            >View converted people</RouterLink
+          >
+        </template>
+        <StatTiles :tiles="conversion" :loading="isPending" />
+      </PageSection>
       <PageSection
         title="Health"
-        description="Skipped steps, and what the mail provider reported about sent mail."
+        description="Failed and skipped steps, and what the mail provider reported about sent mail."
       >
         <StatTiles :tiles="health" :loading="isPending" />
       </PageSection>
@@ -111,7 +149,7 @@ const waitingTotal = computed(() => waiting.value.reduce((sum, row) => sum + row
       </ReportGrid>
       <Card
         title="Messages"
-        description="Each step's mail for the runs started in this range, ranked."
+        description="Each step's mail for the runs started in this range, ranked. Converted credits the last step mail a run got before it reached the goal."
       >
         <template #actions>
           <SegmentedControl v-model="metric" :options="metricOptions" label="Rank messages by" />
@@ -121,7 +159,7 @@ const waitingTotal = computed(() => waiting.value.reduce((sum, row) => sum + row
           :value-label="metricLabel"
           :secondary-label="metric === 'sent' ? undefined : 'Sent'"
           :loading="isPending"
-          :empty="metric === 'sent' ? 'This sequence has no steps' : NOT_TRACKED"
+          :empty="messagesEmpty"
         />
       </Card>
     </template>

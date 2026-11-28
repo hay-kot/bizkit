@@ -6,6 +6,7 @@ use anyhow::Context as _;
 
 use bizkit_core::DemoSeed;
 use bizkit_core::auth::random_token;
+use bizkit_core::conversions::GoalReached;
 use bizkit_core::db::{Db, WriteTx};
 use bizkit_core::time::UnixMillis;
 
@@ -102,6 +103,11 @@ const ENROLLED: [(&str, usize, bool, LastStep); 3] = [
     ("linus@bizkit.test", 2, true, LastStep::Failed),
 ];
 
+/// The analytics goal the welcome sequence counts, as analytics seeds it.
+const GOAL: (&str, &str) = ("analytics.goal", "Signup");
+/// Enrolled contacts that reached the goal, and after how many step mails.
+const CONVERTED: [(&str, usize); 2] = [("ada@bizkit.test", 2), ("grace@bizkit.test", 1)];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LastStep {
     Sent,
@@ -170,7 +176,8 @@ pub(crate) async fn seed(db: &Db, seed: &mut DemoSeed) -> anyhow::Result<()> {
             let subscribed = seed_contacts(&mut tx, &list, form, seed.now).await?;
             seed_broadcasts(&mut tx, &list, &subscribed, seed.now).await?;
         }
-        seed_sequence(&mut tx, &list, seed.now).await?;
+        let goal = seed.entities.get(&(GOAL.0.to_owned(), GOAL.1.to_owned()));
+        seed_sequence(&mut tx, &list, goal, seed.now).await?;
         seed_suppressions(&mut tx, &list, seed.now).await?;
         seed_privacy(&mut tx, &list, seed.now).await?;
         tx.commit().await?;
@@ -201,7 +208,8 @@ pub(crate) async fn seed(db: &Db, seed: &mut DemoSeed) -> anyhow::Result<()> {
 
     let subscribed = seed_contacts(&mut tx, &list, form, now).await?;
     seed_broadcasts(&mut tx, &list, &subscribed, now).await?;
-    seed_sequence(&mut tx, &list, now).await?;
+    let goal = seed.entities.get(&(GOAL.0.to_owned(), GOAL.1.to_owned()));
+    seed_sequence(&mut tx, &list, goal, now).await?;
     seed_suppressions(&mut tx, &list, now).await?;
     seed_privacy(&mut tx, &list, now).await?;
     tx.commit().await?;
@@ -459,12 +467,82 @@ fn sent_delivery(
     }
 }
 
-/// Inserts the 3-step welcome sequence with one completed and one exited
-/// enrollment and their step mails. Seeded enrollments are never active:
-/// the seed can't queue the job that would advance them.
-async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> anyhow::Result<()> {
+/// Records that `email` reached `goal` an hour after `at`.
+async fn seed_conversion(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    goal: Option<&String>,
+    email: &str,
+    at: UnixMillis,
+) -> anyhow::Result<()> {
+    let Some(goal) = goal else { return Ok(()) };
+    let reached = GoalReached {
+        workspace_id: list.workspace_id,
+        project_id: list.project_id,
+        goal_id: goal.clone(),
+        email: email.to_owned(),
+        at: at.plus(Duration::from_hours(1)),
+    };
+    store::insert_conversions(&mut **tx, &reached).await.context("recording a conversion")?;
+    Ok(())
+}
+
+fn welcome_steps(list: &ListRow, sequence_id: SequenceId) -> Vec<StepRow> {
+    STEPS
+        .iter()
+        .zip(0_i64..)
+        .map(|((delay_hours, subject, body_md), position)| StepRow {
+            id: StepId::new(),
+            workspace_id: list.workspace_id,
+            sequence_id,
+            position,
+            delay_hours: *delay_hours,
+            subject: (*subject).to_owned(),
+            body_md: (*body_md).to_owned(),
+        })
+        .collect()
+}
+
+/// Gives a welcome sequence seeded before goals existed the Signup `goal`
+/// and the sample conversions, timed as a fresh seed times them.
+async fn add_goal(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    sequence: SequenceRow,
+    goal: &String,
+) -> anyhow::Result<()> {
+    let sequence = SequenceRow { goal_id: Some(goal.clone()), ..sequence };
+    store::update_sequence(&mut **tx, &sequence).await.context("setting the goal")?;
+    let steps = store::list_steps(&mut **tx, list.workspace_id, sequence.id).await?;
+    for (email, after) in CONVERTED {
+        let runs = store::address_enrollments(&mut **tx, list.workspace_id, email).await?;
+        let Some(run) = runs.into_iter().find(|run| run.sequence_id == sequence.id) else {
+            continue;
+        };
+        let hours: i64 = steps.iter().take(after).map(|step| step.delay_hours).sum();
+        let at = run.created_at.plus(Duration::from_hours(u64::try_from(hours).unwrap_or(0)));
+        seed_conversion(tx, list, Some(goal), email, at).await?;
+    }
+    Ok(())
+}
+
+/// Inserts the 3-step welcome sequence with one completed and two exited
+/// enrollments and their step mails, counting the analytics Signup `goal`
+/// when analytics seeded it, with two runs converted. Seeded enrollments
+/// are never active: the seed can't queue the job that would advance them.
+async fn seed_sequence(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    goal: Option<&String>,
+    now: UnixMillis,
+) -> anyhow::Result<()> {
     let existing = store::list_sequences(&mut **tx, list.workspace_id, None, Some(list.id)).await?;
-    if existing.iter().any(|sequence| sequence.name == SEQUENCE) {
+    if let Some(sequence) = existing.into_iter().find(|sequence| sequence.name == SEQUENCE) {
+        if sequence.goal_id.is_none()
+            && let Some(goal) = goal
+        {
+            add_goal(tx, list, sequence, goal).await?;
+        }
         return Ok(());
     }
     let created = days_ago(now, 30);
@@ -476,23 +554,13 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
         trigger: SequenceTrigger::OnJoin.as_str().to_owned(),
         enabled: true,
         tracking: true,
+        goal_id: goal.cloned(),
+        goal_window_days: 30,
         created_at: created,
         updated_at: created,
     };
     store::insert_sequence(&mut **tx, &sequence).await?;
-    let steps: Vec<StepRow> = STEPS
-        .iter()
-        .zip(0_i64..)
-        .map(|((delay_hours, subject, body_md), position)| StepRow {
-            id: StepId::new(),
-            workspace_id: list.workspace_id,
-            sequence_id: sequence.id,
-            position,
-            delay_hours: *delay_hours,
-            subject: (*subject).to_owned(),
-            body_md: (*body_md).to_owned(),
-        })
-        .collect();
+    let steps = welcome_steps(list, sequence.id);
     store::set_steps(tx, list.workspace_id, sequence.id, &steps).await?;
 
     for (email, reached, left, last) in ENROLLED {
@@ -529,6 +597,9 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
             }
             track(&mut delivery, index + email.len(), at);
             store::insert_delivery(&mut **tx, &delivery).await?;
+            if CONVERTED.contains(&(email, index + 1)) {
+                seed_conversion(tx, list, goal, email, at).await?;
+            }
         }
         let ended = EnrollmentRow { updated_at: at, ..enrollment };
         store::update_enrollment(&mut **tx, &ended).await?;

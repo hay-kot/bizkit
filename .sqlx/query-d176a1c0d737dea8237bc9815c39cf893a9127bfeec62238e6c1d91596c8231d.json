@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM mailing_conversions\n         WHERE workspace_id = ?1\n           AND enrollment_id IN (SELECT id FROM mailing_enrollments\n                                 WHERE workspace_id = ?1 AND sequence_id = ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d176a1c0d737dea8237bc9815c39cf893a9127bfeec62238e6c1d91596c8231d"
+}

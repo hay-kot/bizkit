@@ -1823,7 +1823,7 @@ export const mailingEnrollmentsExitMutation = (options?: Partial<Options<Mailing
 export const mailingSequencesReportQueryKey = (options: Options<MailingSequencesReportData>) => createQueryKey('mailingSequencesReport', options);
 
 /**
- * Count a sequence's runs, step mails, opens, clicks, failures, bounces and step reach per UTC day
+ * Count a sequence's runs, step mails, opens, clicks, conversions, failures, bounces and step reach per UTC day
  */
 export const mailingSequencesReportQuery = defineQueryOptions<Options<MailingSequencesReportData>, MailingSequencesReportResponse, MailingSequencesReportError>((options: Options<MailingSequencesReportData>) => ({
     key: mailingSequencesReportQueryKey(options),

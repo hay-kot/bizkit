@@ -4986,6 +4986,10 @@ expression: tools
               }
             ]
           },
+          "converted": {
+            "description": "Only runs that reached the sequence's goal.",
+            "type": "boolean"
+          },
           "limit": {
             "description": "At most this many, 1-200. Default 50.",
             "format": "int32",
@@ -5487,6 +5491,22 @@ expression: tools
               "null"
             ]
           },
+          "goal_id": {
+            "description": "An analytics goal of the list's project that counts as converting.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_window_days": {
+            "description": "Days after a run starts that the goal counts, 1-90. Default 30.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "list_id": {
             "$ref": "#/$defs/ListId",
             "description": "The list whose contacts it mails."
@@ -5631,7 +5651,7 @@ expression: tools
         "destructiveHint": false,
         "readOnlyHint": true
       },
-      "description": "Count a sequence's runs, step mails, opens, clicks, failures, bounces and step reach per UTC day",
+      "description": "Count a sequence's runs, step mails, opens, clicks, conversions, failures, bounces and step reach per UTC day",
       "inputSchema": {
         "$defs": {
           "Day": {
@@ -5740,6 +5760,22 @@ expression: tools
             "description": "Whether new contacts enroll. Running enrollments go on either way.",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "goal_id": {
+            "description": "The analytics goal of the list's project that counts as converting;\nnull removes it. Another goal starts the count over.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_window_days": {
+            "description": "Days after a run starts that the goal counts, 1-90.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ]
           },

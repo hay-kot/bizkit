@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use anyhow::Context as _;
 use bizkit_core::ids::{ProjectId, WorkspaceId};
 use bizkit_core::ops::{Method, NoContent, OpCtx, Operation, Success};
-use bizkit_core::validate::{FieldErrors, Validate, check_name};
+use bizkit_core::validate::{FieldErrors, Validate, check_name, present};
 use bizkit_core::{ApiError, ModuleContext};
 use http::StatusCode;
 use serde::Deserialize;
@@ -16,6 +16,7 @@ use crate::api::{
     EnrollmentStatus, ListId, Sequence, SequenceId, SequenceList, SequenceStep, SequenceTrigger,
     StepId,
 };
+use crate::conversion::{self, DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS};
 use crate::ops::{MAX_BODY, MAX_SUBJECT, READ, TAGS, WRITE, check_limit, count, field_error, page};
 use crate::sequences;
 use crate::store::{self, EnrollmentFilter, EnrollmentView, SequenceRow, StepRow};
@@ -58,6 +59,8 @@ fn sequence_to_api(row: SequenceRow, steps: Vec<StepRow>) -> anyhow::Result<Sequ
         name: row.name,
         enabled: row.enabled,
         tracking: row.tracking,
+        goal_window_days: u32::try_from(row.goal_window_days).unwrap_or(DEFAULT_WINDOW_DAYS),
+        goal_id: row.goal_id,
         steps: steps.into_iter().map(step_to_api).collect(),
         enrollments: None,
         created_at: row.created_at,
@@ -92,6 +95,7 @@ pub(crate) fn enrollment_to_api(row: EnrollmentView) -> anyhow::Result<Enrollmen
         email: row.email,
         steps_done: u32::try_from(row.steps_done).unwrap_or(0),
         next_run_at: row.next_run_at,
+        converted_at: row.converted_at,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -149,6 +153,12 @@ pub(crate) struct StepInput {
     /// The body in Markdown.
     #[serde(default)]
     body_md: String,
+}
+
+fn check_window(errors: &mut FieldErrors, days: Option<u32>) {
+    if days.is_some_and(|days| !(1..=MAX_WINDOW_DAYS).contains(&days)) {
+        errors.add("goal_window_days", format!("must be 1 to {MAX_WINDOW_DAYS}"));
+    }
 }
 
 fn check_steps(errors: &mut FieldErrors, steps: &[StepInput]) {
@@ -214,6 +224,12 @@ pub(crate) struct CreateSequence {
     /// Whether step mails track opens and clicks. Default false.
     #[serde(default)]
     tracking: Option<bool>,
+    /// An analytics goal of the list's project that counts as converting.
+    #[serde(default)]
+    goal_id: Option<String>,
+    /// Days after a run starts that the goal counts, 1-90. Default 30.
+    #[serde(default)]
+    goal_window_days: Option<u32>,
     /// The steps in order.
     #[serde(default)]
     steps: Vec<StepInput>,
@@ -222,6 +238,7 @@ impl Validate for CreateSequence {
     fn validate(&self) -> Result<(), FieldErrors> {
         let mut errors = FieldErrors::default();
         check_name(&mut errors, "name", &self.name);
+        check_window(&mut errors, self.goal_window_days);
         if self.steps.iter().any(|step| step.id.is_some()) {
             errors.add("steps", "new sequences take steps without ids");
         }
@@ -250,6 +267,15 @@ pub(crate) struct UpdateSequence {
     /// Whether step mails sent from now on track opens and clicks.
     #[serde(default)]
     tracking: Option<bool>,
+    /// The analytics goal of the list's project that counts as converting;
+    /// null removes it. Another goal starts the count over.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    #[expect(clippy::option_option, reason = "absent keeps the goal, null removes it")]
+    goal_id: Option<Option<String>>,
+    /// Days after a run starts that the goal counts, 1-90.
+    #[serde(default)]
+    goal_window_days: Option<u32>,
     /// Replaces the steps. Steps sent the ID they have keep it; steps left
     /// out are deleted; steps without an ID are added.
     #[serde(default)]
@@ -261,6 +287,7 @@ impl Validate for UpdateSequence {
         if let Some(name) = &self.name {
             check_name(&mut errors, "name", name);
         }
+        check_window(&mut errors, self.goal_window_days);
         if let Some(steps) = &self.steps {
             check_steps(&mut errors, steps);
         }
@@ -290,6 +317,9 @@ pub(crate) struct ListEnrollments {
     /// Only enrollments with this status.
     #[serde(default)]
     status: Option<EnrollmentStatus>,
+    /// Only runs that reached the sequence's goal.
+    #[serde(default)]
+    converted: bool,
     /// Only enrollments older than this one, for the next page.
     #[serde(default)]
     before: Option<EnrollmentId>,
@@ -372,6 +402,21 @@ impl Operation for SequencesCreate {
     const TAGS: &'static [&'static str] = TAGS;
 
     async fn call(&self, cx: OpCtx, input: CreateSequence) -> Result<Sequence, ApiError> {
+        let goal_id = match &input.goal_id {
+            Some(goal_id) => {
+                let db = cx.platform().db().read();
+                let Some(list) = store::find_list(db, input.workspace_id, input.list_id).await?
+                else {
+                    return Err(field_error("list_id", "is not a list of this workspace"));
+                };
+                let (workspace_id, project_id) = (list.workspace_id, list.project_id);
+                Some(
+                    conversion::check_goal(cx.platform(), workspace_id, project_id, goal_id)
+                        .await?,
+                )
+            }
+            None => None,
+        };
         let mut tx = cx.write().await?;
         let Some(list) = store::find_list(&mut *tx, input.workspace_id, input.list_id).await?
         else {
@@ -386,6 +431,8 @@ impl Operation for SequencesCreate {
             trigger: input.trigger.as_str().to_owned(),
             enabled: input.enabled.unwrap_or(true),
             tracking: input.tracking.unwrap_or(false),
+            goal_id,
+            goal_window_days: i64::from(input.goal_window_days.unwrap_or(DEFAULT_WINDOW_DAYS)),
             created_at: now,
             updated_at: now,
         };
@@ -430,6 +477,11 @@ impl Operation for SequencesUpdate {
     const TAGS: &'static [&'static str] = TAGS;
 
     async fn call(&self, cx: OpCtx, input: UpdateSequence) -> Result<Sequence, ApiError> {
+        let goal_id = match &input.goal_id {
+            Some(Some(goal_id)) => Some(sequence_goal(&cx, &input, goal_id).await?),
+            Some(None) => Some(None),
+            None => None,
+        };
         let mut tx = cx.write().await?;
         let mut row = sequence_in(&mut *tx, input.workspace_id, input.sequence_id).await?;
         if let Some(name) = input.name {
@@ -444,6 +496,15 @@ impl Operation for SequencesUpdate {
         if let Some(tracking) = input.tracking {
             row.tracking = tracking;
         }
+        if let Some(goal_id) = goal_id
+            && goal_id != row.goal_id
+        {
+            row.goal_id = goal_id;
+            store::delete_sequence_conversions(&mut *tx, row.workspace_id, row.id).await?;
+        }
+        if let Some(days) = input.goal_window_days {
+            row.goal_window_days = i64::from(days);
+        }
         row.updated_at = cx.now();
         store::update_sequence(&mut *tx, &row).await?;
         if let Some(inputs) = &input.steps {
@@ -455,6 +516,28 @@ impl Operation for SequencesUpdate {
         tx.commit().await?;
         Ok(full_sequence(cx.platform().db().read(), row).await?)
     }
+}
+
+/// Checks `goal_id` against the project of the sequence's list, before
+/// the update's transaction, since the goal lookup reads the database. The
+/// goal the sequence has passes unchecked, so a goal deleted in analytics
+/// doesn't block saving other changes.
+async fn sequence_goal(
+    cx: &OpCtx,
+    input: &UpdateSequence,
+    goal_id: &str,
+) -> Result<Option<String>, ApiError> {
+    let db = cx.platform().db().read();
+    let found = store::find_sequences(db, input.workspace_id, &[input.sequence_id]).await?;
+    let Some((sequence, project_id)) = found.into_iter().next() else {
+        return Err(ApiError::NotFound);
+    };
+    if sequence.goal_id.as_deref() == Some(goal_id) {
+        return Ok(sequence.goal_id);
+    }
+    let checked =
+        conversion::check_goal(cx.platform(), sequence.workspace_id, project_id, goal_id).await?;
+    Ok(Some(checked))
 }
 
 struct SequencesDelete;
@@ -504,6 +587,7 @@ impl Operation for EnrollmentsList {
             &EnrollmentFilter {
                 status: input.status.map(EnrollmentStatus::as_str),
                 before: input.before,
+                converted: input.converted,
             },
             i64::from(limit) + 1,
         )

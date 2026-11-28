@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: SequenceId\", workspace_id AS \"workspace_id: WorkspaceId\",\n                  list_id AS \"list_id: ListId\", name, trigger, enabled AS \"enabled: bool\", tracking AS \"tracking: bool\",\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM mailing_sequences WHERE workspace_id = ? AND id = ?",
+  "query": "SELECT id AS \"id: SequenceId\", workspace_id AS \"workspace_id: WorkspaceId\",\n                  list_id AS \"list_id: ListId\", name, trigger, enabled AS \"enabled: bool\", tracking AS \"tracking: bool\", goal_id, goal_window_days,\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM mailing_sequences WHERE workspace_id = ? AND id = ?",
   "describe": {
     "columns": [
       {
@@ -81,8 +81,30 @@
         }
       },
       {
-        "name": "created_at: UnixMillis",
+        "name": "goal_id",
         "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_sequences",
+            "name": "goal_id"
+          }
+        }
+      },
+      {
+        "name": "goal_window_days",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_sequences",
+            "name": "goal_window_days"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +115,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 8,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -114,9 +136,11 @@
       false,
       false,
       false,
+      true,
+      false,
       false,
       false
     ]
   },
-  "hash": "edb1cf00291ccadb242914369d8efdea0b4cf62a5e851a6f8a32cb1294f30065"
+  "hash": "0a1fa41f1063f5290dbbcf5020ff223e138df7903ed6f44ca866c35be99e4cef"
 }

@@ -5,6 +5,7 @@ pub mod api;
 mod archive;
 mod capture;
 pub mod contacts;
+mod conversion;
 mod events;
 pub mod hooks;
 mod manage;
@@ -26,6 +27,7 @@ mod track;
 #[cfg(feature = "test-hooks")]
 use bizkit_core::DemoSeed;
 use bizkit_core::contacts::ContactCaptured;
+use bizkit_core::conversions::GoalReached;
 use bizkit_core::{Module, ModuleContext};
 #[cfg(feature = "test-hooks")]
 use futures::future::BoxFuture;
@@ -57,6 +59,7 @@ impl Module for Mailing {
         cx.job::<send::FanOut, _>(send::FanOutHandler)?;
         cx.job::<send::StartBroadcast, _>(send::StartBroadcastHandler)?;
         cx.subscribe::<ContactCaptured, _>(capture::CaptureSubscriber)?;
+        cx.subscribe::<GoalReached, _>(conversion::ConversionSubscriber)?;
         let mut docs = public::PublicDocs::openapi();
         docs.merge(archive::ArchiveDocs::openapi());
         docs.merge(track::TrackDocs::openapi());

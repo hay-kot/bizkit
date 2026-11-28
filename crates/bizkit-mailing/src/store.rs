@@ -2,6 +2,7 @@
 //! token lookups for the public pages: a link carries only its token, and
 //! later queries use the workspace of the row it returns.
 
+use bizkit_core::conversions::GoalReached;
 use bizkit_core::ids::{ProjectId, WorkspaceId};
 use bizkit_core::time::UnixMillis;
 use sqlx::SqliteExecutor;
@@ -111,6 +112,9 @@ pub(crate) struct SequenceRow {
     pub(crate) trigger: String,
     pub(crate) enabled: bool,
     pub(crate) tracking: bool,
+    /// The analytics goal whose conversions count, as `analytics.goal` names it.
+    pub(crate) goal_id: Option<String>,
+    pub(crate) goal_window_days: i64,
     pub(crate) created_at: UnixMillis,
     pub(crate) updated_at: UnixMillis,
 }
@@ -151,6 +155,8 @@ pub(crate) struct EnrollmentView {
     pub(crate) status: String,
     pub(crate) steps_done: i64,
     pub(crate) next_run_at: Option<UnixMillis>,
+    /// When it converted on the sequence's current goal.
+    pub(crate) converted_at: Option<UnixMillis>,
     pub(crate) created_at: UnixMillis,
     pub(crate) updated_at: UnixMillis,
 }
@@ -160,6 +166,8 @@ pub(crate) struct EnrollmentView {
 pub(crate) struct EnrollmentFilter<'a> {
     pub(crate) status: Option<&'a str>,
     pub(crate) before: Option<EnrollmentId>,
+    /// Only runs that converted on the sequence's current goal.
+    pub(crate) converted: bool,
 }
 
 /// Enrollments of a sequence by stored status.
@@ -1544,6 +1552,9 @@ pub(crate) async fn address_enrollments(
                    JOIN mailing_steps s ON s.id = d.step_id AND s.sequence_id = e.sequence_id
                    WHERE d.workspace_id = e.workspace_id AND d.enrollment_id = e.id) AS "steps_done!: i64",
                   e.next_run_at AS "next_run_at: UnixMillis",
+                  (SELECT v.converted_at FROM mailing_run_conversions v
+                   WHERE v.workspace_id = e.workspace_id AND v.enrollment_id = e.id)
+                    AS "converted_at: UnixMillis",
                   e.created_at AS "created_at: UnixMillis", e.updated_at AS "updated_at: UnixMillis"
            FROM mailing_enrollments e
            JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = e.workspace_id
@@ -1719,8 +1730,8 @@ pub(crate) async fn insert_sequence(
 ) -> sqlx::Result<()> {
     sqlx::query!(
         "INSERT INTO mailing_sequences (id, workspace_id, list_id, name, trigger, enabled,
-                                        tracking, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                        tracking, goal_id, goal_window_days, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         row.id,
         row.workspace_id,
         row.list_id,
@@ -1728,6 +1739,8 @@ pub(crate) async fn insert_sequence(
         row.trigger,
         row.enabled,
         row.tracking,
+        row.goal_id,
+        row.goal_window_days,
         row.created_at,
         row.updated_at,
     )
@@ -1743,12 +1756,14 @@ pub(crate) async fn update_sequence(
 ) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE mailing_sequences SET name = ?, trigger = ?, enabled = ?, tracking = ?,
-           updated_at = ?
+           goal_id = ?, goal_window_days = ?, updated_at = ?
          WHERE workspace_id = ? AND id = ?",
         row.name,
         row.trigger,
         row.enabled,
         row.tracking,
+        row.goal_id,
+        row.goal_window_days,
         row.updated_at,
         row.workspace_id,
         row.id,
@@ -1766,7 +1781,7 @@ pub(crate) async fn find_sequence(
     sqlx::query_as!(
         SequenceRow,
         r#"SELECT id AS "id: SequenceId", workspace_id AS "workspace_id: WorkspaceId",
-                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool", tracking AS "tracking: bool",
+                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool", tracking AS "tracking: bool", goal_id, goal_window_days,
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
            FROM mailing_sequences WHERE workspace_id = ? AND id = ?"#,
         workspace_id,
@@ -1785,7 +1800,7 @@ pub(crate) async fn find_sequences(
     let ids = json_text(&ids)?;
     let rows = sqlx::query!(
         r#"SELECT s.id AS "id: SequenceId", s.workspace_id AS "workspace_id: WorkspaceId",
-                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool", s.tracking AS "tracking: bool",
+                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool", s.tracking AS "tracking: bool", s.goal_id, s.goal_window_days,
                   s.created_at AS "created_at: UnixMillis", s.updated_at AS "updated_at: UnixMillis",
                   l.project_id AS "project_id: ProjectId"
            FROM mailing_sequences s
@@ -1808,6 +1823,8 @@ pub(crate) async fn find_sequences(
                 trigger: r.trigger,
                 enabled: r.enabled,
                 tracking: r.tracking,
+                goal_id: r.goal_id,
+                goal_window_days: r.goal_window_days,
                 created_at: r.created_at,
                 updated_at: r.updated_at,
             };
@@ -1827,7 +1844,7 @@ pub(crate) async fn list_sequences(
     sqlx::query_as!(
         SequenceRow,
         r#"SELECT s.id AS "id: SequenceId", s.workspace_id AS "workspace_id: WorkspaceId",
-                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool", s.tracking AS "tracking: bool",
+                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool", s.tracking AS "tracking: bool", s.goal_id, s.goal_window_days,
                   s.created_at AS "created_at: UnixMillis", s.updated_at AS "updated_at: UnixMillis"
            FROM mailing_sequences s
            JOIN mailing_lists l ON l.id = s.list_id AND l.workspace_id = s.workspace_id
@@ -1851,7 +1868,7 @@ pub(crate) async fn on_join_sequences(
     sqlx::query_as!(
         SequenceRow,
         r#"SELECT id AS "id: SequenceId", workspace_id AS "workspace_id: WorkspaceId",
-                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool", tracking AS "tracking: bool",
+                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool", tracking AS "tracking: bool", goal_id, goal_window_days,
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
            FROM mailing_sequences
            WHERE workspace_id = ? AND list_id = ? AND trigger = 'on_join' AND enabled = 1
@@ -2073,6 +2090,9 @@ pub(crate) async fn find_enrollment_view(
                    JOIN mailing_steps s ON s.id = d.step_id AND s.sequence_id = e.sequence_id
                    WHERE d.workspace_id = e.workspace_id AND d.enrollment_id = e.id) AS "steps_done!: i64",
                   e.next_run_at AS "next_run_at: UnixMillis",
+                  (SELECT v.converted_at FROM mailing_run_conversions v
+                   WHERE v.workspace_id = e.workspace_id AND v.enrollment_id = e.id)
+                    AS "converted_at: UnixMillis",
                   e.created_at AS "created_at: UnixMillis", e.updated_at AS "updated_at: UnixMillis"
            FROM mailing_enrollments e
            JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = e.workspace_id
@@ -2100,18 +2120,24 @@ pub(crate) async fn list_enrollments(
                    JOIN mailing_steps s ON s.id = d.step_id AND s.sequence_id = e.sequence_id
                    WHERE d.workspace_id = e.workspace_id AND d.enrollment_id = e.id) AS "steps_done!: i64",
                   e.next_run_at AS "next_run_at: UnixMillis",
+                  (SELECT v.converted_at FROM mailing_run_conversions v
+                   WHERE v.workspace_id = e.workspace_id AND v.enrollment_id = e.id)
+                    AS "converted_at: UnixMillis",
                   e.created_at AS "created_at: UnixMillis", e.updated_at AS "updated_at: UnixMillis"
            FROM mailing_enrollments e
            JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = e.workspace_id
            WHERE e.workspace_id = ?1 AND e.sequence_id = ?2
              AND (?3 IS NULL OR e.status = ?3)
              AND (?4 IS NULL OR e.id < ?4)
+             AND (?6 = 0 OR EXISTS (SELECT 1 FROM mailing_run_conversions v
+                                    WHERE v.workspace_id = ?1 AND v.enrollment_id = e.id))
            ORDER BY e.id DESC LIMIT ?5"#,
         workspace_id,
         sequence_id,
         filter.status,
         filter.before,
         limit,
+        filter.converted,
     )
     .fetch_all(exec)
     .await
@@ -2207,6 +2233,7 @@ pub(crate) struct ReportTotals {
     pub(crate) tracked: i64,
     pub(crate) opened: i64,
     pub(crate) clicked: i64,
+    pub(crate) converted: i64,
 }
 
 /// Counts for the `bucket`th day after `from`.
@@ -2218,6 +2245,7 @@ pub(crate) struct ReportDay {
     pub(crate) failed: i64,
     pub(crate) opened: i64,
     pub(crate) clicked: i64,
+    pub(crate) converted: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2229,6 +2257,7 @@ pub(crate) struct StepReachRow {
     pub(crate) sent: i64,
     pub(crate) opened: i64,
     pub(crate) clicked: i64,
+    pub(crate) converted: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2254,6 +2283,9 @@ pub(crate) async fn report_totals(
              (SELECT COUNT(*) FROM mailing_enrollments
               WHERE workspace_id = ?1 AND sequence_id = ?2
                 AND created_at >= ?3 AND created_at < ?4) AS "started!: i64",
+             (SELECT COUNT(*) FROM mailing_run_conversions
+              WHERE workspace_id = ?1 AND sequence_id = ?2
+                AND started_at >= ?3 AND started_at < ?4) AS "converted!: i64",
              COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4), 0) AS "sent!: i64",
              COALESCE(SUM(d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "failed!: i64",
              COALESCE(SUM(d.status = 'skipped' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "skipped!: i64",
@@ -2292,25 +2324,31 @@ pub(crate) async fn report_days(
         ReportDay,
         r#"SELECT bucket AS "bucket!: i64", SUM(started) AS "started!: i64",
                   SUM(sent) AS "sent!: i64", SUM(failed) AS "failed!: i64",
-                  SUM(opened) AS "opened!: i64", SUM(clicked) AS "clicked!: i64"
+                  SUM(opened) AS "opened!: i64", SUM(clicked) AS "clicked!: i64",
+                  SUM(converted) AS "converted!: i64"
            FROM (
              SELECT (created_at - ?3) / 86400000 AS bucket, 1 AS started, 0 AS sent, 0 AS failed,
-                    0 AS opened, 0 AS clicked
+                    0 AS opened, 0 AS clicked, 0 AS converted
              FROM mailing_enrollments
              WHERE workspace_id = ?1 AND sequence_id = ?2 AND created_at >= ?3 AND created_at < ?4
              UNION ALL
              SELECT (d.sent_at - ?3) / 86400000, 0, 1, 0, d.opened_at IS NOT NULL,
-                    d.clicked_at IS NOT NULL
+                    d.clicked_at IS NOT NULL, 0
              FROM mailing_enrollments e
              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
                AND d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
              UNION ALL
-             SELECT (d.created_at - ?3) / 86400000, 0, 0, 1, 0, 0
+             SELECT (d.created_at - ?3) / 86400000, 0, 0, 1, 0, 0, 0
              FROM mailing_enrollments e
              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
                AND d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4
+             UNION ALL
+             SELECT (started_at - ?3) / 86400000, 0, 0, 0, 0, 0, 1
+             FROM mailing_run_conversions
+             WHERE workspace_id = ?1 AND sequence_id = ?2
+               AND started_at >= ?3 AND started_at < ?4
            )
            GROUP BY bucket ORDER BY bucket"#,
         workspace_id,
@@ -2354,7 +2392,10 @@ pub(crate) async fn report_reach(
               JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
               WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
                 AND d.kind = 'step' AND d.status = 'sent' AND d.clicked_at IS NOT NULL
-                AND e.created_at >= ?3 AND e.created_at < ?4) AS "clicked!: i64"
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "clicked!: i64",
+             (SELECT COUNT(*) FROM mailing_run_conversions v
+              WHERE v.workspace_id = ?1 AND v.sequence_id = ?2 AND v.step_id = s.id
+                AND v.started_at >= ?3 AND v.started_at < ?4) AS "converted!: i64"
            FROM mailing_steps s
            WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
            ORDER BY s.position"#,
@@ -2394,6 +2435,62 @@ pub(crate) async fn report_waiting(
     )
     .fetch_all(exec)
     .await
+}
+
+// ---------------------------------------------------------------- conversions
+
+/// Credits a goal that the lower-case `email` reached to every run of the
+/// workspace's sequences that name the goal, belong to its project, and
+/// started at most their window before it. A run converts once per goal;
+/// later conversions keep the first. Each conversion names the step of the
+/// run's last mail sent at or before the goal. Returns the runs credited.
+pub(crate) async fn insert_conversions(
+    exec: impl SqliteExecutor<'_>,
+    reached: &GoalReached,
+) -> sqlx::Result<u64> {
+    let result = sqlx::query!(
+        "INSERT OR IGNORE INTO mailing_conversions
+           (enrollment_id, goal_id, workspace_id, step_id, converted_at)
+         SELECT e.id, q.goal_id, e.workspace_id,
+                (SELECT d.step_id FROM mailing_deliveries d
+                 WHERE d.workspace_id = ?1 AND d.enrollment_id = e.id AND d.kind = 'step'
+                   AND d.status = 'sent' AND d.sent_at <= ?5
+                 ORDER BY d.sent_at DESC, d.id DESC LIMIT 1),
+                ?5
+         FROM mailing_sequences q
+         JOIN mailing_lists l ON l.id = q.list_id AND l.workspace_id = ?1
+         JOIN mailing_enrollments e ON e.sequence_id = q.id AND e.workspace_id = ?1
+         JOIN mailing_contacts c ON c.id = e.contact_id AND c.workspace_id = ?1
+         WHERE q.workspace_id = ?1 AND q.goal_id = ?3 AND l.project_id = ?2 AND c.email = ?4
+           AND e.created_at <= ?5 AND ?5 < e.created_at + q.goal_window_days * 86400000",
+        reached.workspace_id,
+        reached.project_id,
+        reached.goal_id,
+        reached.email,
+        reached.at,
+    )
+    .execute(exec)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Deletes the conversions of a sequence's runs, when its goal changes.
+pub(crate) async fn delete_sequence_conversions(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    sequence_id: SequenceId,
+) -> sqlx::Result<u64> {
+    let result = sqlx::query!(
+        "DELETE FROM mailing_conversions
+         WHERE workspace_id = ?1
+           AND enrollment_id IN (SELECT id FROM mailing_enrollments
+                                 WHERE workspace_id = ?1 AND sequence_id = ?2)",
+        workspace_id,
+        sequence_id,
+    )
+    .execute(exec)
+    .await?;
+    Ok(result.rows_affected())
 }
 
 // ---------------------------------------------------------------- tracking

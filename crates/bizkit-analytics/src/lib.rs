@@ -183,7 +183,9 @@ impl Module for Analytics {
         insights::register(cx, &files, retention_days)?;
         cx.hook_target_kind(&hooks::GOAL, hooks::GoalTargets)?;
         let source = hooks::GoalHookSource(Arc::clone(&files));
+        let publisher = hooks::GoalReachedPublisher(source.clone());
         cx.async_hook::<hooks::GoalConverted, _>(hooks::GOAL_CONVERTED, source)?;
+        cx.subscribe::<hooks::GoalConverted, _>(publisher)?;
         cx.subscribe::<ProjectDeleted, _>(DeleteProjectFile(Arc::clone(&files)))?;
         let send_usage =
             self_usage::SendUsage { config: config.self_usage, ingest: Arc::clone(&ingest) };

@@ -172,12 +172,12 @@ mod sequence_report {
         let first = s.report(&sequence, day1, day1, false).await;
         assert_eq!(
             first["totals"],
-            json!({"started": 3, "sent": 2, "failed": 1, "skipped": 0, "bounced": 1, "complained": 0, "tracked": 0, "opened": 0, "clicked": 0})
+            json!({"started": 3, "sent": 2, "failed": 1, "skipped": 0, "bounced": 1, "complained": 0, "tracked": 0, "opened": 0, "clicked": 0, "converted": 0})
         );
         assert_eq!(first["previous"], Value::Null, "no compare");
         assert_eq!(
             first["series"],
-            json!([{"day": day1.to_string(), "started": 3, "sent": 2, "failed": 1, "opened": 0, "clicked": 0}])
+            json!([{"day": day1.to_string(), "started": 3, "sent": 2, "failed": 1, "opened": 0, "clicked": 0, "converted": 0}])
         );
         assert_eq!(
             steps(&first),
