@@ -21,5 +21,6 @@ export function downloadText(filename: string, text: string, type = 'text/csv') 
   link.href = url
   link.download = filename
   link.click()
-  URL.revokeObjectURL(url)
+  // Revoking in the same task can cancel the download before it starts.
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
