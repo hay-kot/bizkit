@@ -1,7 +1,7 @@
 import type { BarListItem } from '@/components/ui/BarList.vue'
 import type { ChartPoint, ChartSeries } from '@/components/ui/TimeSeriesChart.vue'
 import { formatNumber, formatPercent, formatShortUtcDay, formatUtcDay } from '@/lib/format'
-import type { InsightDisplay, InsightResult, Measure } from '@/queries/analytics'
+import type { InsightDisplay, InsightQuery, InsightResult, Measure } from '@/queries/analytics'
 
 /** The headline number, formatted. */
 export interface InsightHeadline {
@@ -14,7 +14,13 @@ export interface InsightView {
   headline: InsightHeadline
   /** A sentence under the number, such as "of 1,204 known". */
   caption?: string
-  chart?: { points: ChartPoint[]; series: ChartSeries[]; partialFrom?: number }
+  chart?: {
+    points: ChartPoint[]
+    series: ChartSeries[]
+    partialFrom?: number
+    /** Stacked bars: a breakdown's `total`, whose values add up per bucket. */
+    stacked?: boolean
+  }
   bars?: { items: BarListItem[]; valueLabel: string }
   /** Set when the range starts before raw retention. */
   missingBefore?: string
@@ -27,32 +33,52 @@ export interface InsightView {
   trendMode: 'relative' | 'points'
 }
 
-/** How a result draws. `list` is the ranked `BarList`; the API stores it as `bar`. */
-export type Display = 'line' | 'bar' | 'number' | 'list'
+/**
+ * How a result draws. `list` is the ranked `BarList`, which the API stores
+ * as `bar`; `time` is a breakdown's values over time, stored as `line`.
+ */
+export type Display = 'line' | 'bar' | 'number' | 'list' | 'time'
 
-const OPTIONS: Record<InsightResult['view'], Display[]> = {
-  series: ['line', 'bar', 'number'],
-  breakdown: ['list', 'number'],
-  distribution: ['list', 'number'],
-  count: ['number'],
+/** The displays a result can draw, its default first. */
+export function displayOptions(result: InsightResult): Display[] {
+  switch (result.view) {
+    case 'series':
+      return ['line', 'bar', 'number']
+    case 'breakdown':
+      // People breakdowns have no time.
+      return result.interval ? ['list', 'time', 'number'] : ['list', 'number']
+    case 'distribution':
+      return ['list', 'number']
+    case 'count':
+      return ['number']
+  }
 }
 
-/** The displays a view can draw, its default first. */
-export function displayOptions(view: InsightResult['view']): Display[] {
-  return OPTIONS[view]
+function wantedDisplay(saved: InsightDisplay, view: InsightResult['view']): Display | undefined {
+  if (saved === 'auto') return undefined
+  if (view === 'series') return saved
+  if (saved === 'bar') return 'list'
+  if (saved === 'line' && view === 'breakdown') return 'time'
+  return saved
 }
 
-/** The display a result draws with: the saved one when the view can draw it, else the view's default. */
-export function resolveDisplay(saved: InsightDisplay, view: InsightResult['view']): Display {
-  const options = OPTIONS[view]
-  const wanted: Display | undefined =
-    saved === 'auto' ? undefined : saved === 'bar' && view !== 'series' ? 'list' : saved
+/** The display a result draws with: the saved one when the result can draw it, else its default. */
+export function resolveDisplay(saved: InsightDisplay, result: InsightResult): Display {
+  const options = displayOptions(result)
+  const wanted = wantedDisplay(saved, result.view)
   return wanted && options.includes(wanted) ? wanted : (options[0] ?? 'number')
+}
+
+/** Whether a breakdown over time reads people's current traits for past events. */
+export function usesCurrentTraits(query: InsightQuery | undefined): boolean {
+  return query?.kind === 'events' && query.breakdown?.source === 'trait'
 }
 
 /** What saving a picked display stores. */
 export function storedDisplay(display: Display): InsightDisplay {
-  return display === 'list' ? 'bar' : display
+  if (display === 'list') return 'bar'
+  if (display === 'time') return 'line'
+  return display
 }
 
 const INTERVAL_MS = { hour: 3_600_000, day: 86_400_000 } as const
@@ -79,6 +105,60 @@ function pointLabel(start: string, hourly: boolean): string {
 }
 
 /**
+ * The buckets to draw: those that have started, since hours (or days)
+ * still ahead would plot as zeros. The last one is open when it hasn't
+ * ended.
+ */
+function startedBuckets(
+  starts: string[],
+  interval: 'hour' | 'day',
+  now: number,
+): { kept: number; partialFrom?: number } {
+  const kept = starts.filter((start) => Date.parse(start) < now).length
+  const last = starts[kept - 1]
+  const open = last !== undefined && Date.parse(last) + INTERVAL_MS[interval] > now
+  return { kept, partialFrom: open ? kept - 1 : undefined }
+}
+
+type BreakdownResult = Extract<InsightResult, { view: 'breakdown' }>
+
+/** A breakdown's values over time: a series per row, then Other. */
+function breakdownChart(result: BreakdownResult, now: number): InsightView['chart'] {
+  const interval = result.interval
+  const first = result.rows[0] ?? result.other
+  if (!interval || !first?.points) return undefined
+  const share = result.measure === 'share'
+  const rows = [...result.rows, ...(result.other ? [result.other] : [])]
+  const { kept, partialFrom } = startedBuckets(
+    first.points.map((point) => point.start),
+    interval,
+    now,
+  )
+  const hourly = interval === 'hour'
+  return {
+    series: rows.map((row, at): ChartSeries => {
+      const other = row === result.other
+      return {
+        key: other ? 'other' : `${at}:${row.value ?? ''}`,
+        name: other ? 'Other' : (row.value ?? NOT_SET),
+        tone: other ? 'other' : row.value === null || row.value === undefined ? 'unset' : 'primary',
+        unit: share ? '%' : undefined,
+      }
+    }),
+    points: first.points.slice(0, kept).map((point, n) => ({
+      t: point.start,
+      label: pointLabel(point.start, hourly),
+      values: rows.map((row) => {
+        const value = row.points?.[n]?.value ?? 0
+        return share ? percent(value) : value
+      }),
+    })),
+    partialFrom,
+    stacked: result.measure === 'total',
+  }
+}
+
+/**
  * Maps a result to what the page draws, by its `view`. `now` (ms) cuts
  * off buckets still ahead and marks the one still open.
  */
@@ -87,10 +167,12 @@ export function insightView(result: InsightResult, now: number): InsightView {
     case 'series': {
       const share = result.measure === 'share'
       const hourly = result.interval === 'hour'
-      // Hours (or days) still ahead would plot as zeros, so the line stops at now.
-      const kept = result.points.filter((point) => Date.parse(point.start) < now)
-      const last = kept[kept.length - 1]
-      const open = last && Date.parse(last.start) + INTERVAL_MS[result.interval] > now
+      const started = startedBuckets(
+        result.points.map((point) => point.start),
+        result.interval,
+        now,
+      )
+      const kept = result.points.slice(0, started.kept)
       return {
         headline: headline(MEASURE_LABELS[result.measure], result.value, share),
         caption: share ? `of ${formatNumber(result.active ?? 0)} active users` : undefined,
@@ -105,7 +187,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
             label: pointLabel(point.start, hourly),
             values: [share ? percent(point.value) : point.value],
           })),
-          partialFrom: open ? kept.length - 1 : undefined,
+          partialFrom: started.partialFrom,
         },
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
         trendValue: result.value,
@@ -124,6 +206,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
           : share
             ? `of ${formatNumber(result.active ?? 0)} active users`
             : undefined,
+        chart: breakdownChart(result, now),
         bars: {
           valueLabel: share ? 'Share (%)' : label,
           items: rows.map((row, at) => {

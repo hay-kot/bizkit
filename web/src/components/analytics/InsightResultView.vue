@@ -14,11 +14,14 @@ import { insightView, resolveDisplay } from './insightView'
 
 /**
  * An insight's numbers, drawn by `display` (see `resolveDisplay`): a line
- * or bars over time under the headline, a ranked list, or the number on
- * its own with its change from `previous`, the same query's value over the
- * previous period. `compact` is for dashboard tiles: charts grow to fill
- * a tile that a taller neighbour stretches and drop the headline, which
- * the number display carries.
+ * or bars over time under the headline, a ranked list, a breakdown's
+ * values over time (stacked bars or a line per value, with a legend that
+ * hides values), or the number on its own with its change from
+ * `previous`, the same query's value over the previous period. `compact`
+ * is for dashboard tiles: charts grow to fill a tile that a taller
+ * neighbour stretches and drop the headline, which the number display
+ * carries. `currentTraits` notes that a trait breakdown over time reads
+ * today's traits for past events.
  */
 const props = withDefaults(
   defineProps<{
@@ -28,8 +31,9 @@ const props = withDefaults(
     compact?: boolean
     display?: InsightDisplay
     previous?: number
+    currentTraits?: boolean
   }>(),
-  { compact: false, display: 'auto', previous: undefined },
+  { compact: false, display: 'auto', previous: undefined, currentTraits: false },
 )
 
 // A minute is fine enough to move the open bucket on without a reload.
@@ -38,8 +42,17 @@ const view = computed(() =>
   props.result ? insightView(props.result, now.value.getTime()) : undefined,
 )
 const drawn = computed(() =>
-  props.result ? resolveDisplay(props.display, props.result.view) : undefined,
+  props.result ? resolveDisplay(props.display, props.result) : undefined,
 )
+const chart = computed(() =>
+  drawn.value === 'line' || drawn.value === 'bar' || drawn.value === 'time'
+    ? view.value?.chart
+    : undefined,
+)
+const chartKind = computed(() => {
+  if (drawn.value === 'bar') return 'bar'
+  return drawn.value === 'time' && chart.value?.stacked ? 'stacked' : 'line'
+})
 const change = computed(() => {
   const value = view.value?.trendValue
   if (value === undefined || props.previous === undefined) return undefined
@@ -95,7 +108,7 @@ const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
     :class="{ 'flex-1': compact }"
     :aria-busy="loading"
   >
-    <div v-if="!compact || !view.chart" class="flex flex-col gap-1">
+    <div v-if="!compact || !chart" class="flex flex-col gap-1">
       <p class="text-sm text-base-content/70">{{ view.headline.label }}</p>
       <p class="font-semibold tabular-nums" :class="compact ? 'text-2xl' : 'text-3xl'">
         {{ view.headline.value }}
@@ -107,15 +120,19 @@ const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
       counts in person traits and ask a People insight.
     </p>
     <TimeSeriesChart
-      v-if="view.chart"
-      :points="view.chart.points"
-      :series="view.chart.series"
-      :kind="drawn === 'bar' ? 'bar' : 'line'"
-      :partial-from="view.chart.partialFrom"
+      v-if="chart"
+      :points="chart.points"
+      :series="chart.series"
+      :kind="chartKind"
+      :partial-from="chart.partialFrom"
+      :legend="drawn === 'time' ? 'side' : 'top'"
       :fill="compact"
     />
+    <p v-if="chart && drawn === 'time' && currentTraits" class="text-xs text-base-content/70">
+      Uses current trait values.
+    </p>
     <BarList
-      v-if="view.bars"
+      v-if="view.bars && drawn === 'list'"
       :items="view.bars.items"
       :value-label="view.bars.valueLabel"
       :limit="11"

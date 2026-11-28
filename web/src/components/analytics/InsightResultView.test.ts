@@ -21,6 +21,7 @@ interface ViewProps {
   compact?: boolean
   display?: 'auto' | 'line' | 'bar' | 'number'
   previous?: number
+  currentTraits?: boolean
 }
 
 function mountView(props: ViewProps) {
@@ -66,7 +67,7 @@ describe('InsightResultView', () => {
     expect(wrapper.find('[data-trend]').exists()).toBe(false)
   })
 
-  it('draws a saved line on a breakdown as its list', () => {
+  it('draws a saved line on a breakdown without time as its list', () => {
     const breakdown: InsightResult = {
       view: 'breakdown',
       measure: 'total',
@@ -76,5 +77,41 @@ describe('InsightResultView', () => {
     const wrapper = mountView({ result: breakdown, display: 'line' })
     expect(wrapper.text()).toContain('pro')
     expect(wrapper.find('svg[role="img"]').exists()).toBe(false)
+  })
+
+  const overTime: InsightResult = {
+    view: 'breakdown',
+    measure: 'total',
+    value: 5,
+    interval: 'day',
+    rows: [
+      {
+        value: 'pro',
+        result: 5,
+        points: [
+          { start: '2026-01-01T00:00:00Z', value: 2 },
+          { start: '2026-01-02T00:00:00Z', value: 3 },
+        ],
+      },
+    ],
+  }
+
+  it('draws a breakdown as its list by default, with the headline on a tile', () => {
+    const wrapper = mountView({ result: overTime, compact: true })
+    expect(wrapper.text()).toContain('pro')
+    expect(wrapper.text()).toContain('5')
+    expect(wrapper.find('svg[role="img"]').exists()).toBe(false)
+  })
+
+  it('draws a saved line on an events breakdown as stacked bars with a legend', () => {
+    const wrapper = mountView({ result: overTime, display: 'line', currentTraits: true })
+    expect(wrapper.findAll('[data-part="stack"]')).toHaveLength(2)
+    expect(wrapper.find('progress').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Uses current trait values.')
+  })
+
+  it('leaves the trait note off property breakdowns', () => {
+    const wrapper = mountView({ result: overTime, display: 'line' })
+    expect(wrapper.text()).not.toContain('current trait')
   })
 })

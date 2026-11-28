@@ -8,6 +8,7 @@ import { type Insight, useInsightResult } from '@/queries/analytics'
 
 import { describeQuery } from './insightDraft'
 import InsightResultView from './InsightResultView.vue'
+import { usesCurrentTraits } from './insightView'
 import { useInsightTrend } from './insightTrend'
 
 /**
@@ -59,6 +60,7 @@ const { previous } = useInsightTrend(
       :error="result.error.value"
       :display="insight.display"
       :previous="previous"
+      :current-traits="usesCurrentTraits(insight.query)"
       compact
     />
     <template #menu>
