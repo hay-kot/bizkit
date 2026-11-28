@@ -89,6 +89,24 @@ func recordCalls(t *testing.T) []call {
 		func() error { _, err := c.GetMailingList(ctx, "ID"); return err },
 		func() error { _, err := c.UpdateMailingList(ctx, "ID", UpdateMailingList{}); return err },
 		func() error { return c.DeleteMailingList(ctx, "ID") },
+		func() error { _, err := c.CreateSite(ctx, CreateSite{}); return err },
+		func() error { _, err := c.GetSite(ctx, "P"); return err },
+		func() error { _, err := c.UpdateSite(ctx, UpdateSite{}); return err },
+		func() error { _, err := c.CreateGoal(ctx, CreateGoal{}); return err },
+		func() error { _, err := c.ListGoals(ctx, "P"); return err },
+		func() error { return c.DeleteGoal(ctx, "ID") },
+		func() error { _, err := c.CreateFunnel(ctx, CreateFunnel{}); return err },
+		func() error { _, err := c.GetFunnel(ctx, "ID"); return err },
+		func() error { _, err := c.UpdateFunnel(ctx, "ID", UpdateFunnel{}); return err },
+		func() error { return c.DeleteFunnel(ctx, "ID") },
+		func() error { _, err := c.CreateInsight(ctx, CreateInsight{}); return err },
+		func() error { _, err := c.GetInsight(ctx, "ID"); return err },
+		func() error { _, err := c.UpdateInsight(ctx, "ID", UpdateInsight{}); return err },
+		func() error { return c.DeleteInsight(ctx, "ID") },
+		func() error { _, err := c.CreateDashboard(ctx, CreateDashboard{}); return err },
+		func() error { _, err := c.GetDashboard(ctx, "ID"); return err },
+		func() error { _, err := c.UpdateDashboard(ctx, "ID", UpdateDashboard{}); return err },
+		func() error { return c.DeleteDashboard(ctx, "ID") },
 	} {
 		if err := run(); err != nil {
 			t.Fatal(err)
@@ -170,6 +188,23 @@ func TestStructFieldsMatchTheSpec(t *testing.T) {
 		{MailingList{}, specSchema{Ref: "MailingList"}, false},
 		{CreateMailingList{}, body(ws+"/mailing/lists", "post"), true},
 		{UpdateMailingList{}, body(ws+"/mailing/lists/{list_id}", "patch"), true},
+		{Site{}, specSchema{Ref: "Site"}, true},
+		{CreateSite{}, body(ws+"/analytics/site", "post"), true},
+		{UpdateSite{}, body(ws+"/analytics/site", "patch"), true},
+		{Goal{}, specSchema{Ref: "Goal"}, true},
+		{CreateGoal{}, body(ws+"/analytics/goals", "post"), true},
+		{Step{}, specSchema{Ref: "Step"}, true},
+		{Funnel{}, specSchema{Ref: "Funnel"}, true},
+		{CreateFunnel{}, body(ws+"/analytics/funnels", "post"), true},
+		{UpdateFunnel{}, body(ws+"/analytics/funnels/{funnel_id}", "patch"), true},
+		// dashboards is a read-only back reference the provider doesn't keep.
+		{Insight{}, specSchema{Ref: "Insight"}, false},
+		{CreateInsight{}, body(ws+"/analytics/insights", "post"), true},
+		{UpdateInsight{}, body(ws+"/analytics/insights/{insight_id}", "patch"), true},
+		{Tile{}, specSchema{Ref: "Tile"}, true},
+		{Dashboard{}, specSchema{Ref: "Dashboard"}, true},
+		{CreateDashboard{}, body(ws+"/analytics/dashboards", "post"), true},
+		{UpdateDashboard{}, body(ws+"/analytics/dashboards/{dashboard_id}", "patch"), true},
 	}
 	for _, tc := range cases {
 		typ := reflect.TypeOf(tc.typ)

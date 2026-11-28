@@ -71,3 +71,38 @@ func TestNewRejectsAnEndpointWithoutScheme(t *testing.T) {
 		t.Fatal("want an error")
 	}
 }
+
+func TestGetGoalFindsItInTheListOrIsNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/workspaces/ws/analytics/goals" || r.URL.Query().Get("project_id") != "p" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		_, _ = w.Write([]byte(`{"items":[{"id":"g1","project_id":"p","name":"Signup","kind":"event","match":"signup_completed","created_at":"2026-11-28T00:00:00Z"}]}`))
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "bk_x", "ws", nil)
+	goal, err := c.GetGoal(context.Background(), "p", "g1")
+	if err != nil || goal.Name != "Signup" || goal.Match != "signup_completed" {
+		t.Fatalf("got %+v, %v", goal, err)
+	}
+	if _, err := c.GetGoal(context.Background(), "p", "gone"); !IsNotFound(err) {
+		t.Fatalf("want not found, got %v", err)
+	}
+}
+
+func TestInsightPatchLeavesOutAnUnsetQuery(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "bk_x", "ws", nil)
+	if _, err := c.UpdateInsight(context.Background(), "i", UpdateInsight{Display: Ptr("bar")}); err != nil {
+		t.Fatal(err)
+	}
+	if body != `{"display":"bar"}` {
+		t.Errorf("body = %s", body)
+	}
+}
