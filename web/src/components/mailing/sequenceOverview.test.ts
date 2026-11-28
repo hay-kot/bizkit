@@ -123,6 +123,10 @@ describe('sequence overview', () => {
       NOT_TRACKED,
     ])
     expect(kpiTiles(untracked, false, noon)[2]!.unavailable).toBe(NOT_TRACKED)
+    expect(messageRows(untracked, 'opened')).toEqual([])
+    expect(messageRows(untracked, 'sent')).toHaveLength(2)
+    const newlyTracked = { ...report, previous: { ...totals, tracked: 0, opened: 0, clicked: 0 } }
+    expect(engagementTiles(newlyTracked, true)[0]!.previous).toBeUndefined()
   })
 
   it('ranks messages by the chosen metric', () => {

@@ -465,7 +465,7 @@ pub struct MailDelivery {
     pub event: Option<DeliveryEvent>,
     /// When the provider reported `event`.
     pub event_at: Option<UnixMillis>,
-    /// Whether it went out with an open pixel and click-tracking links.
+    /// Whether it was sent with an open pixel and click-tracking links.
     pub tracked: bool,
     /// When the pixel first loaded. Approximate: mail apps and scanners
     /// that load images count as opens.

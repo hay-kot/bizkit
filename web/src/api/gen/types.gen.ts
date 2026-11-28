@@ -1678,7 +1678,7 @@ export type MailDelivery = {
      */
     to_email: string;
     /**
-     * Whether it went out with an open pixel and click-tracking links.
+     * Whether it was sent with an open pixel and click-tracking links.
      */
     tracked: boolean;
 };
@@ -11375,7 +11375,7 @@ export type MailingPublicTrackClickData = {
         /**
          * The link's place in the mail, from 0
          */
-        n: number;
+        n: string;
     };
     query?: never;
     url: '/m/mailing/public/t/{token}/l/{n}';

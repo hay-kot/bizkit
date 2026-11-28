@@ -304,13 +304,30 @@ async fn tracked(
     let opted_out = store::tracking_opted_out(db, delivery.workspace_id, &delivery.to_email)
         .await
         .context("checking the tracking opt-out")?;
-    Ok((!opted_out).then(bizkit_core::auth::random_token))
+    // A retry keeps the token an earlier attempt saved: that attempt's mail
+    // may have gone out even though the attempt failed.
+    let token = delivery.track_token.clone().unwrap_or_else(bizkit_core::auth::random_token);
+    Ok((!opted_out).then_some(token))
 }
 
-/// The tracking a mail went out with, saved on its row once it is sent.
+/// The tracking a mail goes out with, saved on its row before the send.
 struct Tracked {
     token: String,
     links: String,
+}
+
+/// Saves the tracking before the send, so the pixel and links work as soon
+/// as the mail can arrive, and a retry reuses the token.
+async fn save_tracking(
+    platform: &Platform,
+    delivery: &mut DeliveryRow,
+    tracking: Tracked,
+) -> anyhow::Result<()> {
+    delivery.track_token = Some(tracking.token);
+    delivery.track_links = Some(tracking.links);
+    let mut tx = platform.db().write().await?;
+    store::set_tracking(&mut *tx, delivery).await.context("saving the tracking")?;
+    tx.commit().await
 }
 
 /// What a delivery turns into at send time.
@@ -518,6 +535,9 @@ impl JobHandler<Send> for SendHandler {
         };
         mail.id = Some(delivery.id.to_string());
         mail.workspace_id = Some(delivery.workspace_id);
+        if let Some(tracking) = tracking {
+            save_tracking(platform, &mut delivery, tracking).await?;
+        }
         delivery.attempts = i64::from(cx.attempt);
         let final_attempt = cx.attempt >= Send::MAX_ATTEMPTS;
         if final_attempt {
@@ -536,12 +556,6 @@ impl JobHandler<Send> for SendHandler {
                 delivery.error = None;
                 delivery.sent_at = Some(platform.now());
                 delivery.provider_id = provider_id;
-                // Only the attempt that sent saves its token, so the row
-                // names the pixel and links of the mail that went out.
-                if let Some(tracking) = tracking {
-                    delivery.track_token = Some(tracking.token);
-                    delivery.track_links = Some(tracking.links);
-                }
                 mark_counting(platform, &delivery, Count::Success).await
             }
             // Retrying can't help, so the row fails now and the job ends.

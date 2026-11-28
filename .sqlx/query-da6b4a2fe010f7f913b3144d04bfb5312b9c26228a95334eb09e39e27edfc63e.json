@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: DeliveryId\", workspace_id AS \"workspace_id: WorkspaceId\", track_links\n           FROM mailing_deliveries WHERE track_token = ?",
+  "query": "SELECT id AS \"id: DeliveryId\", workspace_id AS \"workspace_id: WorkspaceId\", track_links,\n                  opened_at AS \"opened_at: UnixMillis\", clicked_at AS \"clicked_at: UnixMillis\"\n           FROM mailing_deliveries WHERE track_token = ?",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,28 @@
             "name": "track_links"
           }
         }
+      },
+      {
+        "name": "opened_at: UnixMillis",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_deliveries",
+            "name": "opened_at"
+          }
+        }
+      },
+      {
+        "name": "clicked_at: UnixMillis",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_deliveries",
+            "name": "clicked_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -43,8 +65,10 @@
     "nullable": [
       false,
       false,
+      true,
+      true,
       true
     ]
   },
-  "hash": "e1c2cd2a3da842a26047359a5e9dfe3aa38458b92b13935ed30e080e216aa628"
+  "hash": "da6b4a2fe010f7f913b3144d04bfb5312b9c26228a95334eb09e39e27edfc63e"
 }

@@ -1006,6 +1006,24 @@ pub(crate) async fn find_delivery(
     .await
 }
 
+/// Saves a delivery's tracking token and links before its send.
+pub(crate) async fn set_tracking(
+    exec: impl SqliteExecutor<'_>,
+    row: &DeliveryRow,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE mailing_deliveries SET track_token = ?, track_links = ?
+         WHERE workspace_id = ? AND id = ?",
+        row.track_token,
+        row.track_links,
+        row.workspace_id,
+        row.id,
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// Records the outcome of a send attempt.
 pub(crate) async fn mark_delivery(
     exec: impl SqliteExecutor<'_>,
@@ -1013,15 +1031,13 @@ pub(crate) async fn mark_delivery(
 ) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE mailing_deliveries SET status = ?, error = ?, attempts = ?, sent_at = ?,
-           provider_id = ?, track_token = ?, track_links = ?
+           provider_id = ?
          WHERE workspace_id = ? AND id = ?",
         row.status,
         row.error,
         row.attempts,
         row.sent_at,
         row.provider_id,
-        row.track_token,
-        row.track_links,
         row.workspace_id,
         row.id,
     )
@@ -2388,6 +2404,8 @@ pub(crate) struct TrackedRow {
     pub(crate) id: DeliveryId,
     pub(crate) workspace_id: WorkspaceId,
     pub(crate) track_links: Option<String>,
+    pub(crate) opened_at: Option<UnixMillis>,
+    pub(crate) clicked_at: Option<UnixMillis>,
 }
 
 /// The delivery a tracking token names. The token is unguessable and
@@ -2399,7 +2417,8 @@ pub(crate) async fn find_tracked(
 ) -> sqlx::Result<Option<TrackedRow>> {
     sqlx::query_as!(
         TrackedRow,
-        r#"SELECT id AS "id: DeliveryId", workspace_id AS "workspace_id: WorkspaceId", track_links
+        r#"SELECT id AS "id: DeliveryId", workspace_id AS "workspace_id: WorkspaceId", track_links,
+                  opened_at AS "opened_at: UnixMillis", clicked_at AS "clicked_at: UnixMillis"
            FROM mailing_deliveries WHERE track_token = ?"#,
         token,
     )

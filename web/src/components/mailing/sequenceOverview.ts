@@ -100,8 +100,9 @@ export function engagementTiles(report: SequenceReport | undefined, compare: boo
   const totals = report?.totals
   const previous = compare ? (report?.previous ?? undefined) : undefined
   const unavailable = untracked(report)
+  // A period with no tracked mail has no rate, so there's nothing to compare.
   const rateOf = (t: SequenceTotals | undefined, key: 'opened' | 'clicked') =>
-    t && rate(t[key], t.tracked)
+    t && t.tracked > 0 ? rate(t[key], t.tracked) : undefined
   return [
     {
       label: 'Open rate',
@@ -125,12 +126,15 @@ export type MessageMetric = 'sent' | 'opened' | 'clicked'
 
 /**
  * The message leaderboard: steps ranked by `metric` among the runs started
- * in the range, with the mails sent beside opens and clicks.
+ * in the range, with the mails sent beside opens and clicks. Opens and
+ * clicks give no rows when nothing in the range was tracked, so the list
+ * shows its empty text rather than zeros.
  */
 export function messageRows(
   report: SequenceReport | undefined,
   metric: MessageMetric,
 ): BarListItem[] {
+  if (metric !== 'sent' && untracked(report)) return []
   return [...(report?.steps ?? [])]
     .sort((a, b) => b[metric] - a[metric] || a.position - b.position)
     .map((step) => ({

@@ -128,7 +128,7 @@ impl LastStep {
 }
 
 /// Marks a sent step mail tracked, with an open for two in three and a
-/// click for one in three, picked by `n` so the seed is the same each run.
+/// click for one in six, picked by `n` so the seed is the same each run.
 /// The seeded mails have no links to follow.
 fn track(delivery: &mut DeliveryRow, n: usize, at: UnixMillis) {
     if delivery.status != DeliveryStatus::Sent.as_str() {
@@ -139,7 +139,7 @@ fn track(delivery: &mut DeliveryRow, n: usize, at: UnixMillis) {
     if !n.is_multiple_of(3) {
         delivery.opened_at = Some(at.plus(Duration::from_hours(2)));
     }
-    if n % 3 == 1 {
+    if n % 3 == 2 && n % 2 == 1 {
         delivery.clicked_at = Some(at.plus(Duration::from_hours(3)));
     }
 }

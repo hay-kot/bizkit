@@ -10,6 +10,7 @@ import {
   kpiTiles,
   type MessageMetric,
   messageRows,
+  NOT_TRACKED,
   OPENS_APPROXIMATE,
   reachRows,
   waitingRows,
@@ -120,7 +121,7 @@ const waitingTotal = computed(() => waiting.value.reduce((sum, row) => sum + row
           :value-label="metricLabel"
           :secondary-label="metric === 'sent' ? undefined : 'Sent'"
           :loading="isPending"
-          empty="This sequence has no steps"
+          :empty="metric === 'sent' ? 'This sequence has no steps' : NOT_TRACKED"
         />
       </Card>
     </template>

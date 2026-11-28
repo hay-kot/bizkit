@@ -180,6 +180,12 @@ fn one_line(text: &str) -> String {
     text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_owned()
 }
 
+/// A link the redirect will follow: a public web URL. Others stay as
+/// written, so tracking never breaks a link.
+fn trackable(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| bizkit_core::net::check_url(&url).is_ok())
+}
+
 fn allowed_link(url: &str, schemes: &[&str]) -> bool {
     Url::parse(url).is_ok_and(|url| schemes.contains(&url.scheme()))
 }
@@ -212,7 +218,7 @@ fn markdown_html(
                     Some((tracker, links))
                         if link_type != LinkType::Email
                             && links.len() < MAX_TRACKED_LINKS
-                            && allowed_link(&dest_url, &["http", "https"]) =>
+                            && trackable(&dest_url) =>
                     {
                         let redirect = tracker.link(links.len());
                         links.push(dest_url.to_string());
@@ -383,6 +389,14 @@ mod tests {
         assert!(html.contains(&escape(url.as_str())), "unsubscribe stays: {html}");
         assert!(html.contains(&escape(manage().as_str())), "manage stays: {html}");
         assert!(mail.text.contains("https://example.com/a"), "the text part stays");
+    }
+
+    #[test]
+    fn links_the_redirect_refuses_stay_as_written() {
+        let body = "[lan](http://10.0.0.5/admin) [web](https://example.com/)";
+        let mail = render(&frame(&unsubscribe()), "Hi", body, &ADA, Some(&tracker()));
+        assert_eq!(mail.links, ["https://example.com/"]);
+        assert!(mail.html.contains("href=\"http://10.0.0.5/admin\""), "{}", mail.html);
     }
 
     #[test]

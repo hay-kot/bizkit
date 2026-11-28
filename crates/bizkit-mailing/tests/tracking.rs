@@ -193,6 +193,7 @@ mod tracking {
         let s = setup().await;
         s.get("/m/mailing/public/t/nope/open").await.expect(StatusCode::OK);
         s.get("/m/mailing/public/t/nope/l/0").await.expect(StatusCode::NOT_FOUND);
+        s.get("/m/mailing/public/t/nope/l/abc").await.expect(StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -310,15 +311,24 @@ mod tracking {
     }
 
     #[tokio::test]
-    async fn tracking_links_stop_while_mailing_is_off() {
+    async fn links_still_redirect_but_record_nothing_while_mailing_is_off() {
         let s = setup().await;
         let sequence = s.sequence(true).await;
         s.subscribe(&sequence, "fay@example.com").await;
         let html = s.html_to("fay@example.com");
         let link = path_with(&html, "/m/mailing/public/t/").unwrap();
-        s.app.turn_off(s.team.workspaces["main"].id, "mailing").await;
-        s.get(&link).await.expect(StatusCode::NOT_FOUND);
+        let ws = s.team.workspaces["main"].id;
+        s.app.turn_off(ws, "mailing").await;
+        s.get(&link).await.expect(StatusCode::SEE_OTHER);
         let open = format!("{}open", link.strip_suffix("l/0").unwrap());
         s.get(&open).await.expect(StatusCode::OK);
+
+        let features = format!("/api/v1/workspaces/{ws}/features");
+        s.admin
+            .send(Method::PUT, &features, Some(&json!({"disabled": []})))
+            .await
+            .expect(StatusCode::OK);
+        let delivery = s.delivery_to(&sequence, "fay@example.com").await;
+        assert_eq!((&delivery["opened_at"], &delivery["clicked_at"]), (&Value::Null, &Value::Null));
     }
 }

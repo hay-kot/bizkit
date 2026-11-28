@@ -244,7 +244,7 @@ pub(crate) fn delivery_to_api(row: DeliveryRow) -> anyhow::Result<MailDelivery> 
             .transpose()?,
         provider_id: row.provider_id,
         event_at: row.event_at,
-        tracked: row.track_token.is_some(),
+        tracked: row.track_token.is_some() && row.status == DeliveryStatus::Sent.as_str(),
         opened_at: row.opened_at,
         clicked_at: row.clicked_at,
     })

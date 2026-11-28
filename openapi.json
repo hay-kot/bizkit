@@ -16444,9 +16444,7 @@
             "description": "The link's place in the mail, from 0",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
+              "type": "string"
             }
           }
         ],
@@ -19851,7 +19849,7 @@
           },
           "tracked": {
             "type": "boolean",
-            "description": "Whether it went out with an open pixel and click-tracking links."
+            "description": "Whether it was sent with an open pixel and click-tracking links."
           }
         }
       },
