@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -114,4 +115,42 @@ func sameJSON(written types.String, server []byte, diags *diag.Diagnostics) type
 		}
 	}
 	return types.StringValue(got)
+}
+
+// sameTests keeps the written test cases when the server's mean the same.
+// The server trims case names and leaves out a null expect; nothing else
+// may differ, because an expect of [] or {} is an assertion and an input
+// field set to null is not the same input as one left out.
+func sameTests(written types.String, server []byte, diags *diag.Diagnostics) types.String {
+	got, err := canonicalTests(string(server))
+	if err != nil {
+		diags.AddError("Unreadable test cases from the API", err.Error())
+		return written
+	}
+	if !written.IsNull() && !written.IsUnknown() {
+		if want, err := canonicalTests(written.ValueString()); err == nil && want == got {
+			return written
+		}
+	}
+	return types.StringValue(got)
+}
+
+func canonicalTests(raw string) (string, error) {
+	var cases []map[string]any
+	if err := json.Unmarshal([]byte(raw), &cases); err != nil {
+		return "", err
+	}
+	if cases == nil {
+		cases = []map[string]any{}
+	}
+	for _, c := range cases {
+		if v, ok := c["expect"]; ok && v == nil {
+			delete(c, "expect")
+		}
+		if name, ok := c["name"].(string); ok {
+			c["name"] = strings.TrimSpace(name)
+		}
+	}
+	out, err := json.Marshal(cases)
+	return string(out), err
 }

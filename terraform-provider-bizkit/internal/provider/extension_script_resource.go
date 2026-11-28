@@ -58,7 +58,7 @@ func (m *extensionScriptModel) fill(ctx context.Context, s *client.Script, diags
 	if len(tests) == 0 {
 		tests = json.RawMessage("[]")
 	}
-	m.Tests = sameJSON(m.Tests, tests, diags)
+	m.Tests = sameTests(m.Tests, tests, diags)
 	m.Sync = types.BoolValue(s.Sync)
 	m.Available = types.BoolValue(s.Available)
 	m.CreatedAt = types.StringValue(s.CreatedAt)
@@ -100,6 +100,7 @@ func (r *extensionScriptResource) Schema(_ context.Context, _ resource.SchemaReq
 			},
 			"target_ids": schema.SetAttribute{
 				ElementType: types.StringType, Optional: true, Computed: true, Default: setdefault.StaticValue(emptySet),
+				Validators:          []validator.Set{lowercaseElements()},
 				MarkdownDescription: "The entities of the point's target kind it runs for, such as form IDs, at most 100. Empty: every entity of the kind.",
 			},
 			"tests": schema.StringAttribute{

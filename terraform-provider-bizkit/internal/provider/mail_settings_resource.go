@@ -107,8 +107,9 @@ func keptSecret(written types.String, stored bool) types.String {
 
 // put builds the PUT. It sends every secret the config has, because a
 // left-out password survives only while the server stays the same. A
-// webhook key removed from the config is sent empty, which deletes it.
-func (m *mailSettingsModel) put(state *mailSettingsModel) client.PutMailSettings {
+// webhook key the config leaves out is sent empty, which deletes any key
+// saved outside OpenTofu (state can't tell, as the key never comes back).
+func (m *mailSettingsModel) put() client.PutMailSettings {
 	in := client.PutMailSettings{
 		Provider:          "smtp",
 		FromName:          m.FromName.ValueString(),
@@ -116,7 +117,7 @@ func (m *mailSettingsModel) put(state *mailSettingsModel) client.PutMailSettings
 		ReplyTo:           stringPtr(m.ReplyTo),
 		WebhookSigningKey: stringPtr(m.WebhookSigningKey),
 	}
-	if in.WebhookSigningKey == nil && state != nil && !state.WebhookSigningKey.IsNull() {
+	if in.WebhookSigningKey == nil {
 		in.WebhookSigningKey = client.Ptr("")
 	}
 	if m.SMTP != nil {
@@ -159,7 +160,7 @@ func (r *mailSettingsResource) Schema(_ context.Context, _ resource.SchemaReques
 			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "The workspace ID.", PlanModifiers: keep},
 			"from_name": schema.StringAttribute{
 				Required: true, MarkdownDescription: "The sender's display name, 1 to 120 characters.",
-				Validators: append([]validator.String{stringvalidator.LengthAtMost(120)}, text...),
+				Validators: append([]validator.String{stringvalidator.UTF8LengthAtMost(120)}, text...),
 			},
 			"from_address": schema.StringAttribute{Required: true, Validators: text, MarkdownDescription: "The sender's address. The account must be allowed to send from it."},
 			"reply_to":     schema.StringAttribute{Optional: true, Validators: optionalText, MarkdownDescription: "Where replies go, when not to the sender."},
@@ -223,7 +224,7 @@ func (r *mailSettingsResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	s, err := r.client.PutMailSettings(ctx, plan.put(nil))
+	s, err := r.client.PutMailSettings(ctx, plan.put())
 	if err != nil {
 		apiError(&resp.Diagnostics, "save the mail settings", err)
 		return
@@ -252,13 +253,12 @@ func (r *mailSettingsResource) Read(ctx context.Context, req resource.ReadReques
 }
 
 func (r *mailSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state mailSettingsModel
+	var plan mailSettingsModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	s, err := r.client.PutMailSettings(ctx, plan.put(&state))
+	s, err := r.client.PutMailSettings(ctx, plan.put())
 	if err != nil {
 		apiError(&resp.Diagnostics, "save the mail settings", err)
 		return

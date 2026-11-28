@@ -32,3 +32,21 @@ func TestSameJSONFillsAnImportedQuery(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestCanonicalTestsKeepsAssertions(t *testing.T) {
+	a, _ := canonicalTests(`[{"name":" a ","input":{"p":null},"expect":null}]`)
+	b, _ := canonicalTests(`[{"input":{"p":null},"name":"a"}]`)
+	if a != b {
+		t.Errorf("a null expect and a trimmed name must match: %s vs %s", a, b)
+	}
+	empty, _ := canonicalTests(`[{"name":"a","input":{},"expect":[]}]`)
+	none, _ := canonicalTests(`[{"name":"a","input":{}}]`)
+	if empty == none {
+		t.Error("expect [] is an assertion and must not match a missing expect")
+	}
+	nullInput, _ := canonicalTests(`[{"name":"a","input":{"person":null}}]`)
+	noInput, _ := canonicalTests(`[{"name":"a","input":{}}]`)
+	if nullInput == noInput {
+		t.Error("an input field set to null must not match one left out")
+	}
+}

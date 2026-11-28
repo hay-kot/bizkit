@@ -235,6 +235,7 @@ func TestStructFieldsMatchTheSpec(t *testing.T) {
 		{CreateSequence{}, body(ws+"/mailing/sequences", "post"), true},
 		{UpdateSequence{}, body(ws+"/mailing/sequences/{sequence_id}", "patch"), true},
 		{Feature{}, specSchema{Ref: "Feature"}, true},
+		{featureList{}, specSchema{Ref: "FeatureList"}, true},
 		{PutFeatures{}, body(ws+"/features", "put"), true},
 		{SmtpSettings{}, specSchema{Ref: "SmtpSettings"}, true},
 		{MailgunSettings{}, specSchema{Ref: "MailgunSettings"}, true},
