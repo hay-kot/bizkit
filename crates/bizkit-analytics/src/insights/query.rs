@@ -274,6 +274,11 @@ pub(crate) struct InsightRow {
     pub(crate) value: Option<String>,
     /// The measure for this value.
     pub(crate) result: f64,
+    /// The measure per hour or day, zero-filled, for events breakdowns;
+    /// absent for people, which have no time. Points of `users` and
+    /// `share` don't add up to `result`: a person counts once per bucket.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) points: Vec<InsightPoint>,
 }
 
 /// People who did the event this many times.
@@ -330,6 +335,9 @@ pub(crate) enum InsightResult {
         /// As for `series`.
         #[serde(default)]
         raw_since: Option<Day>,
+        /// What one row point covers; none for people, which have no time.
+        #[serde(default)]
+        interval: Option<Interval>,
     },
     /// People with a stored ID by how many times they did the event.
     Distribution {

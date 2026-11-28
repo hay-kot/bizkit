@@ -11,6 +11,8 @@
 //! `share` and `per_user` leave `v:` out, as retention does, because a
 //! cookieless visitor can't be followed across days.
 
+use std::collections::HashMap;
+
 use bizkit_core::time::UnixMillis;
 use sqlx::SqlitePool;
 
@@ -44,6 +46,10 @@ impl Range {
 
     fn bucket_ms(self) -> i64 {
         if self.hourly() { HOUR_MS } else { DAY_MS }
+    }
+
+    fn interval(self) -> Interval {
+        if self.hourly() { Interval::Hour } else { Interval::Day }
     }
 
     /// Every bucket start in the range.
@@ -163,7 +169,7 @@ async fn series(
     let value = if measure == Measure::Users { users } else { total };
     Ok(InsightResult::Series {
         measure,
-        interval: if range.hourly() { Interval::Hour } else { Interval::Day },
+        interval: range.interval(),
         value: as_f64(value),
         active: None,
         points,
@@ -207,54 +213,26 @@ async fn totals(pool: &SqlitePool, ask: &Ask<'_>) -> sqlx::Result<(i64, i64)> {
     Ok((row.count, row.users))
 }
 
-/// People with a stored ID who did it, and active people, over the range.
-async fn share_totals(pool: &SqlitePool, ask: &Ask<'_>) -> sqlx::Result<(i64, i64)> {
-    let row = sqlx::query!(
-        r#"SELECT COUNT(DISTINCT CASE WHEN name = ? AND NOT EXISTS (SELECT 1 FROM json_each(?) f WHERE NOT (
-               CASE json_extract(f.value, '$.op')
-               WHEN 'is_not' THEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(e.props, '{}')) x
-                 WHERE x.key = json_extract(f.value, '$.k')
-                   AND (CASE WHEN x.type IN ('integer', 'real') AND json_extract(f.value, '$.n') IS NOT NULL
-                         THEN x.atom = json_extract(f.value, '$.n')
-                         ELSE (CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
-                               ELSE CAST(x.atom AS TEXT) END) = json_extract(f.value, '$.v') END))
-               ELSE EXISTS (SELECT 1 FROM json_each(COALESCE(e.props, '{}')) x
-                 WHERE x.key = json_extract(f.value, '$.k') AND CASE json_extract(f.value, '$.op')
-                   WHEN 'is' THEN (CASE WHEN x.type IN ('integer', 'real') AND json_extract(f.value, '$.n') IS NOT NULL
-                         THEN x.atom = json_extract(f.value, '$.n')
-                         ELSE (CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
-                               ELSE CAST(x.atom AS TEXT) END) = json_extract(f.value, '$.v') END)
-                   WHEN 'gt' THEN x.type IN ('integer', 'real') AND x.atom > json_extract(f.value, '$.n')
-                   WHEN 'lt' THEN x.type IN ('integer', 'real') AND x.atom < json_extract(f.value, '$.n')
-                   ELSE x.type <> 'null' END)
-               END)) THEN person END) AS "users!: i64",
-                  COUNT(DISTINCT person) AS "active!: i64"
-           FROM analytics_events e
-           WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ?
-             AND substr(person, 1, 2) <> 'v:'"#,
-        ask.event,
-        ask.filters,
-        ask.scope.workspace_id,
-        ask.scope.project_id,
-        ask.from,
-        ask.to,
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok((row.users, row.active))
+/// People with a stored ID who did it, and active ones, per bucket
+/// (`start` set) and over the range (`start` none).
+struct ShareRow {
+    start: Option<i64>,
+    users: i64,
+    active: i64,
 }
 
-/// The share of active people who did it, per bucket and over the range.
+impl ShareRow {
+    fn of_range(rows: &[Self]) -> (i64, i64) {
+        rows.iter().find(|row| row.start.is_none()).map_or((0, 0), |row| (row.users, row.active))
+    }
+}
+
 /// One scan fills a row per person and bucket; SQL counts it twice, by
-/// bucket and over the range, and only those counts come back. The range
-/// row has no `start`.
-async fn share_series(
-    pool: &SqlitePool,
-    ask: &Ask<'_>,
-    range: Range,
-) -> sqlx::Result<InsightResult> {
+/// bucket and over the range, and only those counts come back.
+async fn share_rows(pool: &SqlitePool, ask: &Ask<'_>, range: Range) -> sqlx::Result<Vec<ShareRow>> {
     let (origin, bucket) = (range.from.start(), range.bucket_ms());
-    let rows = sqlx::query!(
+    sqlx::query_as!(
+        ShareRow,
         r#"WITH b AS MATERIALIZED (
              SELECT ? + ((ts - ?) / ?) * ? AS start, person,
                   MAX(name = ? AND NOT EXISTS (SELECT 1 FROM json_each(?) f WHERE NOT (
@@ -295,9 +273,17 @@ async fn share_series(
         ask.to,
     )
     .fetch_all(pool)
-    .await?;
-    let (users, active) =
-        rows.iter().find(|row| row.start.is_none()).map_or((0, 0), |row| (row.users, row.active));
+    .await
+}
+
+/// The share of active people who did it, per bucket and over the range.
+async fn share_series(
+    pool: &SqlitePool,
+    ask: &Ask<'_>,
+    range: Range,
+) -> sqlx::Result<InsightResult> {
+    let rows = share_rows(pool, ask, range).await?;
+    let (users, active) = ShareRow::of_range(&rows);
     let points = range
         .starts()
         .into_iter()
@@ -308,7 +294,7 @@ async fn share_series(
         .collect();
     Ok(InsightResult::Series {
         measure: Measure::Share,
-        interval: if range.hourly() { Interval::Hour } else { Interval::Day },
+        interval: range.interval(),
         value: ratio(users, active),
         active: Some(active),
         points,
@@ -371,8 +357,10 @@ async fn distribution(
     })
 }
 
-/// A breakdown query's row: a top value (none is "not set"), or the rest.
+/// A breakdown query's row: a top value (none is "not set"), or the rest,
+/// over the range (`start` none) or one bucket.
 struct Grouped {
+    start: Option<i64>,
     in_top: bool,
     value: Option<String>,
     count: i64,
@@ -387,7 +375,7 @@ fn split_rows(
     let mut rows = Vec::new();
     let mut other = None;
     for group in grouped {
-        let row = InsightRow { result: result(&group), value: group.value };
+        let row = InsightRow { result: result(&group), value: group.value, points: Vec::new() };
         if group.in_top { rows.push(row) } else { other = Some(row) }
     }
     // Largest first; on a tie, values by name and "not set" last.
@@ -400,7 +388,33 @@ fn split_rows(
     (rows, other)
 }
 
-/// Events split by a property or the person's trait.
+/// A bucket row's key: in the top values, the value, the bucket start.
+type BucketKey<'a> = (bool, Option<&'a str>, i64);
+
+/// Zero-filled points of one value (`in_top` and `value`; any value of
+/// the rest) from the bucket rows.
+fn row_points(
+    range: Range,
+    buckets: &HashMap<BucketKey<'_>, &Grouped>,
+    in_top: bool,
+    value: Option<&str>,
+    point: impl Fn(i64, &Grouped) -> f64,
+) -> Vec<InsightPoint> {
+    let value = if in_top { value } else { None };
+    range
+        .starts()
+        .into_iter()
+        .map(|start| InsightPoint {
+            start,
+            value: buckets
+                .get(&(in_top, value, start.0))
+                .map_or(0.0, |group| point(start.0, group)),
+        })
+        .collect()
+}
+
+/// Events split by a property or the person's trait, over the range and
+/// per bucket.
 async fn events_breakdown(
     pool: &SqlitePool,
     ask: &Ask<'_>,
@@ -408,20 +422,27 @@ async fn events_breakdown(
     measure: Measure,
     by: &BreakdownBy,
 ) -> sqlx::Result<InsightResult> {
-    let share = measure == Measure::Share;
-    let grouped = breakdown_groups(pool, ask, measure, by).await?;
-    let (value, active) = if share {
-        let (users, active) = share_totals(pool, ask).await?;
-        (ratio(users, active), Some(active))
-    } else {
-        let (total, users) = totals(pool, ask).await?;
-        (as_f64(if measure == Measure::Total { total } else { users }), None)
-    };
-    let (rows, other) = split_rows(grouped, |group| match measure {
-        Measure::Total => as_f64(group.count),
-        Measure::Share => ratio(group.users, active.unwrap_or(0)),
-        Measure::Users | Measure::PerUser => as_f64(group.users),
-    });
+    // Two reads on two of the file's reader connections at once.
+    let (groups, (value, active, shares)) = futures::try_join!(
+        breakdown_groups(pool, ask, range, measure, by),
+        breakdown_value(pool, ask, range, measure),
+    )?;
+    let (ranged, bucketed): (Vec<_>, Vec<_>) =
+        groups.into_iter().partition(|group| group.start.is_none());
+    let active_at =
+        |start: i64| shares.iter().find(|row| row.start == Some(start)).map_or(0, |row| row.active);
+    let point = |start: i64, group: &Grouped| measure_of(measure, group, Some(active_at(start)));
+    let buckets: HashMap<BucketKey<'_>, &Grouped> = bucketed
+        .iter()
+        .filter_map(|group| Some(((group.in_top, group.value.as_deref(), group.start?), group)))
+        .collect();
+    let (mut rows, mut other) = split_rows(ranged, |group| measure_of(measure, group, active));
+    for row in &mut rows {
+        row.points = row_points(range, &buckets, true, row.value.as_deref(), point);
+    }
+    if let Some(row) = &mut other {
+        row.points = row_points(range, &buckets, false, None, point);
+    }
     Ok(InsightResult::Breakdown {
         measure: Some(measure),
         value,
@@ -429,19 +450,53 @@ async fn events_breakdown(
         rows,
         other,
         raw_since: range.raw_since(),
+        interval: Some(range.interval()),
     })
 }
 
+/// A breakdown's measure over everything matched, its active people for
+/// `share`, and the share rows for each bucket's active people.
+async fn breakdown_value(
+    pool: &SqlitePool,
+    ask: &Ask<'_>,
+    range: Range,
+    measure: Measure,
+) -> sqlx::Result<(f64, Option<i64>, Vec<ShareRow>)> {
+    if measure == Measure::Share {
+        let shares = share_rows(pool, ask, range).await?;
+        let (users, active) = ShareRow::of_range(&shares);
+        return Ok((ratio(users, active), Some(active), shares));
+    }
+    let (total, users) = totals(pool, ask).await?;
+    Ok((as_f64(if measure == Measure::Total { total } else { users }), None, Vec::new()))
+}
+
+/// A group's measure; `active` is the share's denominator.
+fn measure_of(measure: Measure, group: &Grouped, active: Option<i64>) -> f64 {
+    match measure {
+        Measure::Total => as_f64(group.count),
+        Measure::Share => ratio(group.users, active.unwrap_or(0)),
+        Measure::Users | Measure::PerUser => as_f64(group.users),
+    }
+}
+
+/// The top values and the rest, over the range and per bucket, in one
+/// scan; the values are ranked over the range. `t` is materialized because
+/// both halves of the union read it: inlined, SQLite builds it twice and
+/// the query takes half as long again.
 async fn breakdown_groups(
     pool: &SqlitePool,
     ask: &Ask<'_>,
+    range: Range,
     measure: Measure,
     by: &BreakdownBy,
 ) -> sqlx::Result<Vec<Grouped>> {
     let by_trait = by.source == BreakdownSource::Trait;
     let by_events = measure == Measure::Total;
     let stored_ids_only = measure == Measure::Share;
-    let rows = sqlx::query!(
+    let (origin, bucket) = (range.from.start(), range.bucket_ms());
+    sqlx::query_as!(
+        Grouped,
         r#"WITH m AS (
              SELECT CASE WHEN ? THEN
                  (SELECT CASE t.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
@@ -454,7 +509,7 @@ async fn breakdown_groups(
                  (SELECT CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
                          ELSE CAST(x.atom AS TEXT) END
                   FROM json_each(COALESCE(e.props, '{}')) x WHERE x.key = ? AND x.type <> 'null')
-               END AS value, e.person AS person
+               END AS value, e.person AS person, ? + ((ts - ?) / ?) * ? AS start
              FROM analytics_events e
              WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ? AND name = ?
                AND (NOT ? OR substr(person, 1, 2) <> 'v:')
@@ -482,13 +537,22 @@ async fn breakdown_groups(
              ORDER BY CASE WHEN ? THEN COUNT(*) ELSE COUNT(DISTINCT person) END DESC, value IS NULL, value
              LIMIT ?
            ),
-           t AS (SELECT value, person, EXISTS (SELECT 1 FROM top WHERE top.value IS m.value) AS in_top FROM m)
-           SELECT in_top AS "in_top!: bool", CASE WHEN in_top THEN value END AS "value?: String",
+           t AS MATERIALIZED (SELECT value, person, start,
+                        EXISTS (SELECT 1 FROM top WHERE top.value IS m.value) AS in_top FROM m)
+           SELECT start AS "start?: i64", in_top AS "in_top!: bool",
+                  CASE WHEN in_top THEN value END AS "value?: String",
                   COUNT(*) AS "count!: i64", COUNT(DISTINCT person) AS "users!: i64"
-           FROM t GROUP BY 1, 2"#,
+           FROM t GROUP BY 1, 2, 3
+           UNION ALL
+           SELECT NULL, in_top, CASE WHEN in_top THEN value END, COUNT(*), COUNT(DISTINCT person)
+           FROM t GROUP BY 2, 3"#,
         by_trait,
         by.key,
         by.key,
+        origin,
+        origin,
+        bucket,
+        bucket,
         ask.scope.workspace_id,
         ask.scope.project_id,
         ask.from,
@@ -500,16 +564,7 @@ async fn breakdown_groups(
         TOP_VALUES,
     )
     .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| Grouped {
-            in_top: row.in_top,
-            value: row.value,
-            count: row.count,
-            users: row.users,
-        })
-        .collect())
+    .await
 }
 
 /// People matching the trait filters, and everyone known.
@@ -593,6 +648,7 @@ async fn people_breakdown(
     let grouped: Vec<Grouped> = found
         .into_iter()
         .map(|row| Grouped {
+            start: None,
             in_top: row.in_top,
             value: row.value,
             count: row.count,
@@ -609,6 +665,7 @@ async fn people_breakdown(
         rows,
         other,
         raw_since: None,
+        interval: None,
     })
 }
 

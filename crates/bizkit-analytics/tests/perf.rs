@@ -14,6 +14,9 @@ mod perf {
     const EVENTS: i64 = 1_000_000;
     const DAYS: i64 = 90;
     const BUDGET: Duration = Duration::from_millis(500);
+    /// Insights over all 90 days read three times the events; a breakdown
+    /// took about 650 ms before it had points.
+    const QUARTER_BUDGET: Duration = Duration::from_millis(900);
 
     #[tokio::test]
     #[ignore = "slow; run with mise run analytics:perf"]
@@ -96,6 +99,34 @@ mod perf {
         let dashboard = started.elapsed();
         println!("dashboard, four insights one after another: {dashboard:?}");
         assert!(dashboard < Duration::from_secs(1), "the dashboard took {dashboard:?}");
+
+        breakdowns(&admin, &base, &project, (&time_of(start), &month, &to)).await;
+    }
+
+    /// Breakdowns carry a point per value and day: 14 variants give ten
+    /// values and the rest, over the whole 90 days and the month.
+    async fn breakdowns(
+        admin: &bizkit_testkit::SpecClient,
+        base: &str,
+        project: &str,
+        (quarter, month, to): (&str, &str, &str),
+    ) {
+        let cases = [
+            ("total by variant, 90 days", quarter, QUARTER_BUDGET, "total", "property", "variant"),
+            ("users by variant, 90 days", quarter, QUARTER_BUDGET, "users", "property", "variant"),
+            ("share by variant", month, BUDGET, "share", "property", "variant"),
+            ("total by trait plan", month, BUDGET, "total", "trait", "plan"),
+        ];
+        let path = format!("{base}/insights/query");
+        for (label, from, budget, measure, source, by) in cases {
+            let query = json!({"kind": "events", "event": "signup", "measure": measure,
+                               "breakdown": {"source": source, "key": by}});
+            let run = json!({"project_id": project, "from": from, "to": to, "query": query});
+            let result =
+                timed(&format!("insight {label}"), Some(budget), || admin.post(&path, &run)).await;
+            let values = if by == "plan" { 2 } else { 10 };
+            assert_eq!(result["rows"].as_array().map(Vec::len), Some(values), "{label}");
+        }
     }
 
     /// Inserts [`EVENTS`] events over [`DAYS`] days from `start` straight
@@ -120,7 +151,8 @@ mod perf {
                     (i * 7919) % 5000,
                     CASE WHEN (i * 7919) % 2 = 0 THEN 'p:' ELSE 'v:' END || ((i * 7919) % 5000),
                     CASE WHEN i % 10 < 2
-                         THEN json_object('plan', CASE i % 3 WHEN 0 THEN 'pro' ELSE 'free' END, 'n', i % 7)
+                         THEN json_object('plan', CASE i % 3 WHEN 0 THEN 'pro' ELSE 'free' END, 'n', i % 7,
+                                          'variant', 'v' || ((i / 10) % 14))
                     END,
                     'web'
              FROM n",

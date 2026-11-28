@@ -1413,8 +1413,11 @@ export type Insight = {
 };
 
 /**
- * How a saved insight draws its result. The web draws a choice the
- * result can't show (a line for a breakdown) as `auto`.
+ * How a saved insight draws its result. `line` draws a series as a line,
+ * and an events breakdown over time: stacked bars for `total`, a line per
+ * value otherwise. `bar` on a breakdown is the ranked list, as `auto` is.
+ * The web draws a choice the result can't show (a line for a people
+ * breakdown) as `auto`.
  */
 export type InsightDisplay = 'auto' | 'line' | 'bar' | 'number';
 
@@ -1527,6 +1530,7 @@ export type InsightResult = {
      * known.
      */
     active?: number | null;
+    interval?: Interval | null;
     measure?: Measure | null;
     other?: InsightRow | null;
     raw_since?: Day | null;
@@ -1566,6 +1570,12 @@ export type InsightResult = {
  * One breakdown value.
  */
 export type InsightRow = {
+    /**
+     * The measure per hour or day, zero-filled, for events breakdowns;
+     * absent for people, which have no time. Points of `users` and
+     * `share` don't add up to `result`: a person counts once per bucket.
+     */
+    points?: Array<InsightPoint>;
     /**
      * The measure for this value.
      */
