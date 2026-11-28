@@ -19373,7 +19373,7 @@
         "properties": {
           "start": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "When the hour or day starts."
+            "description": "When the bucket starts: its calendar start, which may be before the\nrange."
           },
           "value": {
             "type": "number",
@@ -19413,6 +19413,17 @@
               "$ref": "#/components/schemas/InsightFilter"
             },
             "description": "All must match: event properties for events, traits for people.\nAt most 10."
+          },
+          "interval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Interval",
+                "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "$ref": "#/components/schemas/InsightKind",
@@ -19478,7 +19489,7 @@
                 "items": {
                   "$ref": "#/components/schemas/InsightPoint"
                 },
-                "description": "One point per hour or day."
+                "description": "One point per bucket."
               },
               "raw_since": {
                 "oneOf": [
@@ -19667,7 +19678,7 @@
             "items": {
               "$ref": "#/components/schemas/InsightPoint"
             },
-            "description": "The measure per hour or day, zero-filled, for events breakdowns;\nabsent for people, which have no time. Points of `users` and\n`share` don't add up to `result`: a person counts once per bucket."
+            "description": "The measure per bucket, zero-filled, for events breakdowns;\nabsent for people, which have no time. Points of `users` and\n`share` don't add up to `result`: a person counts once per bucket."
           },
           "result": {
             "type": "number",
@@ -19685,10 +19696,12 @@
       },
       "Interval": {
         "type": "string",
-        "description": "How long one chart point covers.",
+        "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
         "enum": [
           "hour",
-          "day"
+          "day",
+          "week",
+          "month"
         ]
       },
       "Invitation": {

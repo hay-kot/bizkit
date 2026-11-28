@@ -129,6 +129,12 @@ impl Day {
         (later.0 - self.0).whole_days()
     }
 
+    /// The first day of the day's month.
+    #[must_use]
+    pub fn month_start(self) -> Self {
+        Self(self.0.replace_day(1).unwrap_or(self.0))
+    }
+
     /// `n` days later (or earlier, for a negative `n`), clamped to the calendar.
     #[must_use]
     pub fn plus_days(self, n: i64) -> Self {

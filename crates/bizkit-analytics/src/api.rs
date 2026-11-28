@@ -201,13 +201,33 @@ pub struct Totals {
 }
 
 /// How long one chart point covers.
+///
+/// `week` is Monday to Sunday, UTC, and `month` a UTC calendar month.
+/// Traffic reports and the explorer use `hour` and `day` only. A point that
+/// starts before the range or ends after it counts only the days inside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Interval {
-    /// One hour, for a one-day range that still has raw events.
+    /// One hour.
     Hour,
     /// One UTC day.
     Day,
+    /// Monday to Sunday, UTC.
+    Week,
+    /// One UTC calendar month.
+    Month,
+}
+
+impl Interval {
+    /// The name the insight SQL matches on.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Hour => "hour",
+            Self::Day => "day",
+            Self::Week => "week",
+            Self::Month => "month",
+        }
+    }
 }
 
 /// One chart point.

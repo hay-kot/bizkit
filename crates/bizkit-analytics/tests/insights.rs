@@ -343,6 +343,112 @@ mod insights {
         assert_eq!((pro.len(), pro[0]), (24, 1.0));
     }
 
+    /// Ada and Bob pick on Thursday 2026-01-01, Ada on Monday 2026-01-05
+    /// and Bob on Sunday 2026-02-01.
+    async fn weeks_apart(s: &Setup) {
+        let pick = |user: &str, plan: &str| json!({"name": "pick", "user_id": user, "props": {"plan": plan}});
+        s.ingest(json!([pick("ada", "pro"), pick("bob", "free")])).await;
+        s.app.clock.advance(Duration::from_hours(24 * 4));
+        s.ingest(json!([pick("ada", "pro")])).await;
+        // Keeps the member's session, which lasts 30 days from its last use.
+        s.query(json!({"kind": "people"})).await;
+        s.app.clock.advance(Duration::from_hours(24 * 27));
+        s.ingest(json!([pick("bob", "free")])).await;
+    }
+
+    fn starts_of(points: &Value) -> Vec<String> {
+        points
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["start"].as_str().unwrap().split_once('T').unwrap().0.to_owned())
+            .collect()
+    }
+
+    fn values_of(points: &Value) -> Vec<f64> {
+        points.as_array().unwrap().iter().map(|p| p["value"].as_f64().unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn weeks_and_months_follow_the_calendar() {
+        let s = setup().await;
+        weeks_apart(&s).await;
+        let pick = json!({"kind": "events", "event": "pick"});
+        let weekly = s.query_range(DAY1, "2026-02-01", pick.clone()).await;
+        assert_eq!(weekly["interval"], "week", "32 days pick weeks");
+        assert_eq!(
+            starts_of(&weekly["points"]),
+            ["2025-12-29", "2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26"],
+            "Mondays, the first before the range"
+        );
+        assert_eq!(values_of(&weekly["points"]), [2.0, 1.0, 0.0, 0.0, 1.0]);
+
+        let mut monthly = pick.clone();
+        monthly["interval"] = json!("month");
+        let monthly = s.query_range(DAY1, "2026-02-01", monthly).await;
+        assert_eq!(starts_of(&monthly["points"]), ["2026-01-01", "2026-02-01"]);
+        assert_eq!(values_of(&monthly["points"]), [3.0, 1.0]);
+
+        let mut users = pick.clone();
+        users["measure"] = json!("users");
+        users["interval"] = json!("month");
+        let users = s.query_range(DAY1, "2026-02-01", users).await;
+        assert_eq!(values_of(&users["points"]), [2.0, 1.0], "a person counts once a month");
+
+        let mut edge = pick.clone();
+        edge["interval"] = json!("week");
+        let edge = s.query_range("2026-01-02", "2026-01-31", edge).await;
+        assert_eq!(
+            values_of(&edge["points"])[..2],
+            [0.0, 1.0],
+            "the first week counts only days in the range"
+        );
+        assert_eq!(edge["value"], 1.0);
+
+        let mut by_plan = pick.clone();
+        by_plan["breakdown"] = json!({"source": "property", "key": "plan"});
+        let by_plan = s.query_range(DAY1, "2026-02-01", by_plan).await;
+        assert_eq!(by_plan["interval"], "week");
+        assert_eq!(points_of(&by_plan, &json!("pro")), [1.0, 1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(points_of(&by_plan, &json!("free")), [1.0, 0.0, 0.0, 0.0, 1.0]);
+
+        let mut share = pick;
+        share["measure"] = json!("share");
+        share["interval"] = json!("month");
+        let share = s.query_range(DAY1, "2026-02-01", share).await;
+        assert_eq!(values_of(&share["points"]), [1.0, 1.0]);
+    }
+
+    #[tokio::test]
+    async fn hours_take_up_to_seven_days() {
+        let s = setup().await;
+        let body = |to: &str, query: Value| json!({"project_id": s.project(), "from": DAY1, "to": to, "query": query});
+        let hourly = json!({"kind": "events", "event": "pick", "interval": "hour"});
+        let week: Value = s
+            .member
+            .post(&s.path("insights/query"), &body("2026-01-07", hourly.clone()))
+            .await
+            .expect(StatusCode::OK)
+            .json();
+        assert_eq!(week["points"].as_array().unwrap().len(), 7 * 24);
+        let refused: Value = s
+            .member
+            .post(&s.path("insights/query"), &body("2026-01-08", hourly))
+            .await
+            .expect(StatusCode::UNPROCESSABLE_ENTITY)
+            .json();
+        assert!(refused.to_string().contains("query.interval"), "{refused}");
+        for query in [
+            json!({"kind": "people", "interval": "day"}),
+            json!({"kind": "events", "event": "pick", "measure": "per_user", "interval": "day"}),
+        ] {
+            s.member
+                .post(&s.path("insights/query"), &body(DAY1, query))
+                .await
+                .expect(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+
     #[tokio::test]
     async fn people_count_by_trait() {
         let s = setup().await;
@@ -371,7 +477,7 @@ mod insights {
         let s = setup().await;
         s.people().await;
         let result = s.query_range("2025-09-01", DAY1, created(&json!({}))).await;
-        assert_eq!(result["interval"], "day");
+        assert_eq!(result["interval"], "week", "123 days");
         assert_eq!(result["raw_since"], "2025-10-03", "90 days before 2026-01-01");
         assert_eq!(result["value"], 10.0);
     }

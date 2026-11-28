@@ -1025,6 +1025,17 @@ expression: tools
                 },
                 "type": "array"
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Interval",
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "$ref": "#/$defs/InsightKind",
                 "description": "Events or people."
@@ -1055,6 +1066,16 @@ expression: tools
               "90d",
               "month",
               "last-month"
+            ],
+            "type": "string"
+          },
+          "Interval": {
+            "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
             ],
             "type": "string"
           },
@@ -1339,6 +1360,17 @@ expression: tools
                 },
                 "type": "array"
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Interval",
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "$ref": "#/$defs/InsightKind",
                 "description": "Events or people."
@@ -1359,6 +1391,16 @@ expression: tools
               "kind"
             ],
             "type": "object"
+          },
+          "Interval": {
+            "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
           },
           "Measure": {
             "description": "How an events insight counts.",
@@ -1550,6 +1592,17 @@ expression: tools
                 },
                 "type": "array"
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Interval",
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` takes ranges up to 7 days. Not for `per_user` or people,\nwhich have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "$ref": "#/$defs/InsightKind",
                 "description": "Events or people."
@@ -1580,6 +1633,16 @@ expression: tools
               "90d",
               "month",
               "last-month"
+            ],
+            "type": "string"
+          },
+          "Interval": {
+            "description": "How long one chart point covers: `hour`, `day`, `week` (Monday to\nSunday, UTC) or `month` (a UTC calendar month). Traffic reports and the\nexplorer use `hour` and `day` only. A point that starts before the range\nor ends after it counts only the days inside the range.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
             ],
             "type": "string"
           },

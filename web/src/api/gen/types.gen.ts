@@ -1458,7 +1458,8 @@ export type InsightList = {
  */
 export type InsightPoint = {
     /**
-     * When the hour or day starts.
+     * When the bucket starts: its calendar start, which may be before the
+     * range.
      */
     start: Timestamp;
     /**
@@ -1484,6 +1485,7 @@ export type InsightQuery = {
      * At most 10.
      */
     filters?: Array<InsightFilter>;
+    interval?: Interval | null;
     /**
      * Events or people.
      */
@@ -1514,7 +1516,7 @@ export type InsightResult = {
      */
     measure: Measure;
     /**
-     * One point per hour or day.
+     * One point per bucket.
      */
     points: Array<InsightPoint>;
     raw_since?: Day | null;
@@ -1571,7 +1573,7 @@ export type InsightResult = {
  */
 export type InsightRow = {
     /**
-     * The measure per hour or day, zero-filled, for events breakdowns;
+     * The measure per bucket, zero-filled, for events breakdowns;
      * absent for people, which have no time. Points of `users` and
      * `share` don't add up to `result`: a person counts once per bucket.
      */
@@ -1587,9 +1589,12 @@ export type InsightRow = {
 };
 
 /**
- * How long one chart point covers.
+ * How long one chart point covers: `hour`, `day`, `week` (Monday to
+ * Sunday, UTC) or `month` (a UTC calendar month). Traffic reports and the
+ * explorer use `hour` and `day` only. A point that starts before the range
+ * or ends after it counts only the days inside the range.
  */
-export type Interval = 'hour' | 'day';
+export type Interval = 'hour' | 'day' | 'week' | 'month';
 
 /**
  * An invitation to a workspace.

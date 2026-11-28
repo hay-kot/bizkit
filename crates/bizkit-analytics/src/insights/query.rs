@@ -156,6 +156,12 @@ pub(crate) struct InsightQuery {
     /// Not with `per_user`; people break down by trait only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) breakdown: Option<BreakdownBy>,
+    /// What one point covers. Absent picks by the range: one day gives
+    /// `hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.
+    /// `hour` takes ranges up to 7 days. Not for `per_user` or people,
+    /// which have no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) interval: Option<Interval>,
 }
 
 impl InsightQuery {
@@ -187,6 +193,12 @@ impl InsightQuery {
         if self.measure == Some(Measure::PerUser) && self.breakdown.is_some() {
             errors.add(format!("{at}.breakdown"), "can't split a per-user distribution");
         }
+        if self.measure == Some(Measure::PerUser) && self.interval.is_some() {
+            errors.add(
+                format!("{at}.interval"),
+                "must be absent: a per-user distribution has no time",
+            );
+        }
     }
 
     fn check_people(&self, errors: &mut FieldErrors, at: &str) {
@@ -195,6 +207,9 @@ impl InsightQuery {
         }
         if self.measure.is_some() {
             errors.add(format!("{at}.measure"), "must be absent: a people insight counts people");
+        }
+        if self.interval.is_some() {
+            errors.add(format!("{at}.interval"), "must be absent: a people insight has no time");
         }
         if self.breakdown.as_ref().is_some_and(|b| b.source != BreakdownSource::Trait) {
             errors.add(format!("{at}.breakdown.source"), "must be trait for a people insight");
@@ -261,7 +276,8 @@ pub(crate) fn encode_filters(filters: &[InsightFilter]) -> String {
 /// One chart point.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 pub(crate) struct InsightPoint {
-    /// When the hour or day starts.
+    /// When the bucket starts: its calendar start, which may be before the
+    /// range.
     pub(crate) start: UnixMillis,
     /// The measure: events, people, or a share from 0 to 1.
     pub(crate) value: f64,
@@ -274,7 +290,7 @@ pub(crate) struct InsightRow {
     pub(crate) value: Option<String>,
     /// The measure for this value.
     pub(crate) result: f64,
-    /// The measure per hour or day, zero-filled, for events breakdowns;
+    /// The measure per bucket, zero-filled, for events breakdowns;
     /// absent for people, which have no time. Points of `users` and
     /// `share` don't add up to `result`: a person counts once per bucket.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -308,7 +324,7 @@ pub(crate) enum InsightResult {
         /// For `share`: active people in the range.
         #[serde(default)]
         active: Option<i64>,
-        /// One point per hour or day.
+        /// One point per bucket.
         points: Vec<InsightPoint>,
         /// Set when the range starts before the oldest raw events: days
         /// before this one have no data.
