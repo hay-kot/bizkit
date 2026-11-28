@@ -38,7 +38,7 @@ test('the activity table filters, expands, picks columns, exports and loads more
     await page.goto(`/w/${workspace}/p/${project}/analytics/events`)
     const table = page.getByRole('table', { name: 'Recent events' })
     await expect(table.getByRole('link', { name: 'ada@x.test' })).toBeVisible()
-    await expect(table.getByRole('link', { name: 'Open https://x.test/signup' }).first()).toBeVisible()
+    await expect(table.getByText('x.test/signup').first()).toBeVisible()
 
     // Load more brings the oldest ticks in, then goes away on the last page.
     await expect(table.getByRole('row')).toHaveCount(51)
@@ -81,7 +81,7 @@ test('the activity table filters, expands, picks columns, exports and loads more
     const lines = csv.trimEnd().split('\r\n')
     expect(lines).toHaveLength(2)
     expect(lines[1]).toContain('ada@x.test')
-    expect(lines[1]).toContain('https://x.test/signup')
+    expect(lines[1]).toContain('x.test,/signup')
   } finally {
     await api.dispose()
   }

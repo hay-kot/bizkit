@@ -278,7 +278,7 @@ describe('DataTable', () => {
       await toggles[1]?.trigger('click')
       const details = wrapper.findAll('.detail')
       expect(details.map((d) => d.text())).toEqual(['About Site', 'About Shop'])
-      const first = wrapper.find('button[aria-controls]')
+      const first = wrapper.find('button[aria-expanded]')
       expect(first.attributes('aria-expanded')).toBe('true')
       const detailRow = wrapper.find(`#${CSS.escape(first.attributes('aria-controls') ?? '')}`)
       expect(detailRow.find('td').attributes('colspan')).toBe('3')
@@ -304,6 +304,29 @@ describe('DataTable', () => {
       await wrapper.find('tbody tr td:nth-child(2) button').trigger('click')
       expect(onRowClick).toHaveBeenCalledWith(rows[0])
       expect(wrapper.find('.detail').exists()).toBe(false)
+    })
+
+    it('points aria-controls only at a detail row that exists', async () => {
+      const wrapper = mount(DataTable<Row>, {
+        props: { columns, rows, rowKey: (r) => r.id },
+        slots: expanded,
+      })
+      const toggle = wrapper.find('button[aria-expanded]')
+      expect(toggle.attributes('aria-controls')).toBeUndefined()
+      await toggle.trigger('click')
+      const id = toggle.attributes('aria-controls') ?? ''
+      expect(wrapper.find(`#${CSS.escape(id)}`).exists()).toBe(true)
+    })
+
+    it('closes rows that leave and keeps rows that stay', async () => {
+      const wrapper = mount(DataTable<Row>, {
+        props: { columns, rows, rowKey: (r) => r.id },
+        slots: expanded,
+      })
+      for (const toggle of wrapper.findAll('button[aria-expanded]')) await toggle.trigger('click')
+      await wrapper.setProps({ rows: [rows[1]!] })
+      await wrapper.setProps({ rows })
+      expect(wrapper.findAll('.detail').map((d) => d.text())).toEqual(['About Shop'])
     })
   })
 })

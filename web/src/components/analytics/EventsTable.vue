@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ExternalLink, Eye, Filter, User, Zap } from 'lucide-vue-next'
+import { useIntervalFn, useNow } from '@vueuse/core'
+import { Eye, Filter, User, Zap } from 'lucide-vue-next'
 
 import CodeBlock from '@/components/ui/CodeBlock.vue'
 import CopyButton from '@/components/ui/CopyButton.vue'
@@ -8,7 +9,7 @@ import DescriptionList from '@/components/ui/DescriptionList.vue'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import type { EventItem } from '@/queries/analytics'
 
-import { eventUrl, personLabel } from './eventColumns'
+import { pageLabel, personLabel } from './eventColumns'
 
 /**
  * The explorer's activity table: one dense row per event with the columns
@@ -27,6 +28,9 @@ const emit = defineEmits<{ filterEvent: [name: string] }>()
 
 const SOURCE: Record<string, string> = { web: 'Browser', server: 'Server' }
 
+// Relative times move on while the page stays open.
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+
 function personPath(personId: string) {
   return `/w/${props.workspaceId}/p/${props.projectId}/analytics/people/${personId}`
 }
@@ -36,7 +40,8 @@ function facts(event: EventItem) {
     { key: 'time', label: 'Time', value: formatDateTime(event.ts) },
     { key: 'person', label: 'Person', value: personLabel(event) },
     { key: 'user', label: 'User ID', value: event.user_id ?? '—' },
-    { key: 'url', label: 'URL', value: eventUrl(event) ?? event.path ?? '—' },
+    { key: 'host', label: 'Host', value: event.host ?? '—' },
+    { key: 'path', label: 'Path', value: event.path ?? '—' },
     { key: 'referrer', label: 'Referrer', value: event.referrer_host ?? '—' },
     { key: 'source', label: 'Source', value: SOURCE[event.source] ?? event.source },
     { key: 'browser', label: 'Browser', value: event.browser ?? '—' },
@@ -85,19 +90,10 @@ function facts(event: EventItem) {
         <span v-else class="text-base-content/70">Anonymous</span>
       </span>
     </template>
-    <template #cell-url="{ row }">
-      <span class="flex items-center gap-1.5 text-sm">
-        <span class="block w-56 truncate">{{ row.path ?? '' }}</span>
-        <a
-          v-if="eventUrl(row)"
-          :href="eventUrl(row) ?? undefined"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-base-content/60 hover:text-base-content"
-          :aria-label="`Open ${eventUrl(row)}`"
-          ><ExternalLink class="size-3.5" aria-hidden="true"
-        /></a>
-      </span>
+    <template #cell-page="{ row }">
+      <span class="block w-56 truncate text-sm" :title="pageLabel(row) ?? undefined">{{
+        pageLabel(row) ?? '—'
+      }}</span>
     </template>
     <template #cell-source="{ row }"
       ><span class="text-sm">{{ SOURCE[row.source] ?? row.source }}</span></template
@@ -122,7 +118,7 @@ function facts(event: EventItem) {
         :datetime="row.ts"
         :title="formatDateTime(row.ts)"
         class="text-sm whitespace-nowrap text-base-content/70"
-        >{{ formatRelative(row.ts) }}</time
+        >{{ formatRelative(row.ts, '—', now.getTime()) }}</time
       >
     </template>
     <template #expanded="{ row }">

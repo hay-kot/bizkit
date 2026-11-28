@@ -8,7 +8,7 @@ import type { EventItem } from '@/queries/analytics'
 /** The columns a viewer can turn on and off. Event and time always show. */
 export const OPTIONAL_COLUMNS = [
   { key: 'person', label: 'Person' },
-  { key: 'url', label: 'URL' },
+  { key: 'page', label: 'Page' },
   { key: 'source', label: 'Source' },
   { key: 'referrer', label: 'Referrer' },
   { key: 'browser', label: 'Browser' },
@@ -19,10 +19,10 @@ export const OPTIONAL_COLUMNS = [
 
 export type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number]['key']
 
-export const DEFAULT_COLUMNS: OptionalColumn[] = ['person', 'url', 'source']
+export const DEFAULT_COLUMNS: OptionalColumn[] = ['person', 'page', 'source']
 
 /** Columns whose cells hold links or a hover title, so they sit above the row's hit area. */
-const INTERACTIVE = new Set<string>(['person', 'url', 'time'])
+const INTERACTIVE = new Set<string>(['person', 'page', 'time'])
 
 /** The table's columns for the optional ones turned on, in a fixed order. */
 export function eventTableColumns(visible: readonly OptionalColumn[]): Column[] {
@@ -42,7 +42,9 @@ export function useEventColumns() {
   const stored = useLocalStorage<OptionalColumn[]>('bizkit.events.columns', [...DEFAULT_COLUMNS])
   const known = new Set<string>(OPTIONAL_COLUMNS.map((c) => c.key))
   const visible = computed({
-    get: () => stored.value.filter((key) => known.has(key)),
+    // Another build or a hand edit can leave any JSON under the key.
+    get: () =>
+      Array.isArray(stored.value) ? stored.value.filter((key) => known.has(key)) : DEFAULT_COLUMNS,
     set: (next: OptionalColumn[]) => (stored.value = next),
   })
   const columns = computed(() => eventTableColumns(visible.value))
@@ -50,21 +52,26 @@ export function useEventColumns() {
 }
 
 /**
- * The page the event came from. The scheme isn't stored, so it assumes
- * https: the snippet runs on served pages, which are https nearly always.
+ * The page the event came from, as host and path. Ingest keeps only the
+ * host (no port) and the path (no query), and never the scheme, so a full
+ * URL can't be rebuilt and the table doesn't link out.
  */
-export function eventUrl(event: EventItem): string | null {
-  return event.host && event.path ? `https://${event.host}${event.path}` : null
+export function pageLabel(event: EventItem): string | null {
+  if (!event.path) return null
+  return event.host ? `${event.host}${event.path}` : event.path
 }
 
 /**
  * The explorer's `key=value` filter, or null when it can't be one: the key
  * is empty or holds `=`, which the server splits on, or the value is empty.
+ * Both sides are trimmed: the server compares exactly, so a stray space
+ * would match nothing.
  */
 export function propertyFilter(key: string, value: string): string | null {
   const name = key.trim()
-  if (name === '' || name.includes('=') || value === '') return null
-  return `${name}=${value}`
+  const wanted = value.trim()
+  if (name === '' || name.includes('=') || wanted === '') return null
+  return `${name}=${wanted}`
 }
 
 /** Who sent the event, as the table shows them. */
@@ -79,7 +86,6 @@ const CSV_HEADER = [
   'person_id',
   'user_id',
   'person',
-  'url',
   'host',
   'path',
   'referrer_host',
@@ -102,7 +108,6 @@ export function eventsCsv(events: EventItem[]): string {
       e.person_id ?? '',
       e.user_id ?? '',
       e.display ?? '',
-      eventUrl(e) ?? '',
       e.host ?? '',
       e.path ?? '',
       e.referrer_host ?? '',

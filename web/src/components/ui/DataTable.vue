@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import { ChevronRight } from 'lucide-vue-next'
-import { computed, ref, useId, useSlots, watchEffect, type Component } from 'vue'
+import { computed, ref, useId, useSlots, watch, watchEffect, type Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -100,6 +100,18 @@ function toggle(row: T) {
   open.value = next
 }
 
+// Rows that left (a new filter or range) close, so they don't come back
+// open later. Rows that stay, as when Load more appends, keep their state.
+watch(
+  () => props.rows,
+  (rows) => {
+    if (!open.value.size) return
+    const present = new Set((rows ?? []).map(props.rowKey))
+    const kept = new Set([...open.value].filter((key) => present.has(key)))
+    if (kept.size !== open.value.size) open.value = kept
+  },
+)
+
 function detailId(row: T): string {
   return `${tableId}-${props.rowKey(row)}`
 }
@@ -181,7 +193,7 @@ function cellClass(column: Column) {
                 type="button"
                 class="btn btn-square btn-ghost btn-xs"
                 :aria-expanded="isOpen(row)"
-                :aria-controls="detailId(row)"
+                :aria-controls="isOpen(row) ? detailId(row) : undefined"
                 :aria-label="isOpen(row) ? 'Hide details' : 'Show details'"
                 @click="toggle(row)"
               >
