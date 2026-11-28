@@ -22,7 +22,7 @@ export type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number]['key']
 export const DEFAULT_COLUMNS: OptionalColumn[] = ['person', 'url', 'source']
 
 /** Columns whose cells hold links or a hover title, so they sit above the row's hit area. */
-const INTERACTIVE = new Set<string>(['person', 'url', 'time', 'menu'])
+const INTERACTIVE = new Set<string>(['person', 'url', 'time'])
 
 /** The table's columns for the optional ones turned on, in a fixed order. */
 export function eventTableColumns(visible: readonly OptionalColumn[]): Column[] {
@@ -31,7 +31,6 @@ export function eventTableColumns(visible: readonly OptionalColumn[]): Column[] 
     { key: 'event', label: 'Event', primary: true },
     ...shown.map((c) => ({ key: c.key, label: c.label })),
     { key: 'time', label: 'Time', class: 'text-right' },
-    { key: 'menu', label: 'Actions', hidden: true, class: 'w-10' },
   ].map((c) => ({ ...c, interactive: INTERACTIVE.has(c.key) }))
 }
 

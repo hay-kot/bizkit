@@ -13,15 +13,15 @@ const base: EventItem = {
 }
 
 describe('eventTableColumns', () => {
-  it('keeps a fixed order with event first and time and the menu last', () => {
+  it('keeps a fixed order with event first and time last', () => {
     const keys = eventTableColumns(['country', 'person']).map((c) => c.key)
-    expect(keys).toEqual(['event', 'person', 'country', 'time', 'menu'])
+    expect(keys).toEqual(['event', 'person', 'country', 'time'])
   })
 
   it('lifts the columns with links or hover titles over the row', () => {
     const columns = eventTableColumns(['person', 'url', 'source'])
     const interactive = columns.filter((c) => c.interactive).map((c) => c.key)
-    expect(interactive).toEqual(['person', 'url', 'time', 'menu'])
+    expect(interactive).toEqual(['person', 'url', 'time'])
     expect(columns[0]).toMatchObject({ key: 'event', primary: true, interactive: false })
   })
 })
