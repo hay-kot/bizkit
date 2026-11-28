@@ -3,11 +3,13 @@ import { computed } from 'vue'
 
 import MailingLayout from '@/components/mailing/MailingLayout.vue'
 import MailingSection from '@/components/mailing/MailingSection.vue'
+import SequenceLayout from '@/components/mailing/SequenceLayout.vue'
 import Broadcast from '@/pages/mailing/Broadcast.vue'
 import Broadcasts from '@/pages/mailing/Broadcasts.vue'
 import List from '@/pages/mailing/List.vue'
 import Lists from '@/pages/mailing/Lists.vue'
 import Sequence from '@/pages/mailing/Sequence.vue'
+import SequenceOverview from '@/pages/mailing/SequenceOverview.vue'
 import Sequences from '@/pages/mailing/Sequences.vue'
 import Suppressions from '@/pages/mailing/Suppressions.vue'
 import { useMailingLists, useSequences } from '@/queries/mailing'
@@ -27,10 +29,17 @@ export default defineWebModule({
         { path: 'suppressions', component: Suppressions },
       ],
     },
-    // Detail pages have their own header and no tabs.
+    // Detail pages have their own header; a sequence's has tabs.
     { path: 'mailing/lists/:listId', component: List },
     { path: 'mailing/broadcasts/:broadcastId', component: Broadcast },
-    { path: 'mailing/sequences/:sequenceId', component: Sequence },
+    {
+      path: 'mailing/sequences/:sequenceId',
+      component: SequenceLayout,
+      children: [
+        { path: '', component: Sequence },
+        { path: 'overview', component: SequenceOverview },
+      ],
+    },
   ],
   nav: [{ path: 'mailing', label: 'Mailing', icon: Mail, section: 'project', order: 103 }],
   entitySections: [{ key: 'mailing', component: MailingSection }],

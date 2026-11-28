@@ -36,6 +36,7 @@ import {
   mailingSequencesDeleteMutation,
   mailingSequencesGetQuery,
   mailingSequencesListQuery,
+  mailingSequencesReportQuery,
   mailingSequencesUpdateMutation,
   mailingSuppressionsCreateMutation,
   mailingSuppressionsDeleteMutation,
@@ -60,11 +61,15 @@ import type {
   Preview,
   Segment,
   Sequence,
+  SequenceReport,
+  SequenceTotals,
   SequenceStep,
   SequenceTrigger,
   Suppression,
   SuppressionReason,
 } from '@/api/gen/types.gen'
+
+import type { DayRange } from '@/lib/range'
 
 import { useInvalidate } from './keys'
 
@@ -86,6 +91,8 @@ export type {
   Preview,
   Segment,
   Sequence,
+  SequenceReport,
+  SequenceTotals,
   SequenceStep,
   SequenceTrigger,
   Suppression,
@@ -367,10 +374,11 @@ export function useDeliveries(
   )
 }
 
-const SEQUENCE_QUERIES = ['mailingSequencesList', 'mailingSequencesGet']
+const SEQUENCE_QUERIES = ['mailingSequencesList', 'mailingSequencesGet', 'mailingSequencesReport']
 const ENROLLMENT_QUERIES = [
   'mailingEnrollmentsList',
   'mailingSequencesGet',
+  'mailingSequencesReport',
   'mailingDeliveriesList',
 ]
 
@@ -462,6 +470,22 @@ export function useSequenceDeliveries(
       query: { sequence_id: toValue(sequenceId), limit: ROWS_SHOWN },
     }),
   )
+}
+
+/** A sequence's numbers over a range of UTC days. */
+export function useSequenceReport(
+  workspaceId: MaybeRefOrGetter<string>,
+  sequenceId: MaybeRefOrGetter<string>,
+  range: MaybeRefOrGetter<DayRange>,
+  compare: MaybeRefOrGetter<boolean>,
+) {
+  return useQuery(() => {
+    const { from, to } = toValue(range)
+    return mailingSequencesReportQuery({
+      path: { workspace_id: toValue(workspaceId), sequence_id: toValue(sequenceId) },
+      query: { from, to, compare: toValue(compare) },
+    })
+  })
 }
 
 /** The workspace's suppressed addresses, by address. */

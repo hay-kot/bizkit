@@ -23,6 +23,12 @@ function mountList(props: Partial<InstanceType<typeof BarList>['$props']> = {}) 
 }
 
 describe('BarList', () => {
+  it('scales bars to max when given', () => {
+    const wrapper = mountList({ max: 1000 })
+    const bars = wrapper.findAll('progress')
+    expect(bars.map((bar) => bar.attributes('max'))).toEqual(['1000', '1000', '1000'])
+  })
+
   it('ranks items in an ordered list with share bars against the top value', () => {
     const wrapper = mountList({ secondaryLabel: 'Pageviews' })
     const rows = wrapper.findAll('ol > li')
