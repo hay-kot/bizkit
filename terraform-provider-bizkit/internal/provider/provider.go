@@ -103,6 +103,8 @@ func (p *bizkitProvider) Resources(context.Context) []func() resource.Resource {
 		newFormResource,
 		newWebhookEndpointResource,
 		newMailingListResource,
+		newAnalyticsSiteResource,
+		newAnalyticsGoalResource,
 	}
 }
 
