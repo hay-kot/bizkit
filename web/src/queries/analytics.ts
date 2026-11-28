@@ -63,6 +63,7 @@ import type {
   InsightQuery,
   InsightRange,
   InsightResult,
+  Interval,
   Measure,
   PersonSummary,
   SchemaEvent,
@@ -102,6 +103,7 @@ export type {
   InsightQuery,
   InsightRange,
   InsightResult,
+  Interval,
   Measure,
   PersonSummary,
   SchemaEvent,
@@ -417,6 +419,9 @@ export function useRetention(
   )
 }
 
+/** The longest range, in days, that takes hourly points; past it the server picks. */
+export const MAX_HOURLY_DAYS = 7
+
 /**
  * An insight query's numbers. The operation is a POST (the query is a JSON
  * body), so this builds its own cached query instead of a generated one.
@@ -432,7 +437,12 @@ export function useInsightResult(
   return useQuery(() => {
     const path = { workspace_id: toValue(workspaceId) }
     const { from, to } = toValue(range)
-    const body = { project_id: toValue(projectId), from, to, query: toValue(query) }
+    const body = {
+      project_id: toValue(projectId),
+      from,
+      to,
+      query: toValue(query),
+    }
     return {
       key: [{ _id: 'analyticsInsightsQuery', path, body: JSON.parse(JSON.stringify(body)) }],
       query: async ({ signal }) => {

@@ -1025,6 +1025,17 @@ expression: tools
                 },
                 "type": "array"
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Interval",
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "$ref": "#/$defs/InsightKind",
                 "description": "Events or people."
@@ -1055,6 +1066,16 @@ expression: tools
               "90d",
               "month",
               "last-month"
+            ],
+            "type": "string"
+          },
+          "Interval": {
+            "description": "How long one chart point covers.\n\n`week` is Monday to Sunday, UTC, and `month` a UTC calendar month.\nTraffic reports and the explorer use `hour` and `day` only. A point that\nstarts before the range or ends after it counts only the days inside it.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
             ],
             "type": "string"
           },
@@ -1339,6 +1360,17 @@ expression: tools
                 },
                 "type": "array"
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Interval",
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "$ref": "#/$defs/InsightKind",
                 "description": "Events or people."
@@ -1359,6 +1391,16 @@ expression: tools
               "kind"
             ],
             "type": "object"
+          },
+          "Interval": {
+            "description": "How long one chart point covers.\n\n`week` is Monday to Sunday, UTC, and `month` a UTC calendar month.\nTraffic reports and the explorer use `hour` and `day` only. A point that\nstarts before the range or ends after it counts only the days inside it.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
           },
           "Measure": {
             "description": "How an events insight counts.",
@@ -1550,6 +1592,17 @@ expression: tools
                 },
                 "type": "array"
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Interval",
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "$ref": "#/$defs/InsightKind",
                 "description": "Events or people."
@@ -1580,6 +1633,16 @@ expression: tools
               "90d",
               "month",
               "last-month"
+            ],
+            "type": "string"
+          },
+          "Interval": {
+            "description": "How long one chart point covers.\n\n`week` is Monday to Sunday, UTC, and `month` a UTC calendar month.\nTraffic reports and the explorer use `hour` and `day` only. A point that\nstarts before the range or ends after it counts only the days inside it.",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
             ],
             "type": "string"
           },

@@ -1,7 +1,20 @@
 import type { BarListItem } from '@/components/ui/BarList.vue'
 import type { ChartPoint, ChartSeries } from '@/components/ui/TimeSeriesChart.vue'
-import { formatNumber, formatPercent, formatShortUtcDay, formatUtcDay } from '@/lib/format'
-import type { InsightDisplay, InsightQuery, InsightResult, Measure } from '@/queries/analytics'
+import { bucketEnd } from '@/lib/chart'
+import {
+  formatNumber,
+  formatPercent,
+  formatShortUtcDay,
+  formatUtcDay,
+  formatUtcMonth,
+} from '@/lib/format'
+import type {
+  InsightDisplay,
+  InsightQuery,
+  InsightResult,
+  Interval,
+  Measure,
+} from '@/queries/analytics'
 
 /** The headline number, formatted. */
 export interface InsightHeadline {
@@ -81,8 +94,6 @@ export function storedDisplay(display: Display): InsightDisplay {
   return display
 }
 
-const INTERVAL_MS = { hour: 3_600_000, day: 86_400_000 } as const
-
 const MEASURE_LABELS: Record<Measure, string> = {
   total: 'Events',
   users: 'Users',
@@ -100,23 +111,53 @@ function headline(label: string, value: number, share: boolean): InsightHeadline
   return { label, value: share ? formatPercent(value) : formatNumber(value) }
 }
 
-function pointLabel(start: string, hourly: boolean): string {
-  return hourly ? `${start.slice(11, 16)} UTC` : formatShortUtcDay(start)
+/** How a chart's labels read, from all its points at once. */
+interface LabelStyle {
+  interval: Interval
+  /** Hours name their day when the points span more than one. */
+  days: number
+  /** Days and weeks name their year when the points span more than one. */
+  years: boolean
+}
+
+function labelStyle(interval: Interval, starts: string[]): LabelStyle {
+  const first = starts[0] ?? ''
+  const last = starts.at(-1) ?? ''
+  return {
+    interval,
+    days: interval === 'hour' ? Math.ceil(starts.length / 24) : 0,
+    years: first.slice(0, 4) !== last.slice(0, 4),
+  }
+}
+
+/** A point's label. A week is named by its Monday. */
+function pointLabel(start: string, style: LabelStyle): string {
+  switch (style.interval) {
+    case 'hour': {
+      const time = `${start.slice(11, 16)} UTC`
+      return style.days > 1 ? `${formatShortUtcDay(start)} ${time}` : time
+    }
+    case 'month':
+      return formatUtcMonth(start)
+    case 'day':
+    case 'week':
+      return style.years ? formatUtcDay(start) : formatShortUtcDay(start)
+  }
 }
 
 /**
- * The buckets to draw: those that have started, since hours (or days)
- * still ahead would plot as zeros. The last one is open when it hasn't
+ * The buckets to draw: those that have started, since buckets still
+ * ahead would plot as zeros. The last one is open when it hasn't
  * ended.
  */
 function startedBuckets(
   starts: string[],
-  interval: 'hour' | 'day',
+  interval: Interval,
   now: number,
 ): { kept: number; partialFrom?: number } {
   const kept = starts.filter((start) => Date.parse(start) < now).length
   const last = starts[kept - 1]
-  const open = last !== undefined && Date.parse(last) + INTERVAL_MS[interval] > now
+  const open = last !== undefined && bucketEnd(last, interval) > now
   return { kept, partialFrom: open ? kept - 1 : undefined }
 }
 
@@ -137,7 +178,10 @@ function breakdownChart(result: BreakdownResult, now: number): InsightView['char
     interval,
     now,
   )
-  const hourly = interval === 'hour'
+  const style = labelStyle(
+    interval,
+    first.points.map((point) => point.start),
+  )
   return {
     series: rows.map((row): ChartSeries => {
       const other = row === result.other
@@ -155,7 +199,7 @@ function breakdownChart(result: BreakdownResult, now: number): InsightView['char
     }),
     points: first.points.slice(0, kept).map((point, n) => ({
       t: point.start,
-      label: pointLabel(point.start, hourly),
+      label: pointLabel(point.start, style),
       values: rows.map((row) => {
         const value = row.points?.[n]?.value ?? 0
         return share ? percent(value) : value
@@ -174,7 +218,10 @@ export function insightView(result: InsightResult, now: number): InsightView {
   switch (result.view) {
     case 'series': {
       const share = result.measure === 'share'
-      const hourly = result.interval === 'hour'
+      const style = labelStyle(
+        result.interval,
+        result.points.map((point) => point.start),
+      )
       const started = startedBuckets(
         result.points.map((point) => point.start),
         result.interval,
@@ -192,7 +239,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
           ],
           points: kept.map((point) => ({
             t: point.start,
-            label: pointLabel(point.start, hourly),
+            label: pointLabel(point.start, style),
             values: [share ? percent(point.value) : point.value],
           })),
           partialFrom: started.partialFrom,

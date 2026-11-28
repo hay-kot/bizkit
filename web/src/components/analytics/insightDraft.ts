@@ -4,6 +4,7 @@ import type {
   InsightFilter,
   InsightKind,
   InsightQuery,
+  Interval,
   Measure,
 } from '@/queries/analytics'
 
@@ -22,6 +23,8 @@ export interface InsightDraft {
   measure: Measure
   breakdownSource: BreakdownSource | ''
   breakdownKey: string
+  /** What one point covers; empty lets the server pick by the range. */
+  interval: Interval | ''
 }
 
 /** The most filters a query takes; the server refuses more. */
@@ -85,7 +88,13 @@ export function emptyInsight(): InsightDraft {
     measure: 'total',
     breakdownSource: '',
     breakdownKey: '',
+    interval: '',
   }
+}
+
+/** True when the draft's result has points over time, so an interval applies. */
+export function hasTime(draft: Pick<InsightDraft, 'kind' | 'measure'>): boolean {
+  return draft.kind === 'events' && draft.measure !== 'per_user'
 }
 
 export function emptyFilter(): FilterDraft {
@@ -127,7 +136,15 @@ export function queryOf(draft: InsightDraft): InsightQuery {
       ? { source: draft.kind === 'people' ? ('trait' as const) : draft.breakdownSource, key }
       : null
   if (draft.kind === 'people') return { kind: 'people', filters, breakdown }
-  return { kind: 'events', event: draft.event, filters, measure: draft.measure, breakdown }
+  const query: InsightQuery = {
+    kind: 'events',
+    event: draft.event,
+    filters,
+    measure: draft.measure,
+    breakdown,
+  }
+  if (draft.interval && hasTime(draft)) query.interval = draft.interval
+  return query
 }
 
 const BREAKDOWN_SOURCES: readonly BreakdownSource[] = ['property', 'trait']
@@ -174,6 +191,7 @@ export function draftOf(query: InsightQuery): InsightDraft {
     measure: query.measure ?? 'total',
     breakdownSource: query.breakdown?.source ?? '',
     breakdownKey: query.breakdown?.key ?? '',
+    interval: query.interval ?? '',
   }
 }
 

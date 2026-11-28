@@ -7,6 +7,7 @@ resource "bizkit_analytics_insight" "signups_by_plan" {
     kind      = "events"
     event     = "signup_completed"
     breakdown = { source = "property", key = "plan" }
+    interval  = "week"
   })
 }
 

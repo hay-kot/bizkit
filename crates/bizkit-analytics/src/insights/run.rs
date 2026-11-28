@@ -21,10 +21,13 @@ use super::query::{
     InsightRow, Measure, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
 };
 use crate::api::{Day, Interval};
+use crate::people::monday;
 use crate::report::Scope;
 
 const HOUR_MS: i64 = 3_600_000;
-const DAY_MS: i64 = 86_400_000;
+
+/// The longest range, in days, that takes hourly points.
+pub(crate) const MAX_HOURLY_DAYS: i64 = 7;
 
 /// The range an insight runs over.
 #[derive(Debug, Clone, Copy)]
@@ -33,35 +36,49 @@ pub(crate) struct Range {
     pub(crate) to: Day,
     /// The oldest day raw events may still have; earlier ones are pruned.
     pub(crate) oldest_raw: Day,
+    pub(crate) interval: Interval,
 }
 
 impl Range {
+    /// The range with `interval`, or the one its length calls for when
+    /// it's none, or `hour` over a range longer than [`MAX_HOURLY_DAYS`].
+    pub(crate) fn new(from: Day, to: Day, oldest_raw: Day, interval: Option<Interval>) -> Self {
+        let days = from.days_until(to) + 1;
+        let interval = interval.filter(|&i| i != Interval::Hour || days <= MAX_HOURLY_DAYS);
+        let interval = interval.unwrap_or(match days {
+            ..=1 => Interval::Hour,
+            2..=31 => Interval::Day,
+            32..=180 => Interval::Week,
+            _ => Interval::Month,
+        });
+        Self { from, to, oldest_raw, interval }
+    }
+
     fn raw_since(self) -> Option<Day> {
         (self.from < self.oldest_raw).then_some(self.oldest_raw)
     }
 
-    fn hourly(self) -> bool {
-        self.from == self.to
-    }
-
-    fn bucket_ms(self) -> i64 {
-        if self.hourly() { HOUR_MS } else { DAY_MS }
-    }
-
-    fn interval(self) -> Interval {
-        if self.hourly() { Interval::Hour } else { Interval::Day }
-    }
-
-    /// Every bucket start in the range.
+    /// Every bucket start in the range: calendar starts, so the first
+    /// week or month may start before `from`.
     fn starts(self) -> Vec<UnixMillis> {
-        if self.hourly() {
-            return (0..24).map(|hour| UnixMillis(self.from.start().0 + hour * HOUR_MS)).collect();
-        }
+        let (first, step): (Day, fn(Day) -> Day) = match self.interval {
+            Interval::Hour | Interval::Day => (self.from, Day::next),
+            Interval::Week => (monday(self.from), |day| day.plus_days(7)),
+            Interval::Month => (self.from.month_start(), |day| day.plus_days(31).month_start()),
+        };
         let mut starts = Vec::new();
-        let mut day = self.from;
+        let mut day = first;
         while day <= self.to {
-            starts.push(day.start());
-            day = day.next();
+            if self.interval == Interval::Hour {
+                starts.extend((0..24).map(|hour| UnixMillis(day.start().0 + hour * HOUR_MS)));
+            } else {
+                starts.push(day.start());
+            }
+            let next = step(day);
+            if next == day {
+                break;
+            }
+            day = next;
         }
         starts
     }
@@ -122,9 +139,11 @@ async fn series(
     range: Range,
     measure: Measure,
 ) -> sqlx::Result<InsightResult> {
-    let (origin, bucket) = (range.from.start(), range.bucket_ms());
+    let interval = range.interval.as_str();
     let rows = sqlx::query!(
-        r#"SELECT ? + ((ts - ?) / ?) * ? AS "start!: i64", COUNT(*) AS "count!: i64",
+        r#"SELECT CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
+                  WHEN 'week' THEN ts - (ts - 345600000) % 604800000
+                  ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS "start!: i64", COUNT(*) AS "count!: i64",
                   COUNT(DISTINCT person) AS "users!: i64"
            FROM analytics_events e
            WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ? AND name = ?
@@ -147,10 +166,7 @@ async fn series(
                    ELSE x.type <> 'null' END)
                END))
            GROUP BY 1"#,
-        origin,
-        origin,
-        bucket,
-        bucket,
+        interval,
         ask.scope.workspace_id,
         ask.scope.project_id,
         ask.from,
@@ -174,7 +190,7 @@ async fn series(
     let value = if measure == Measure::Users { users } else { total };
     Ok(InsightResult::Series {
         measure,
-        interval: range.interval(),
+        interval: range.interval,
         value: as_f64(value),
         active: None,
         points,
@@ -239,11 +255,13 @@ async fn share_rows(
     ask: &Ask<'_>,
     range: Range,
 ) -> sqlx::Result<Vec<ShareRow>> {
-    let (origin, bucket) = (range.from.start(), range.bucket_ms());
+    let interval = range.interval.as_str();
     sqlx::query_as!(
         ShareRow,
         r#"WITH b AS MATERIALIZED (
-             SELECT ? + ((ts - ?) / ?) * ? AS start, person,
+             SELECT CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
+                  WHEN 'week' THEN ts - (ts - 345600000) % 604800000
+                  ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS start, person,
                   MAX(name = ? AND NOT EXISTS (SELECT 1 FROM json_each(?) f WHERE NOT (
                CASE json_extract(f.value, '$.op')
                WHEN 'is_not' THEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(e.props, '{}')) x
@@ -270,10 +288,7 @@ async fn share_rows(
            FROM b GROUP BY start
            UNION ALL
            SELECT NULL, COUNT(DISTINCT CASE WHEN did THEN person END), COUNT(DISTINCT person) FROM b"#,
-        origin,
-        origin,
-        bucket,
-        bucket,
+        interval,
         ask.event,
         ask.filters,
         ask.scope.workspace_id,
@@ -303,7 +318,7 @@ async fn share_series(
         .collect();
     Ok(InsightResult::Series {
         measure: Measure::Share,
-        interval: range.interval(),
+        interval: range.interval,
         value: ratio(users, active),
         active: Some(active),
         points,
@@ -456,7 +471,7 @@ async fn events_breakdown(
         rows,
         other,
         raw_since: range.raw_since(),
-        interval: Some(range.interval()),
+        interval: Some(range.interval),
     })
 }
 
@@ -500,7 +515,7 @@ async fn breakdown_groups(
     let by_trait = by.source == BreakdownSource::Trait;
     let by_events = measure == Measure::Total;
     let stored_ids_only = measure == Measure::Share;
-    let (origin, bucket) = (range.from.start(), range.bucket_ms());
+    let interval = range.interval.as_str();
     sqlx::query_as!(
         Grouped,
         r#"WITH m AS (
@@ -515,7 +530,10 @@ async fn breakdown_groups(
                  (SELECT CASE x.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
                          ELSE CAST(x.atom AS TEXT) END
                   FROM json_each(COALESCE(e.props, '{}')) x WHERE x.key = ? AND x.type <> 'null')
-               END AS value, e.person AS person, ? + ((ts - ?) / ?) * ? AS start
+               END AS value, e.person AS person,
+               CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
+                 WHEN 'week' THEN ts - (ts - 345600000) % 604800000
+                 ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS start
              FROM analytics_events e
              WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ? AND name = ?
                AND (NOT ? OR substr(person, 1, 2) <> 'v:')
@@ -555,10 +573,7 @@ async fn breakdown_groups(
         by_trait,
         by.key,
         by.key,
-        origin,
-        origin,
-        bucket,
-        bucket,
+        interval,
         ask.scope.workspace_id,
         ask.scope.project_id,
         ask.from,
@@ -683,4 +698,75 @@ async fn known_people(db: &mut SqliteConnection, scope: Scope) -> sqlx::Result<i
     )
     .fetch_one(&mut *db)
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(text: &str) -> Day {
+        text.parse().unwrap()
+    }
+
+    fn range(from: &str, to: &str, interval: Option<Interval>) -> Range {
+        Range::new(day(from), day(to), day("2000-01-01"), interval)
+    }
+
+    fn days_of(range: Range) -> Vec<String> {
+        range.starts().into_iter().map(|start| Day::of(start).to_string()).collect()
+    }
+
+    #[test]
+    fn auto_picks_by_length() {
+        let pick = |to: &str| range("2026-01-01", to, None).interval;
+        assert_eq!(pick("2026-01-01"), Interval::Hour);
+        assert_eq!(pick("2026-01-02"), Interval::Day);
+        assert_eq!(pick("2026-01-31"), Interval::Day, "31 days");
+        assert_eq!(pick("2026-02-01"), Interval::Week, "32 days");
+        assert_eq!(pick("2026-06-29"), Interval::Week, "180 days");
+        assert_eq!(pick("2026-06-30"), Interval::Month, "181 days");
+        assert_eq!(
+            range("2026-01-01", "2026-01-01", Some(Interval::Month)).interval,
+            Interval::Month
+        );
+        assert_eq!(
+            range("2026-01-01", "2026-01-07", Some(Interval::Hour)).interval,
+            Interval::Hour
+        );
+        assert_eq!(
+            range("2026-01-01", "2026-01-08", Some(Interval::Hour)).interval,
+            Interval::Day,
+            "hours over 8 days fall back to the pick"
+        );
+    }
+
+    #[test]
+    fn hours_cover_every_day() {
+        let starts = range("2026-01-01", "2026-01-07", Some(Interval::Hour)).starts();
+        assert_eq!(starts.len(), 7 * 24);
+        assert_eq!(starts[25].0 - starts[24].0, HOUR_MS);
+        assert_eq!(Day::of(starts[24]), day("2026-01-02"));
+    }
+
+    #[test]
+    fn weeks_start_on_the_monday_before() {
+        assert_eq!(
+            days_of(range("2026-01-01", "2026-01-19", Some(Interval::Week))),
+            ["2025-12-29", "2026-01-05", "2026-01-12", "2026-01-19"],
+            "a Thursday to a Monday"
+        );
+    }
+
+    #[test]
+    fn months_follow_the_calendar() {
+        assert_eq!(
+            days_of(range("2025-11-15", "2026-03-01", Some(Interval::Month))),
+            ["2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01"],
+        );
+        assert_eq!(
+            days_of(range("2024-01-31", "2024-03-31", Some(Interval::Month))),
+            ["2024-01-01", "2024-02-01", "2024-03-01"],
+            "a leap February"
+        );
+    }
 }

@@ -25,7 +25,8 @@ export interface InsightEditorState {
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: string }
 
-const QUERY_KEYS = new Set(['kind', 'event', 'filters', 'measure', 'breakdown'])
+const QUERY_KEYS = new Set(['kind', 'event', 'filters', 'measure', 'breakdown', 'interval'])
+const INTERVALS = ['hour', 'day', 'week', 'month']
 const FILTER_KEYS = new Set(['key', 'op', 'value'])
 const BREAKDOWN_KEYS = new Set(['source', 'key'])
 const OPS = new Set(['is', 'is_not', 'gt', 'lt', 'is_set'])
@@ -71,13 +72,16 @@ export function draftOfValue(value: unknown): Outcome<InsightDraft> {
   if (!isObject(value)) return fail('The query must be a JSON object.')
   const extra = unknownKey(value, QUERY_KEYS)
   if (extra) return fail(`The builder has no field "${extra}".`)
-  const { kind, event, measure, filters = [], breakdown = null } = value
+  const { kind, event, measure, filters = [], breakdown = null, interval } = value
   if (kind !== 'events' && kind !== 'people') return fail('"kind" must be "events" or "people".')
   if (kind === 'people' && event != null) return fail('A people insight has no "event".')
   if (kind === 'people' && measure != null) return fail('A people insight has no "measure".')
   if (event != null && typeof event !== 'string') return fail('"event" must be text.')
   if (measure != null && !MEASURES.some((m) => m.value === measure)) {
     return fail(`"measure" must be one of ${MEASURES.map((m) => m.value).join(', ')}.`)
+  }
+  if (interval != null && (typeof interval !== 'string' || !INTERVALS.includes(interval))) {
+    return fail(`"interval" must be one of ${INTERVALS.join(', ')}.`)
   }
 
   if (!Array.isArray(filters)) return fail('"filters" must be a list.')
@@ -235,6 +239,7 @@ export function canonicalQuery(query: unknown): string {
     ...query,
     filters: Array.isArray(query.filters) ? query.filters.map(normalFilter) : (query.filters ?? []),
     breakdown: query.breakdown ?? null,
+    interval: query.interval ?? null,
   }
   if (query.kind === 'events') {
     normal.event = query.event ?? ''

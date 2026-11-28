@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -198,7 +199,7 @@ func TestAccAnalyticsInsight(t *testing.T) {
 	// server left out or as 0.0; none of them may show a diff.
 	people := `{ kind = "people", measure = null, filters = [{ key = "api_tokens", op = "gt", value = 0 }],
     breakdown = { source = "trait", key = "plan" } }`
-	events := `{ kind = "events", event = "project_opened", measure = "share", filters = [] }`
+	events := `{ kind = "events", event = "project_opened", measure = "share", filters = [], interval = "week" }`
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: protoV6ProviderFactories,
@@ -218,6 +219,7 @@ func TestAccAnalyticsInsight(t *testing.T) {
 					resource.TestCheckResourceAttr(insight, "name", "Share opening projects"),
 					resource.TestCheckResourceAttr(insight, "range", "7d"),
 					resource.TestCheckResourceAttr(insight, "display", "number"),
+					resource.TestMatchResourceAttr(insight, "query", regexp.MustCompile(`"interval":"week"`)),
 				),
 			},
 			// Import reads the server's form, which drops filters = [].

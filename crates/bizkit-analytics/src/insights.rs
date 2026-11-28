@@ -82,7 +82,7 @@ impl Operation for InsightsQuery {
         let (scope, _) = site_scope(platform.db(), input.workspace_id, input.project_id).await?;
         let file = self.files.for_op(platform, scope).await?;
         let oldest_raw = Day::of(cx.now()).plus_days(-i64::from(self.retention_days));
-        let range = run::Range { from: input.from, to: input.to, oldest_raw };
+        let range = run::Range::new(input.from, input.to, oldest_raw, input.query.interval);
         Ok(run::run(file.db.read(), scope, range, &input.query).await?)
     }
 }

@@ -106,8 +106,10 @@ mod perf {
         breakdowns(&admin, &base, &project, (&time_of(start), &month, &to)).await;
     }
 
-    /// Breakdowns carry a point per value and day: 14 variants give ten
-    /// values and the rest, over the whole 90 days and the month.
+    /// Breakdowns carry a point per value and bucket: 14 variants give ten
+    /// values and the rest, over the whole 90 days and the month. The 90-day
+    /// cases pin days, the most points; weeks and months bucket by a
+    /// calendar expression of their own.
     async fn breakdowns(
         admin: &bizkit_testkit::SpecClient,
         base: &str,
@@ -115,15 +117,18 @@ mod perf {
         (quarter, month, to): (&str, &str, &str),
     ) {
         let cases = [
-            ("total by variant, 90 days", quarter, QUARTER_BUDGET, "total", "property", "variant"),
-            ("users by variant, 90 days", quarter, QUARTER_BUDGET, "users", "property", "variant"),
-            ("share by variant", month, SHARE_BUDGET, "share", "property", "variant"),
-            ("total by trait plan", month, BUDGET, "total", "trait", "plan"),
+            ("total by variant, 90 days", quarter, QUARTER_BUDGET, "total", "variant", "day"),
+            ("users by variant, 90 days", quarter, QUARTER_BUDGET, "users", "variant", "day"),
+            ("users by variant, weeks", quarter, QUARTER_BUDGET, "users", "variant", "week"),
+            ("users by variant, months", quarter, QUARTER_BUDGET, "users", "variant", "month"),
+            ("share by variant", month, SHARE_BUDGET, "share", "variant", "day"),
+            ("total by trait plan", month, BUDGET, "total", "plan", "day"),
         ];
         let path = format!("{base}/insights/query");
-        for (label, from, budget, measure, source, by) in cases {
+        for (label, from, budget, measure, by, interval) in cases {
+            let source = if by == "plan" { "trait" } else { "property" };
             let query = json!({"kind": "events", "event": "signup", "measure": measure,
-                               "breakdown": {"source": source, "key": by}});
+                               "breakdown": {"source": source, "key": by}, "interval": interval});
             let run = json!({"project_id": project, "from": from, "to": to, "query": query});
             let result =
                 timed(&format!("insight {label}"), Some(budget), || admin.post(&path, &run)).await;
