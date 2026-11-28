@@ -89,8 +89,11 @@ impl InsightRange {
     }
 }
 
-/// How a saved insight draws its result. The web draws a choice the
-/// result can't show (a line for a breakdown) as `auto`.
+/// How a saved insight draws its result. `line` draws a series as a line,
+/// and an events breakdown over time: stacked bars for `total`, a line per
+/// value otherwise. `bar` on a breakdown is the ranked list, as `auto` is.
+/// The web draws a choice the result can't show (a line for a people
+/// breakdown) as `auto`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum InsightDisplay {
@@ -98,7 +101,8 @@ pub(crate) enum InsightDisplay {
     /// breakdown or distribution, the number for a count.
     #[default]
     Auto,
-    /// A line over time. Series only.
+    /// Over time: a line for a series; for an events breakdown, stacked
+    /// bars for `total` and a line per value otherwise.
     Line,
     /// Bars: over time for a series, ranked for a breakdown or distribution.
     Bar,

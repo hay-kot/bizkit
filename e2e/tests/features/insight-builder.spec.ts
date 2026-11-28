@@ -61,6 +61,17 @@ test('build an insight with the builder, save it, then switch to Code and back',
     await page.getByRole('option', { name: /source/ }).click()
     await expect(result.getByRole('listitem').filter({ hasText: 'ads' })).toContainText('2')
 
+    // Over time: a stacked bar per day, and a legend that hides a value.
+    const showAs = result.getByRole('radiogroup', { name: 'Show as' })
+    await showAs.getByRole('radio', { name: 'Over time' }).click()
+    await expect(result.getByRole('img', { name: /^ads and blog from/ })).toBeVisible()
+    const legend = result.getByRole('list', { name: 'Series' })
+    await legend.getByRole('button', { name: 'blog' }).click()
+    await expect(legend.getByRole('button', { name: 'blog' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(legend.getByRole('button', { name: 'ads' })).toHaveAttribute('aria-pressed', 'true')
+    await showAs.getByRole('radio', { name: 'List' }).click()
+    await expect(result.getByRole('listitem').filter({ hasText: 'ads' })).toContainText('2')
+
     await page.getByRole('button', { name: 'Save insight' }).click()
     const save = page.getByRole('dialog', { name: 'Save insight' })
     await save.getByLabel('Name').fill('Pro signups by source')

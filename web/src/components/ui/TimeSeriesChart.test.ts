@@ -159,6 +159,117 @@ describe('TimeSeriesChart', () => {
     expect(wrapper.get('[aria-live="polite"]').text()).toBe('Mar 15: Share 25%')
   })
 
+  const plans = [
+    { key: '0:pro', name: 'pro', tone: 'primary' as const },
+    { key: '1:free', name: 'free', tone: 'primary' as const },
+    { key: 'other', name: 'Other', tone: 'other' as const },
+  ]
+  const stacked = [
+    { t: '2026-03-13', label: 'Mar 13', values: [10, 20, 5] },
+    { t: '2026-03-14', label: 'Mar 14', values: [30, 0, 10] },
+  ]
+
+  it('stacks segments in series order and scales to the stacked total', () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: { points: stacked, series: plans, kind: 'stacked', legend: 'side' },
+    })
+    const bars = wrapper.findAll('[data-part="stack"]')
+    expect(bars.map((b) => b.findAll('[data-part="segment"]').length)).toEqual([3, 2])
+    const first = bars[0]?.findAll('[data-part="segment"]') ?? []
+    expect(first.map((p) => p.classes()[0])).toEqual([
+      'fill-chart-1',
+      'fill-chart-2',
+      'fill-base-content/45',
+    ])
+    const yLabels = wrapper.findAll('g > g > text').map((t) => t.text())
+    expect(yLabels.at(-1)).toBe('40')
+    expect(wrapper.find('path[fill="none"]').exists()).toBe(false)
+  })
+
+  it('badges only the stacked bar under the pointer, with its total', async () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: { points: stacked, series: plans, kind: 'stacked' },
+    })
+    expect(wrapper.find('[data-part="badge"]').exists()).toBe(false)
+    await wrapper.get('svg').trigger('focus')
+    expect(wrapper.get('[data-part="badge"]').text()).toBe('40')
+    expect(wrapper.findAll('foreignObject').at(-1)?.text() ?? '').toContain('Total')
+  })
+
+  it('stripes the unfinished stacked bar over its own colors', () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: { points: stacked, series: plans, kind: 'stacked', partialFrom: 1 },
+    })
+    const id = wrapper.get('pattern').attributes('id')
+    const bars = wrapper.findAll('[data-part="stack"]')
+    expect(bars[0]?.find(`path[fill="url(#${id})"]`).exists()).toBe(false)
+    expect(bars[1]?.find(`path[fill="url(#${id})"]`).exists()).toBe(true)
+    expect(bars[1]?.findAll('[data-part="segment"]')[0]?.classes()).toContain('fill-chart-1')
+  })
+
+  it('hides a series from the legend, rescales, and keeps one shown', async () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: { points: stacked, series: plans, kind: 'stacked', legend: 'side' },
+    })
+    const buttons = () => wrapper.findAll('ul[aria-label="Series"] button')
+    expect(buttons().map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'true', 'true'])
+    await buttons()[1]?.trigger('click')
+    await buttons()[2]?.trigger('click')
+    expect(buttons().map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false', 'false'])
+    expect(
+      wrapper
+        .findAll('g > g > text')
+        .map((t) => t.text())
+        .at(-1),
+    ).toBe('30')
+    await buttons()[0]?.trigger('click')
+    expect(buttons()[0]?.attributes('aria-pressed')).toBe('true')
+    // The table still lists every series.
+    expect(wrapper.findAll('div.sr-only th[scope="col"]')).toHaveLength(4)
+  })
+
+  it('keeps hidden series across new arrays of the same series', async () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: { points: stacked, series: plans, kind: 'stacked', legend: 'side' },
+    })
+    await wrapper.findAll('ul[aria-label="Series"] button')[1]?.trigger('click')
+    await wrapper.setProps({ series: plans.map((s) => ({ ...s })) })
+    const pressed = () =>
+      wrapper.findAll('ul[aria-label="Series"] button').map((b) => b.attributes('aria-pressed'))
+    expect(pressed()).toEqual(['true', 'false', 'true'])
+    await wrapper.setProps({ series: plans.slice(0, 2) })
+    expect(pressed()).toEqual(['true', 'true'])
+  })
+
+  it('draws no area under several lines', () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: { points: stacked, series: plans, legend: 'side' },
+    })
+    expect(wrapper.findAll('path[fill="none"]')).toHaveLength(3)
+    expect(wrapper.find('path.fill-chart-1\\/10').exists()).toBe(false)
+  })
+
+  it('lists the largest eight series in the tooltip', async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      key: String(i),
+      name: `v${i}`,
+      tone: 'primary' as const,
+    }))
+    const wrapper = mount(TimeSeriesChart, {
+      props: {
+        points: [{ t: 'a', label: 'A', values: many.map((_, i) => i + 1) }],
+        series: many,
+        kind: 'stacked',
+      },
+    })
+    await wrapper.get('svg').trigger('focus')
+    const tooltip = wrapper.findAll('foreignObject').at(-1)?.text() ?? ''
+    expect(tooltip).toContain('v10')
+    expect(tooltip).not.toContain('v2 ')
+    expect(tooltip).toContain('3 more')
+    expect(tooltip).toContain('66')
+  })
+
   it('shows a flat baseline and a message without data', () => {
     const wrapper = mount(TimeSeriesChart, { props: { points: [], series } })
     expect(wrapper.text()).toContain('No data for this range')

@@ -6,11 +6,14 @@ mod insights {
     use bizkit_analytics::Analytics;
     use bizkit_analytics::testing::project_pool;
     use bizkit_testkit::{Manifest, Persona, SpecClient, TestApp};
+    use std::time::Duration;
+
     use http::StatusCode;
     use serde_json::{Value, json};
 
     const DAY1: &str = "2026-01-01";
     const DAY1_MS: i64 = 1_767_225_600_000;
+    const DAY2: &str = "2026-01-02";
 
     struct Setup {
         app: TestApp,
@@ -124,6 +127,17 @@ mod insights {
             .iter()
             .map(|row| (row["value"].clone(), row["result"].as_f64().unwrap()))
             .collect()
+    }
+
+    /// A breakdown row's point values: `value` names a top value (null for
+    /// "not set"), or `"other"` for the rest.
+    fn points_of(result: &Value, value: &Value) -> Vec<f64> {
+        let row = if value == "other" {
+            &result["other"]
+        } else {
+            result["rows"].as_array().unwrap().iter().find(|row| &row["value"] == value).unwrap()
+        };
+        row["points"].as_array().unwrap().iter().map(|p| p["value"].as_f64().unwrap()).collect()
     }
 
     #[tokio::test]
@@ -247,13 +261,86 @@ mod insights {
         let top = rows(&total);
         assert_eq!(top.len(), 10);
         assert_eq!(top[0], (json!("v11"), 2.0));
-        assert_eq!(total["other"], json!({"value": null, "result": 2.0}), "v09 and v10");
+        assert_eq!(total["other"]["value"], Value::Null);
+        assert_eq!(total["other"]["result"], 2.0, "v09 and v10");
+        let other = points_of(&total, &json!("other"));
+        assert_eq!(other.len(), 24, "hourly over one day");
+        assert_eq!(other.iter().sum::<f64>(), 2.0);
+        let all: f64 = top.iter().map(|(value, _)| points_of(&total, value)[0]).sum();
+        assert_eq!(all + other[0], 13.0, "the points add up to the hour's events");
 
         let users = s
             .query(json!({"kind": "events", "event": "pick", "measure": "users", "breakdown": by}))
             .await;
         assert_eq!(users["value"], 2.0);
         assert_eq!(users["other"]["result"], 1.0, "ada once, not once per value");
+    }
+
+    /// Day 1: Ada picks pro twice, Bob free once. Day 2: Ada picks pro
+    /// again, Cy picks with no plan, Dee only views a page, and Ada's plan
+    /// trait becomes team.
+    async fn two_days(s: &Setup) {
+        s.ingest(json!([
+            {"name": "$identify", "user_id": "ada", "traits": {"plan": "pro"}},
+            {"name": "$identify", "user_id": "bob", "traits": {"plan": "free"}},
+            {"name": "pick", "user_id": "ada", "props": {"plan": "pro"}},
+            {"name": "pick", "user_id": "ada", "props": {"plan": "pro"}},
+            {"name": "pick", "user_id": "bob", "props": {"plan": "free"}},
+        ]))
+        .await;
+        s.app.clock.advance(Duration::from_hours(24));
+        s.ingest(json!([
+            {"name": "pick", "user_id": "ada", "props": {"plan": "pro"}},
+            {"name": "pick", "user_id": "cy"},
+            {"name": "pageview", "user_id": "dee", "url": "https://x.test/"},
+            {"name": "$identify", "user_id": "ada", "traits": {"plan": "team"}},
+        ]))
+        .await;
+    }
+
+    #[tokio::test]
+    async fn breakdown_points_per_day_and_measure() {
+        let s = setup().await;
+        two_days(&s).await;
+        let pick = |measure: &str, source: &str| {
+            json!({"kind": "events", "event": "pick", "measure": measure,
+                   "breakdown": {"source": source, "key": "plan"}})
+        };
+        let total = s.query_range(DAY1, DAY2, pick("total", "property")).await;
+        assert_eq!(total["interval"], "day");
+        assert_eq!(points_of(&total, &json!("pro")), [2.0, 1.0]);
+        assert_eq!(points_of(&total, &json!("free")), [1.0, 0.0], "zero-filled");
+        assert_eq!(points_of(&total, &Value::Null), [0.0, 1.0], "not set has points");
+        assert_eq!(total["points"], Value::Null);
+
+        let users = s.query_range(DAY1, DAY2, pick("users", "property")).await;
+        assert_eq!(points_of(&users, &json!("pro")), [1.0, 1.0], "ada once a day");
+
+        let share = s.query_range(DAY1, DAY2, pick("share", "property")).await;
+        assert_eq!(share["active"], 4);
+        assert!(
+            rows(&share).contains(&(json!("pro"), 0.25)),
+            "the range divides by its own active"
+        );
+        let third = 1.0 / 3.0;
+        assert_eq!(
+            points_of(&share, &json!("pro")),
+            [0.5, third],
+            "each day divides by its own active people: ada and bob, then ada, cy and dee"
+        );
+
+        let by_trait = s.query_range(DAY1, DAY2, pick("total", "trait")).await;
+        assert_eq!(
+            points_of(&by_trait, &json!("team")),
+            [2.0, 1.0],
+            "past events take the current trait"
+        );
+        assert_eq!(points_of(&by_trait, &json!("free")), [1.0, 0.0]);
+
+        let hourly = s.query_range(DAY2, DAY2, pick("total", "property")).await;
+        assert_eq!(hourly["interval"], "hour");
+        let pro = points_of(&hourly, &json!("pro"));
+        assert_eq!((pro.len(), pro[0]), (24, 1.0));
     }
 
     #[tokio::test]
@@ -275,6 +362,8 @@ mod insights {
             [(json!("pro"), 1.0), (Value::Null, 1.0)],
             "not set goes last on a tie"
         );
+        assert_eq!(by_plan["interval"], Value::Null, "people have no time");
+        assert_eq!(by_plan["rows"][0].get("points"), None);
     }
 
     #[tokio::test]

@@ -949,7 +949,7 @@ expression: tools
             ]
           },
           "InsightDisplay": {
-            "description": "How a saved insight draws its result. The web draws a choice the\nresult can't show (a line for a breakdown) as `auto`.",
+            "description": "How a saved insight draws its result. `line` draws a series as a line,\nand an events breakdown over time: stacked bars for `total`, a line per\nvalue otherwise. `bar` on a breakdown is the ranked list, as `auto` is.\nThe web draws a choice the result can't show (a line for a people\nbreakdown) as `auto`.",
             "enum": [
               "auto",
               "line",
@@ -1470,7 +1470,7 @@ expression: tools
             ]
           },
           "InsightDisplay": {
-            "description": "How a saved insight draws its result. The web draws a choice the\nresult can't show (a line for a breakdown) as `auto`.",
+            "description": "How a saved insight draws its result. `line` draws a series as a line,\nand an events breakdown over time: stacked bars for `total`, a line per\nvalue otherwise. `bar` on a breakdown is the ranked list, as `auto` is.\nThe web draws a choice the result can't show (a line for a people\nbreakdown) as `auto`.",
             "enum": [
               "auto",
               "line",

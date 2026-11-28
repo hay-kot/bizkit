@@ -19,7 +19,13 @@ import InsightControls from './InsightControls.vue'
 import { isRunnable, queryOf } from './insightDraft'
 import InsightResultView from './InsightResultView.vue'
 import { useInsightTrend } from './insightTrend'
-import { type Display, displayOptions, resolveDisplay, storedDisplay } from './insightView'
+import {
+  type Display,
+  displayOptions,
+  resolveDisplay,
+  storedDisplay,
+  usesCurrentTraits,
+} from './insightView'
 import RangeToolbar from './RangeToolbar.vue'
 
 /**
@@ -76,15 +82,16 @@ const DISPLAY_LABELS: Record<Display, string> = {
   bar: 'Bars',
   number: 'Number',
   list: 'List',
+  time: 'Over time',
 }
-const view = computed(() => result.data.value?.view)
 const displays = computed(() =>
-  view.value
-    ? displayOptions(view.value).map((value) => ({ value, label: DISPLAY_LABELS[value] }))
+  result.data.value
+    ? displayOptions(result.data.value).map((value) => ({ value, label: DISPLAY_LABELS[value] }))
     : [],
 )
 const drawn = computed({
-  get: (): Display => (view.value ? resolveDisplay(display.value, view.value) : 'line'),
+  get: (): Display =>
+    result.data.value ? resolveDisplay(display.value, result.data.value) : 'line',
   set: (picked: Display) => (display.value = storedDisplay(picked)),
 })
 // The change shown under a number compares the query on screen, not the saved one.
@@ -206,6 +213,7 @@ const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !==
       :error="result.error.value"
       :display="display"
       :previous="previous"
+      :current-traits="usesCurrentTraits(shown)"
     />
   </section>
 </template>

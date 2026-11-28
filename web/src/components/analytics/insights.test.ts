@@ -11,7 +11,15 @@ import {
   opsForChoice,
   queryOf,
 } from './insightDraft'
-import { displayOptions, insightView, resolveDisplay, storedDisplay } from './insightView'
+import type { InsightResult } from '@/queries/analytics'
+
+import {
+  displayOptions,
+  insightView,
+  resolveDisplay,
+  storedDisplay,
+  usesCurrentTraits,
+} from './insightView'
 
 describe('insight drafts', () => {
   it('need an event for the events kind', () => {
@@ -244,24 +252,108 @@ describe('insight views', () => {
 })
 
 describe('insight displays', () => {
-  it('offer what each view can draw, default first', () => {
-    expect(displayOptions('series')).toEqual(['line', 'bar', 'number'])
-    expect(displayOptions('breakdown')).toEqual(['list', 'number'])
-    expect(displayOptions('count')).toEqual(['number'])
+  const series: InsightResult = {
+    view: 'series',
+    measure: 'total',
+    interval: 'day',
+    value: 0,
+    points: [],
+  }
+  const events: InsightResult = {
+    view: 'breakdown',
+    measure: 'total',
+    value: 0,
+    rows: [],
+    interval: 'day',
+  }
+  const people: InsightResult = { view: 'breakdown', value: 0, active: 0, rows: [] }
+  const distribution: InsightResult = { view: 'distribution', users: 0, buckets: [] }
+  const count: InsightResult = { view: 'count', people: 0, known: 0 }
+
+  it('offer what each result can draw, default first', () => {
+    expect(displayOptions(series)).toEqual(['line', 'bar', 'number'])
+    expect(displayOptions(events)).toEqual(['list', 'time', 'number'])
+    expect(displayOptions(people)).toEqual(['list', 'number'])
+    expect(displayOptions(count)).toEqual(['number'])
   })
 
-  it('draw the saved choice when the view can, else the default', () => {
-    expect(resolveDisplay('auto', 'series')).toBe('line')
-    expect(resolveDisplay('bar', 'series')).toBe('bar')
-    expect(resolveDisplay('number', 'breakdown')).toBe('number')
-    expect(resolveDisplay('bar', 'breakdown')).toBe('list')
-    expect(resolveDisplay('line', 'distribution')).toBe('list')
-    expect(resolveDisplay('line', 'count')).toBe('number')
+  it('draw the saved choice when the result can, else the default', () => {
+    expect(resolveDisplay('auto', series)).toBe('line')
+    expect(resolveDisplay('bar', series)).toBe('bar')
+    expect(resolveDisplay('number', events)).toBe('number')
+    expect(resolveDisplay('bar', events)).toBe('list')
+    expect(resolveDisplay('auto', events)).toBe('list')
+    expect(resolveDisplay('line', events)).toBe('time')
+    expect(resolveDisplay('line', people)).toBe('list')
+    expect(resolveDisplay('line', distribution)).toBe('list')
+    expect(resolveDisplay('line', count)).toBe('number')
   })
 
-  it('store a ranked list as bar', () => {
+  it('store a ranked list as bar and over time as line', () => {
     expect(storedDisplay('list')).toBe('bar')
+    expect(storedDisplay('time')).toBe('line')
     expect(storedDisplay('number')).toBe('number')
+  })
+
+  it('note current traits only for an events breakdown by trait', () => {
+    const by = (source: 'trait' | 'property') => ({ source, key: 'plan' })
+    expect(usesCurrentTraits({ kind: 'events', event: 'e', breakdown: by('trait') })).toBe(true)
+    expect(usesCurrentTraits({ kind: 'events', event: 'e', breakdown: by('property') })).toBe(false)
+    expect(usesCurrentTraits({ kind: 'people', breakdown: by('trait') })).toBe(false)
+  })
+})
+
+describe('breakdown over time', () => {
+  const day = (d: number) => `2026-01-${String(d).padStart(2, '0')}T00:00:00Z`
+  const points = (...values: number[]) => values.map((value, i) => ({ start: day(i + 9), value }))
+  type Breakdown = Extract<InsightResult, { view: 'breakdown' }>
+  const result = (measure: 'total' | 'share'): Breakdown => ({
+    view: 'breakdown',
+    measure,
+    value: 10,
+    interval: 'day',
+    rows: [
+      { value: 'pro', result: 6, points: points(2, 4, 0) },
+      { value: null, result: 1, points: points(1, 0, 0) },
+    ],
+    other: { value: null, result: 3, points: points(1, 2, 0) },
+  })
+
+  it('draws a series per value, then Other, cut at now and stacked for totals', () => {
+    const chart = insightView(result('total'), NOW).chart
+    expect(chart?.stacked).toBe(true)
+    expect(chart?.series.map((s) => [s.key, s.name, s.tone])).toEqual([
+      ['v:pro', 'pro', 'primary'],
+      ['unset', '(not set)', 'unset'],
+      ['other', 'Other', 'other'],
+    ])
+    // Jan 11 starts after NOW, Jan 10 is still open.
+    expect(chart?.points.map((p) => p.values)).toEqual([
+      [2, 1, 1],
+      [4, 0, 2],
+    ])
+    expect(chart?.partialFrom).toBe(1)
+  })
+
+  it('draws shares as percent lines', () => {
+    const chart = insightView(
+      { ...result('share'), rows: [{ value: 'pro', result: 0.5, points: points(0.25, 0.5) }] },
+      NOW,
+    ).chart
+    expect(chart?.stacked).toBe(false)
+    expect(chart?.series[0]?.unit).toBe('%')
+    expect(chart?.points[0]?.values[0]).toBe(25)
+  })
+
+  it('draws an empty chart when nothing matched', () => {
+    const empty = insightView({ ...result('total'), rows: [], other: undefined }, NOW)
+    expect(empty.chart).toEqual({ series: [], points: [], stacked: true })
+  })
+
+  it('has no chart for a people breakdown', () => {
+    const view = insightView({ view: 'breakdown', value: 2, active: 4, rows: [] }, NOW)
+    expect(view.chart).toBeUndefined()
+    expect(view.bars).toBeDefined()
   })
 })
 

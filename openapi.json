@@ -19297,7 +19297,7 @@
       },
       "InsightDisplay": {
         "type": "string",
-        "description": "How a saved insight draws its result. The web draws a choice the\nresult can't show (a line for a breakdown) as `auto`.",
+        "description": "How a saved insight draws its result. `line` draws a series as a line,\nand an events breakdown over time: stacked bars for `total`, a line per\nvalue otherwise. `bar` on a breakdown is the ranked list, as `auto` is.\nThe web draws a choice the result can't show (a line for a people\nbreakdown) as `auto`.",
         "enum": [
           "auto",
           "line",
@@ -19521,6 +19521,17 @@
                 "format": "int64",
                 "description": "For `share`: active people in the range. For people: everyone\nknown."
               },
+              "interval": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Interval",
+                    "description": "What one row point covers; none for people, which have no time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "measure": {
                 "oneOf": [
                   {
@@ -19651,6 +19662,13 @@
           "result"
         ],
         "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightPoint"
+            },
+            "description": "The measure per hour or day, zero-filled, for events breakdowns;\nabsent for people, which have no time. Points of `users` and\n`share` don't add up to `result`: a person counts once per bucket."
+          },
           "result": {
             "type": "number",
             "format": "double",

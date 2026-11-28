@@ -539,7 +539,7 @@ fn demo_insights() -> anyhow::Result<Vec<(&'static str, InsightQuery, u8, Insigh
             json!({"kind": "events", "event": "signup_completed",
                    "breakdown": {"source": "property", "key": "plan"}}),
             6,
-            InsightDisplay::Auto,
+            InsightDisplay::Line,
         ),
     ];
     queries
