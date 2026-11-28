@@ -12,6 +12,9 @@ mod conversion {
     use http::{Method, StatusCode};
     use serde_json::{Value, json};
 
+    /// No converted runs.
+    const NONE: [(String, bool); 0] = [];
+
     struct Setup {
         app: TestApp,
         team: Manifest,
@@ -225,14 +228,14 @@ mod conversion {
         s.member.patch(&path, &json!({"goal_window_days": 1})).await.expect(StatusCode::OK);
         let shorter = s.report(&sequence, day1, s.today()).await;
         assert_eq!(shorter["totals"]["converted"], 0, "ada converted after a day");
-        assert!(s.converted(&sequence).await.is_empty());
+        assert_eq!(s.converted(&sequence).await, NONE);
         s.member.patch(&path, &json!({"goal_window_days": 2})).await.expect(StatusCode::OK);
         assert_eq!(s.converted(&sequence).await.len(), 1, "the wider window shows it again");
 
         let other = s.goal("site", "upgrade").await;
         s.member.patch(&path, &json!({"goal_id": other})).await.expect(StatusCode::OK);
         s.member.patch(&path, &json!({"goal_id": goal})).await.expect(StatusCode::OK);
-        assert!(s.converted(&sequence).await.is_empty(), "a goal change starts over");
+        assert_eq!(s.converted(&sequence).await, NONE, "a goal change starts over");
     }
 
     #[tokio::test]
