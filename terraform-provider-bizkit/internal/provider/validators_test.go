@@ -58,3 +58,11 @@ func TestStoredPathAndHostnameRules(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONArray(t *testing.T) {
+	for value, ok := range map[string]bool{`[]`: true, `[{"name":"a","input":{}}]`: true, `{}`: false, `null`: false, `[`: false, `"x"`: false} {
+		if got := validate(jsonArray(), value); got != ok {
+			t.Errorf("jsonArray(%q) = %v, want %v", value, got, ok)
+		}
+	}
+}

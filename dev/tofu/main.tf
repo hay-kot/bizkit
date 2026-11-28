@@ -211,3 +211,71 @@ resource "bizkit_analytics_dashboard" "this" {
     { insight_id = bizkit_analytics_insight.this[key].id, width = local.insights[key].width }
   ]
 }
+
+# Mailing sequences. The mailing seed adds sample runs to a Welcome series
+# that has none, by step position, so keep the steps in step with STEPS
+# in crates/bizkit-mailing/src/seed.rs.
+
+resource "bizkit_mailing_sequence" "welcome" {
+  list_id  = bizkit_mailing_list.newsletter.id
+  name     = "Welcome series"
+  trigger  = "on_join"
+  tracking = true
+  goal_id  = bizkit_analytics_goal.signup.id
+  steps = [
+    {
+      delay_hours = 0
+      subject     = "Welcome to Tallyho"
+      body_md     = "Hi {{ name }},\n\nThanks for joining. Over the next week we'll send two short notes to help you count what matters.\n\nThe Tallyho team"
+    },
+    {
+      delay_hours = 48
+      subject     = "Count anything in three steps"
+      body_md     = "Hi {{ name }},\n\n1. Make a tally\n2. Share the link\n3. Watch the numbers climb\n\n[Open Tallyho](https://example.com/app)"
+    },
+    {
+      delay_hours = 120
+      subject     = "Teams, exports and what's next"
+      body_md     = "Hi {{ name }},\n\nInvite your team, export to **CSV**, and tell us what to build next by replying to this mail."
+    },
+  ]
+}
+
+# Extension scripts. Sources and test cases live in scripts/, which the
+# extensions seed reads too (crates/bizkit-extensions/src/seed.rs).
+
+locals {
+  scripts = {
+    "post_to_discord" = {
+      name = "Post to Discord", file = "post-to-discord", hook = "forms.submission_created", targets = []
+    }
+    "block_casino_spam" = {
+      name = "Block casino spam", file = "block-casino-spam", hook = "forms.pre_validate", targets = [bizkit_form.contact.id]
+    }
+    "email_new_leads" = {
+      name = "Email new leads", file = "email-new-leads", hook = "forms.submission_created", targets = [bizkit_form.contact.id]
+    }
+    "log_stripe_events" = {
+      name = "Log Stripe events", file = "log-stripe-events", hook = "webhooks.request_received", targets = [bizkit_webhook_endpoint.stripe.id]
+    }
+    "welcome_new_signups" = {
+      name = "Welcome new signups", file = "welcome-new-signups", hook = "analytics.goal_converted", targets = [bizkit_analytics_goal.signup.id]
+    }
+  }
+}
+
+resource "bizkit_extension_script" "this" {
+  for_each   = local.scripts
+  project_id = bizkit_project.this["website"].id
+  name       = each.value.name
+  hook       = each.value.hook
+  target_ids = each.value.targets
+  source     = file("${path.module}/scripts/${each.value.file}.js")
+  tests      = jsonencode(jsondecode(file("${path.module}/scripts/${each.value.file}.tests.json")))
+}
+
+# Every feature stays on in the demo: a feature turned off in the UI comes
+# back on at the next seed.
+resource "bizkit_workspace_features" "this" {
+  disabled = []
+}

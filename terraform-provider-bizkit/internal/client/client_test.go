@@ -106,3 +106,45 @@ func TestInsightPatchLeavesOutAnUnsetQuery(t *testing.T) {
 		t.Errorf("body = %s", body)
 	}
 }
+
+func TestSequencePatchSendsANullGoalOnlyWhenSet(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(raw))
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "bk_x", "ws", nil)
+	ctx := context.Background()
+	if _, err := c.UpdateSequence(ctx, "s", UpdateSequence{Tracking: Ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpdateSequence(ctx, "s", UpdateSequence{GoalID: Null[string]()}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`{"tracking":true}`, `{"goal_id":null}`}
+	for i := range want {
+		if bodies[i] != want[i] {
+			t.Errorf("body %d = %s, want %s", i, bodies[i], want[i])
+		}
+	}
+}
+
+func TestGetSecretFindsItInTheListOrIsNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/workspaces/ws/extensions/projects/p/secrets" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		_, _ = w.Write([]byte(`{"can_save":true,"items":[{"name":"TOKEN","readable":true,"updated_at":"2026-11-28T00:00:00Z"}]}`))
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "bk_x", "ws", nil)
+	secret, err := c.GetSecret(context.Background(), "p", "TOKEN")
+	if err != nil || !secret.Readable {
+		t.Fatalf("got %+v, %v", secret, err)
+	}
+	if _, err := c.GetSecret(context.Background(), "p", "gone"); !IsNotFound(err) {
+		t.Fatalf("want not found, got %v", err)
+	}
+}

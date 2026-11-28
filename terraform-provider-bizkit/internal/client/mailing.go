@@ -69,3 +69,87 @@ func (c *Client) UpdateMailingList(ctx context.Context, id string, in UpdateMail
 func (c *Client) DeleteMailingList(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, c.workspacePath("mailing", "lists", id), nil, nil, nil)
 }
+
+// SequenceStep is the API's SequenceStep.
+type SequenceStep struct {
+	ID         string `json:"id"`
+	Position   int64  `json:"position"`
+	DelayHours int64  `json:"delay_hours"`
+	Subject    string `json:"subject"`
+	BodyMD     string `json:"body_md"`
+}
+
+// Sequence is the API's Sequence, without the enrollment counts.
+type Sequence struct {
+	ID             string         `json:"id"`
+	ListID         string         `json:"list_id"`
+	Name           string         `json:"name"`
+	Trigger        string         `json:"trigger"`
+	Enabled        bool           `json:"enabled"`
+	Tracking       bool           `json:"tracking"`
+	GoalID         *string        `json:"goal_id"`
+	GoalWindowDays int64          `json:"goal_window_days"`
+	Steps          []SequenceStep `json:"steps"`
+	CreatedAt      string         `json:"created_at"`
+	UpdatedAt      string         `json:"updated_at"`
+}
+
+// StepInput is one step to save. A step sent with its ID keeps it and its
+// deliveries; one without an ID is new.
+type StepInput struct {
+	ID         *string `json:"id,omitempty"`
+	DelayHours int64   `json:"delay_hours"`
+	Subject    string  `json:"subject"`
+	BodyMD     string  `json:"body_md"`
+}
+
+// CreateSequence is mailing.sequences.create's input.
+type CreateSequence struct {
+	ListID         string      `json:"list_id"`
+	Name           string      `json:"name"`
+	Trigger        string      `json:"trigger"`
+	Enabled        *bool       `json:"enabled,omitempty"`
+	Tracking       *bool       `json:"tracking,omitempty"`
+	GoalID         *string     `json:"goal_id,omitempty"`
+	GoalWindowDays *int64      `json:"goal_window_days,omitempty"`
+	Steps          []StepInput `json:"steps,omitempty"`
+}
+
+// UpdateSequence is mailing.sequences.update's input. GoalID set to null
+// removes the goal. Steps replaces the list: steps left out are deleted.
+type UpdateSequence struct {
+	Name           *string          `json:"name,omitempty"`
+	Trigger        *string          `json:"trigger,omitempty"`
+	Enabled        *bool            `json:"enabled,omitempty"`
+	Tracking       *bool            `json:"tracking,omitempty"`
+	GoalID         Nullable[string] `json:"goal_id"`
+	GoalWindowDays *int64           `json:"goal_window_days,omitempty"`
+	Steps          *[]StepInput     `json:"steps,omitempty"`
+}
+
+// CreateSequence adds a sequence to a list.
+func (c *Client) CreateSequence(ctx context.Context, in CreateSequence) (*Sequence, error) {
+	var out Sequence
+	return &out, c.do(ctx, http.MethodPost, c.workspacePath("mailing", "sequences"), nil, in, &out)
+}
+
+// GetSequence reads a sequence by ID.
+func (c *Client) GetSequence(ctx context.Context, id string) (*Sequence, error) {
+	var out Sequence
+	return &out, c.do(ctx, http.MethodGet, c.workspacePath("mailing", "sequences", id), nil, nil, &out)
+}
+
+// UpdateSequence changes a sequence.
+func (c *Client) UpdateSequence(ctx context.Context, id string, in UpdateSequence) (*Sequence, error) {
+	body, err := patchBody(in, map[string]bool{"goal_id": in.GoalID.Set})
+	if err != nil {
+		return nil, err
+	}
+	var out Sequence
+	return &out, c.do(ctx, http.MethodPatch, c.workspacePath("mailing", "sequences", id), nil, body, &out)
+}
+
+// DeleteSequence deletes a sequence with its enrollments.
+func (c *Client) DeleteSequence(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, c.workspacePath("mailing", "sequences", id), nil, nil, nil)
+}

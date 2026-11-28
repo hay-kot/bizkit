@@ -1,0 +1,49 @@
+[
+  {
+    "name": "Emails a known person",
+    "input": {
+      "goal": {
+        "id": "0190a5f0-0000-7000-8000-000000000006",
+        "name": "Signup"
+      },
+      "event": {
+        "name": "signup_completed",
+        "path": "/signup",
+        "props": {
+          "plan": "pro"
+        },
+        "ts": "2026-01-01T00:00:00Z"
+      },
+      "person": {
+        "user_id": "user_1",
+        "traits": {
+          "email": "ada@example.com"
+        }
+      }
+    },
+    "expect": {
+      "sent": 1
+    }
+  },
+  {
+    "name": "Skips anonymous visitors",
+    "input": {
+      "goal": {
+        "id": "0190a5f0-0000-7000-8000-000000000006",
+        "name": "Signup"
+      },
+      "event": {
+        "name": "signup_completed",
+        "path": "/signup",
+        "props": {
+          "plan": "pro"
+        },
+        "ts": "2026-01-01T00:00:00Z"
+      },
+      "person": null
+    },
+    "expect": {
+      "sent": 0
+    }
+  }
+]

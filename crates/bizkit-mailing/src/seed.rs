@@ -526,10 +526,10 @@ async fn add_goal(
     Ok(())
 }
 
-/// Inserts the 3-step welcome sequence with one completed and two exited
-/// enrollments and their step mails, counting the analytics Signup `goal`
-/// when analytics seeded it, with two runs converted. Seeded enrollments
-/// are never active: the seed can't queue the job that would advance them.
+/// Inserts the 3-step welcome sequence, counting the analytics Signup
+/// `goal` when analytics seeded it, and gives it sample runs. A welcome
+/// sequence that exists without runs (the dev stack's `tofu` config made
+/// it) gets the runs on its own steps, by position.
 async fn seed_sequence(
     tx: &mut WriteTx,
     list: &ListRow,
@@ -538,6 +538,15 @@ async fn seed_sequence(
 ) -> anyhow::Result<()> {
     let existing = store::list_sequences(&mut **tx, list.workspace_id, None, Some(list.id)).await?;
     if let Some(sequence) = existing.into_iter().find(|sequence| sequence.name == SEQUENCE) {
+        let counts = store::enrollment_counts(&mut **tx, list.workspace_id, sequence.id).await?;
+        let runs = counts.active + counts.completed + counts.exited + counts.unsubscribed;
+        if runs == 0 {
+            let sequence =
+                SequenceRow { goal_id: sequence.goal_id.or_else(|| goal.cloned()), ..sequence };
+            store::update_sequence(&mut **tx, &sequence).await.context("setting the goal")?;
+            let steps = store::list_steps(&mut **tx, list.workspace_id, sequence.id).await?;
+            return seed_runs(tx, list, &sequence, &steps, days_ago(now, 30)).await;
+        }
         if sequence.goal_id.is_none()
             && let Some(goal) = goal
         {
@@ -562,14 +571,28 @@ async fn seed_sequence(
     store::insert_sequence(&mut **tx, &sequence).await?;
     let steps = welcome_steps(list, sequence.id);
     store::set_steps(tx, list.workspace_id, sequence.id, &steps).await?;
+    seed_runs(tx, list, &sequence, &steps, created).await
+}
 
+/// One completed and two exited enrollments and their step mails, with two
+/// runs converted when the sequence has a goal. A contact without a
+/// subscribe time starts its run at `started`. Seeded enrollments are
+/// never active: the seed can't queue the job that would advance them.
+async fn seed_runs(
+    tx: &mut WriteTx,
+    list: &ListRow,
+    sequence: &SequenceRow,
+    steps: &[StepRow],
+    started: UnixMillis,
+) -> anyhow::Result<()> {
+    let goal = sequence.goal_id.as_ref();
     for (email, reached, left, last) in ENROLLED {
         let Some(contact) =
             store::find_contact_by_email(&mut **tx, list.workspace_id, list.id, email).await?
         else {
             continue;
         };
-        let mut at = contact.subscribed_at.unwrap_or(created);
+        let mut at = contact.subscribed_at.unwrap_or(started);
         let enrollment = EnrollmentRow {
             id: EnrollmentId::new(),
             workspace_id: list.workspace_id,

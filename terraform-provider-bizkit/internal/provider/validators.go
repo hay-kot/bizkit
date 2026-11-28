@@ -215,3 +215,25 @@ func isHostnamePattern(pattern string) bool {
 	}
 	return true
 }
+
+// jsonArray rejects text that isn't one JSON array.
+func jsonArray() validator.String { return jsonArrayValidator{} }
+
+type jsonArrayValidator struct{}
+
+func (jsonArrayValidator) Description(context.Context) string { return "a JSON array" }
+
+func (v jsonArrayValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (jsonArrayValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	var arr []any
+	if err := json.Unmarshal([]byte(req.ConfigValue.ValueString()), &arr); err != nil || arr == nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Not a JSON array",
+			"Write the value as one JSON array, for example with jsonencode([...]).")
+	}
+}

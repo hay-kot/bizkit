@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Emails a submission",
+    "input": {
+      "form": {
+        "id": "0190a5f0-0000-7000-8000-000000000001",
+        "name": "Contact",
+        "project_id": "0190a5f0-0000-7000-8000-000000000002"
+      },
+      "submission": {
+        "id": "0190a5f0-0000-7000-8000-000000000003",
+        "created_at": "2026-01-01T00:00:00Z",
+        "data": {
+          "email": "ada@example.com",
+          "message": "Hello there"
+        }
+      }
+    },
+    "expect": {
+      "sent": 1
+    }
+  }
+]
