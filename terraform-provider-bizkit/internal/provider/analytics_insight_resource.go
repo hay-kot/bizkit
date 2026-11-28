@@ -66,7 +66,7 @@ func (r *analyticsInsightResource) Schema(_ context.Context, _ resource.SchemaRe
 			"query": schema.StringAttribute{
 				Required: true, Validators: []validator.String{jsonObject()},
 				MarkdownDescription: "The `InsightQuery` as JSON, usually `jsonencode({...})`: `kind` (`events` or `people`), " +
-					"`event`, `filters`, `measure` and `breakdown`. Key order, null fields and empty lists don't cause a diff.",
+					"`event`, `filters`, `measure`, `breakdown` and `interval` (`hour`, `day`, `week` or `month`; left out, the range picks it). Key order, null fields and empty lists don't cause a diff.",
 			},
 			"range": schema.StringAttribute{
 				Optional: true, Computed: true, Default: stringdefault.StaticString("30d"),

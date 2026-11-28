@@ -72,6 +72,13 @@ test('build an insight with the builder, save it, then switch to Code and back',
     await showAs.getByRole('radio', { name: 'List' }).click()
     await expect(result.getByRole('listitem').filter({ hasText: 'ads' })).toContainText('2')
 
+    // Auto names the server's pick; a picked interval is kept in the query.
+    const interval = page.getByRole('combobox', { name: 'Interval' })
+    await expect(interval).toHaveText(/Auto \((daily|hourly)\)/)
+    await interval.click()
+    await page.getByRole('option', { name: /Weekly/ }).click()
+    await expect(interval).toHaveText(/Weekly/)
+
     await page.getByRole('button', { name: 'Save insight' }).click()
     const save = page.getByRole('dialog', { name: 'Save insight' })
     await save.getByLabel('Name').fill('Pro signups by source')
@@ -87,6 +94,7 @@ test('build an insight with the builder, save it, then switch to Code and back',
       measure: 'total',
       filters: [{ key: 'plan', op: 'is', value: 'pro' }],
       breakdown: { source: 'property', key: 'source' },
+      interval: 'week',
     })
 
     // Code shows the same query as JSON, and the builder reads it back.
@@ -98,6 +106,7 @@ test('build an insight with the builder, save it, then switch to Code and back',
     await modes.getByRole('radio', { name: 'Builder' }).click()
     await expect(builder.getByRole('button', { name: 'Edit filter plan is pro' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    await expect(interval).toHaveText(/Weekly/)
 
     // JSON the builder can't show keeps the editor on Code; Cmd/Ctrl+Enter runs it.
     await modes.getByRole('radio', { name: 'Code' }).click()

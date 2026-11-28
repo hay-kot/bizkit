@@ -22,6 +22,7 @@ resource "bizkit_analytics_insight" "signups_by_plan" {
     kind      = "events"
     event     = "signup_completed"
     breakdown = { source = "property", key = "plan" }
+    interval  = "week"
   })
 }
 
@@ -42,7 +43,7 @@ resource "bizkit_analytics_insight" "token_holders" {
 
 - `name` (String) The display name.
 - `project_id` (String) The project it belongs to; it needs an analytics site, so take it from `bizkit_analytics_site.<name>.project_id`. Changing it replaces the insight.
-- `query` (String) The `InsightQuery` as JSON, usually `jsonencode({...})`: `kind` (`events` or `people`), `event`, `filters`, `measure` and `breakdown`. Key order, null fields and empty lists don't cause a diff.
+- `query` (String) The `InsightQuery` as JSON, usually `jsonencode({...})`: `kind` (`events` or `people`), `event`, `filters`, `measure`, `breakdown` and `interval` (`hour`, `day`, `week` or `month`; left out, the range picks it). Key order, null fields and empty lists don't cause a diff.
 
 ### Optional
 
