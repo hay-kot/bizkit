@@ -1,0 +1,201 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT w.rank AS \"rank!: i64\", w.id AS \"id!: i64\", w.ts AS \"ts!: UnixMillis\",\n                  w.name AS \"name!: String\", w.path AS \"path?: String\", w.props AS \"props?: String\",\n                  w.source AS \"source!: String\", w.host AS \"host?: String\",\n                  w.referrer_host AS \"referrer_host?: String\", w.country AS \"country?: String\",\n                  w.device AS \"device?: String\", w.browser AS \"browser?: String\",\n                  w.os AS \"os?: String\",\n                  p.id AS \"person_id?: PersonId\", p.user_id AS \"user_id?\", p.traits AS \"traits?\"\n           FROM (\n             SELECT CAST(k.key AS INTEGER) AS rank, e.id, e.ts, e.name, e.path, e.props, e.source, e.person,\n                    e.host, e.referrer_host, e.country, e.device, e.browser, e.os,\n                    ROW_NUMBER() OVER (PARTITION BY k.key ORDER BY e.ts, e.id) AS seq\n             FROM json_each(?) AS k\n             JOIN analytics_events AS e\n               ON e.workspace_id = ? AND e.project_id = ?\n              AND e.person = json_extract(k.value, '$[0]')\n              AND e.ts >= json_extract(k.value, '$[1]') AND e.ts <= json_extract(k.value, '$[2]')\n           ) AS w\n           LEFT JOIN analytics_people p\n             ON p.id = substr(w.person, 3) AND substr(w.person, 1, 2) = 'p:'\n            AND p.workspace_id = ? AND p.project_id = ?\n           WHERE w.seq <= ?\n           ORDER BY w.rank, w.ts, w.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "rank!: i64",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "id!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "ts!: UnixMillis",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "ts"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "path?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "props?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "props"
+          }
+        }
+      },
+      {
+        "name": "source!: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "host?: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "host"
+          }
+        }
+      },
+      {
+        "name": "referrer_host?: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "referrer_host"
+          }
+        }
+      },
+      {
+        "name": "country?: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "name": "device?: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "device"
+          }
+        }
+      },
+      {
+        "name": "browser?: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "browser"
+          }
+        }
+      },
+      {
+        "name": "os?: String",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "os"
+          }
+        }
+      },
+      {
+        "name": "person_id?: PersonId",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_people",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id?",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_people",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "traits?",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_people",
+            "name": "traits"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c242fb633a2d9c8553f6bf04dd4aa8a53162280e136e03afd49be59d777a57d0"
+}

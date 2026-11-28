@@ -18175,6 +18175,41 @@
           "source"
         ],
         "properties": {
+          "browser": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The browser family, from the user agent."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The visitor's country, ISO 3166-1 alpha-2, when known."
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`desktop`, `mobile` or `tablet`, from the user agent."
+          },
+          "display": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's `email` trait, else their `name` trait."
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page's host, lowercase, when it came with a URL."
+          },
           "id": {
             "type": "integer",
             "format": "int64",
@@ -18183,6 +18218,13 @@
           "name": {
             "type": "string",
             "description": "The event name."
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The operating system, from the user agent."
           },
           "path": {
             "type": [
@@ -18205,6 +18247,13 @@
           "props": {
             "type": "object",
             "description": "Event properties."
+          },
+          "referrer_host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The referring site's host, when another site sent the visitor."
           },
           "source": {
             "type": "string",

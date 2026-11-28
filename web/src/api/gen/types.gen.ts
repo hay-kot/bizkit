@@ -866,6 +866,26 @@ export type ErrorDetail = {
  */
 export type EventItem = {
     /**
+     * The browser family, from the user agent.
+     */
+    browser?: string | null;
+    /**
+     * The visitor's country, ISO 3166-1 alpha-2, when known.
+     */
+    country?: string | null;
+    /**
+     * `desktop`, `mobile` or `tablet`, from the user agent.
+     */
+    device?: string | null;
+    /**
+     * The person's `email` trait, else their `name` trait.
+     */
+    display?: string | null;
+    /**
+     * The page's host, lowercase, when it came with a URL.
+     */
+    host?: string | null;
+    /**
      * The event's row ID; pass it as `before` for the next page.
      */
     id: number;
@@ -873,6 +893,10 @@ export type EventItem = {
      * The event name.
      */
     name: string;
+    /**
+     * The operating system, from the user agent.
+     */
+    os?: string | null;
     /**
      * The page path, when it came with a URL.
      */
@@ -884,6 +908,10 @@ export type EventItem = {
     props: {
         [key: string]: unknown;
     };
+    /**
+     * The referring site's host, when another site sent the visitor.
+     */
+    referrer_host?: string | null;
     /**
      * `web` (the snippet) or `server`.
      */
