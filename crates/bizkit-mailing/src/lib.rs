@@ -21,6 +21,7 @@ mod sequences;
 mod store;
 mod suppress;
 mod suppression_ops;
+mod track;
 
 #[cfg(feature = "test-hooks")]
 use bizkit_core::DemoSeed;
@@ -58,6 +59,7 @@ impl Module for Mailing {
         cx.subscribe::<ContactCaptured, _>(capture::CaptureSubscriber)?;
         let mut docs = public::PublicDocs::openapi();
         docs.merge(archive::ArchiveDocs::openapi());
+        docs.merge(track::TrackDocs::openapi());
         cx.public_routes(public::router(), docs)
     }
 

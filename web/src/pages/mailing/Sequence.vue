@@ -92,6 +92,7 @@ interface DraftStep {
 const name = ref('')
 const trigger = ref<SequenceTrigger>('on_join')
 const enabled = ref(false)
+const tracking = ref(false)
 const steps = ref<DraftStep[]>([])
 let nextKey = 0
 
@@ -129,6 +130,7 @@ watch(
     if (fresh || name.value === synced?.name) name.value = loaded.name
     if (fresh || trigger.value === synced?.trigger) trigger.value = loaded.trigger
     if (fresh || enabled.value === synced?.enabled) enabled.value = loaded.enabled
+    if (fresh || tracking.value === synced?.tracking) tracking.value = loaded.tracking
     if (fresh || (synced && sameSteps(steps.value, draftSteps(synced)))) {
       steps.value = draftSteps(loaded)
     }
@@ -144,6 +146,7 @@ const dirty = computed(() => {
     name.value.trim() !== current.name ||
     trigger.value !== current.trigger ||
     enabled.value !== current.enabled ||
+    tracking.value !== current.tracking ||
     !sameSteps(steps.value, draftSteps(current))
   )
 })
@@ -191,6 +194,7 @@ const facts = computed(() => {
   return [
     { key: 'list', label: 'List', value: list.value?.name ?? '' },
     { key: 'enrolling', label: 'Enrolling', value: current.enabled ? 'On' : 'Off' },
+    { key: 'tracking', label: 'Tracking', value: current.tracking ? 'On' : 'Off' },
     { key: 'active', label: 'Active', value: formatNumber(counts.value?.active ?? 0) },
     { key: 'completed', label: 'Completed', value: formatNumber(counts.value?.completed ?? 0) },
     {
@@ -220,6 +224,7 @@ function save() {
           name: name.value.trim(),
           trigger: trigger.value,
           enabled: enabled.value,
+          tracking: tracking.value,
           steps: steps.value.map((step) => ({
             id: step.id ?? null,
             delay_hours: hoursOf(step.delay_hours),
@@ -377,6 +382,12 @@ const logColumns = [
             <Checkbox v-model="enabled" label="Enroll new contacts" />
             <p class="text-sm text-base-content/70">
               Switching it off stops new enrollments. Contacts already in the sequence go on.
+            </p>
+            <Checkbox v-model="tracking" label="Track opens and clicks" />
+            <p class="text-sm text-base-content/70">
+              Step mails sent from now on carry a tracking image and links that pass through bizkit,
+              which note the first open and click of each mail. Contacts can turn it off from their
+              manage page.
             </p>
           </div>
         </Card>

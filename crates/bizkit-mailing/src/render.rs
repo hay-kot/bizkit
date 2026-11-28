@@ -14,6 +14,30 @@ pub(crate) struct Rendered {
     pub(crate) subject: String,
     pub(crate) html: String,
     pub(crate) text: String,
+    /// With a [`Tracker`], the original targets of the HTML's rewritten
+    /// links, in order: link `n` redirects to `links[n]`.
+    pub(crate) links: Vec<String>,
+}
+
+/// The most links of one mail that get click tracking; later ones stay as
+/// written.
+pub(crate) const MAX_TRACKED_LINKS: usize = 100;
+
+/// Where a tracked mail's pixel and links point: `{base}open` and
+/// `{base}l/{n}`. The base ends in a slash.
+#[derive(Debug, Clone)]
+pub(crate) struct Tracker {
+    pub(crate) base: Url,
+}
+
+impl Tracker {
+    fn open(&self) -> String {
+        format!("{}open", self.base)
+    }
+
+    fn link(&self, n: usize) -> String {
+        format!("{}l/{n}", self.base)
+    }
 }
 
 /// The values merge fields take: `{{ name }}`, `{{ email }}` and
@@ -40,17 +64,31 @@ pub(crate) struct Frame<'a> {
 /// Renders a broadcast or step: the subject and body with merge fields
 /// filled in, the body's markdown as HTML in the list's layout, and the
 /// markdown source as the text part.
+///
+/// With a `tracker`, the HTML's web links point at its redirects and the
+/// body ends in its pixel. The text part, images and the frame's
+/// unsubscribe and manage links stay as written.
 pub(crate) fn render(
     frame: &Frame<'_>,
     subject: &str,
     body_md: &str,
     merge: &Merge<'_>,
+    tracker: Option<&Tracker>,
 ) -> Rendered {
-    let body = markdown_html(body_md, merge);
+    let mut links = Vec::new();
+    let mut body = markdown_html(body_md, merge, tracker.map(|t| (t, &mut links)));
+    if let Some(tracker) = tracker {
+        let _ignored = write!(
+            body,
+            "<img src=\"{}\" width=\"1\" height=\"1\" alt=\"\" style=\"display:block;border:0\">",
+            escape(&tracker.open())
+        );
+    }
     Rendered {
         subject: one_line(&fill(subject, merge)),
         html: layout(frame, &body),
         text: with_text_footer(frame, fill(body_md, merge).trim_end()),
+        links,
     }
 }
 
@@ -64,7 +102,7 @@ pub(crate) fn archive_subject(subject: &str) -> String {
 /// empty, and there is no frame, since unsubscribe and manage links
 /// belong to one reader.
 pub(crate) fn archive_body(body_md: &str) -> String {
-    markdown_html(body_md, &no_reader(&Attributes::default()))
+    markdown_html(body_md, &no_reader(&Attributes::default()), None)
 }
 
 const fn no_reader(attributes: &Attributes) -> Merge<'_> {
@@ -91,6 +129,7 @@ pub(crate) fn confirm(frame: &Frame<'_>, confirm_url: &Url) -> Rendered {
         subject: one_line(&format!("Confirm your subscription to {}", frame.list_name)),
         html: layout(&frame, &body),
         text: with_text_footer(&frame, &text),
+        links: Vec::new(),
     }
 }
 
@@ -141,6 +180,12 @@ fn one_line(text: &str) -> String {
     text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_owned()
 }
 
+/// A link the redirect will follow: a public web URL. Others stay as
+/// written, so tracking never breaks a link.
+fn trackable(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| bizkit_core::net::check_url(&url).is_ok())
+}
+
 fn allowed_link(url: &str, schemes: &[&str]) -> bool {
     Url::parse(url).is_ok_and(|url| schemes.contains(&url.scheme()))
 }
@@ -148,9 +193,14 @@ fn allowed_link(url: &str, schemes: &[&str]) -> bool {
 /// The body as HTML. Raw HTML becomes escaped text, and links and images
 /// with other schemes than http, https (and mailto for links) render as
 /// their text, so a body can't put markup or `javascript:` links in the
-/// preview or the mail.
+/// preview or the mail. With a tracker, web links point at its redirects
+/// and their targets go in the tracker's list.
 #[expect(clippy::wildcard_enum_match_arm, reason = "every other event renders as it is")]
-fn markdown_html(body_md: &str, merge: &Merge<'_>) -> String {
+fn markdown_html(
+    body_md: &str,
+    merge: &Merge<'_>,
+    mut tracker: Option<(&Tracker, &mut Vec<String>)>,
+) -> String {
     let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES;
     let mut dropped_links = Vec::new();
     let mut dropped_images = Vec::new();
@@ -158,13 +208,25 @@ fn markdown_html(body_md: &str, merge: &Merge<'_>) -> String {
         TextMergeStream::new(Parser::new_ext(body_md, options)).filter_map(|event| match event {
             Event::Html(html) | Event::InlineHtml(html) => Some(Event::Text(html)),
             Event::Text(text) => Some(Event::Text(CowStr::from(fill(&text, merge)))),
-            Event::Start(Tag::Link { link_type, ref dest_url, .. }) => {
+            Event::Start(Tag::Link { link_type, dest_url, title, id }) => {
                 // An email autolink's `dest_url` is the bare address; the
                 // HTML writer adds `mailto:` itself.
                 let keep = link_type == LinkType::Email
-                    || allowed_link(dest_url, &["http", "https", "mailto"]);
+                    || allowed_link(&dest_url, &["http", "https", "mailto"]);
                 dropped_links.push(!keep);
-                keep.then_some(event)
+                let dest = match tracker.as_mut() {
+                    Some((tracker, links))
+                        if link_type != LinkType::Email
+                            && links.len() < MAX_TRACKED_LINKS
+                            && trackable(&dest_url) =>
+                    {
+                        let redirect = tracker.link(links.len());
+                        links.push(dest_url.to_string());
+                        CowStr::from(redirect)
+                    }
+                    _ => dest_url,
+                };
+                keep.then_some(Event::Start(Tag::Link { link_type, dest_url: dest, title, id }))
             }
             Event::End(TagEnd::Link) => {
                 let dropped = dropped_links.pop().unwrap_or(false);
@@ -290,15 +352,79 @@ mod tests {
     fn renders_markdown_in_the_layout() {
         let url = unsubscribe();
         let body = "Hi {{ name }},\n\n**News** for {{email}}:\n\n- one\n- [two](https://example.com/two)\n";
-        let mail = render(&frame(&url), "News for {{ name }}", body, &ADA);
+        let mail = render(&frame(&url), "News for {{ name }}", body, &ADA, None);
         assert_eq!(mail.subject, "News for Ada", "subject");
         insta::assert_snapshot!("html", mail.html);
         insta::assert_snapshot!("text", mail.text);
     }
 
+    fn tracker() -> Tracker {
+        Tracker { base: Url::parse("https://app.example.com/m/mailing/public/t/tok/").unwrap() }
+    }
+
+    #[test]
+    fn tracking_rewrites_web_links_and_adds_the_pixel() {
+        let url = unsubscribe();
+        let body = "[a](https://example.com/a) [mail](mailto:x@example.com) <ada@example.com>\n\n\
+                    ![img](https://example.com/i.png) [b](http://example.com/b?x=1&y=2)";
+        let mail = render(&frame(&url), "Hi", body, &ADA, Some(&tracker()));
+        assert_eq!(mail.links, ["https://example.com/a", "http://example.com/b?x=1&y=2"]);
+        let html = &mail.html;
+        assert!(
+            html.contains("href=\"https://app.example.com/m/mailing/public/t/tok/l/0\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("href=\"https://app.example.com/m/mailing/public/t/tok/l/1\""),
+            "{html}"
+        );
+        assert!(!html.contains("href=\"https://example.com/a\""), "{html}");
+        assert!(html.contains("href=\"mailto:x@example.com\""), "mailto stays: {html}");
+        assert!(html.contains("href=\"mailto:ada@example.com\""), "autolink stays: {html}");
+        assert!(html.contains("src=\"https://example.com/i.png\""), "images stay: {html}");
+        assert!(
+            html.contains("src=\"https://app.example.com/m/mailing/public/t/tok/open\""),
+            "{html}"
+        );
+        assert!(html.contains(&escape(url.as_str())), "unsubscribe stays: {html}");
+        assert!(html.contains(&escape(manage().as_str())), "manage stays: {html}");
+        assert!(mail.text.contains("https://example.com/a"), "the text part stays");
+    }
+
+    #[test]
+    fn links_the_redirect_refuses_stay_as_written() {
+        let body = "[lan](http://10.0.0.5/admin) [web](https://example.com/)";
+        let mail = render(&frame(&unsubscribe()), "Hi", body, &ADA, Some(&tracker()));
+        assert_eq!(mail.links, ["https://example.com/"]);
+        assert!(mail.html.contains("href=\"http://10.0.0.5/admin\""), "{}", mail.html);
+    }
+
+    #[test]
+    fn without_a_tracker_nothing_changes() {
+        let url = unsubscribe();
+        let mail = render(&frame(&url), "Hi", "[a](https://example.com/a)", &ADA, None);
+        assert_eq!(mail.links, Vec::<String>::new());
+        assert!(mail.html.contains("href=\"https://example.com/a\""));
+        assert!(!mail.html.contains("/t/"));
+    }
+
+    #[test]
+    fn tracking_stops_at_the_link_cap() {
+        use std::fmt::Write as _;
+        let mut body = String::new();
+        for n in 0..=MAX_TRACKED_LINKS {
+            write!(body, "[{n}](https://example.com/{n}) ").unwrap();
+        }
+        let mail = render(&frame(&unsubscribe()), "Hi", &body, &ADA, Some(&tracker()));
+        assert_eq!(mail.links.len(), MAX_TRACKED_LINKS);
+        let last = format!("href=\"https://example.com/{MAX_TRACKED_LINKS}\"");
+        assert!(mail.html.contains(&last), "the link past the cap stays as written");
+    }
+
     #[test]
     fn raw_html_is_escaped_text() {
-        let html = markdown_html("<script>alert(1)</script>\n\nhi <b onclick=x>there</b>", &ADA);
+        let html =
+            markdown_html("<script>alert(1)</script>\n\nhi <b onclick=x>there</b>", &ADA, None);
         assert!(!html.contains("<script"), "{html}");
         assert!(!html.contains("<b "), "{html}");
         assert!(html.contains("&lt;script&gt;"), "{html}");
@@ -311,7 +437,7 @@ mod tests {
             email: "a@example.com",
             attributes: None,
         };
-        let html = markdown_html("Hi {{ name }}", &merge);
+        let html = markdown_html("Hi {{ name }}", &merge, None);
         assert!(html.contains("&lt;img"), "{html}");
         assert!(!html.contains("<img"), "{html}");
     }
@@ -322,6 +448,7 @@ mod tests {
             "[a](javascript:alert(1)) [b](https://example.com) [c](mailto:x@example.com) \
              [d](/relative) ![e](data:image/png;base64,AA) ![f](https://example.com/f.png)",
             &ADA,
+            None,
         );
         assert!(!html.contains("javascript:"), "{html}");
         assert!(!html.contains("data:"), "{html}");
@@ -334,7 +461,7 @@ mod tests {
 
     #[test]
     fn email_autolinks_keep_their_link() {
-        let html = markdown_html("Questions? <support@example.com>", &ADA);
+        let html = markdown_html("Questions? <support@example.com>", &ADA, None);
         assert!(html.contains("href=\"mailto:support@example.com\""), "{html}");
     }
 
@@ -346,7 +473,7 @@ mod tests {
             email: "a@example.com",
             attributes: None,
         };
-        let mail = render(&frame(&url), "Hi {{ name }}", "", &merge);
+        let mail = render(&frame(&url), "Hi {{ name }}", "", &merge, None);
         assert!(!mail.subject.contains('\n') && !mail.subject.contains('\r'), "{:?}", mail.subject);
     }
 
@@ -367,7 +494,7 @@ mod tests {
             &merge,
         );
         assert_eq!(text, "<b>Pro</b>/5/1.5/false/[]/{{ nope }}/{{ name", "text part");
-        let html = markdown_html("Plan: {{ attr.plan }}", &merge);
+        let html = markdown_html("Plan: {{ attr.plan }}", &merge, None);
         assert!(html.contains("&lt;b&gt;Pro&lt;/b&gt;"), "escaped in html: {html}");
         assert_eq!(fill("{{ attr.plan }}", &ADA), "{{ attr.plan }}", "the preview keeps it");
         let none = Attributes::default();

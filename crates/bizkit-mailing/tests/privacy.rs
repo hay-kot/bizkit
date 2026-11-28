@@ -396,7 +396,7 @@ mod privacy {
         let again = s.erase("fay@example.com").await;
         assert_eq!(
             again,
-            json!({"contacts": 0, "deliveries": 0, "suppression": false}),
+            json!({"contacts": 0, "deliveries": 0, "suppression": false, "tracking_optout": false}),
             "idempotent"
         );
         assert_eq!(s.status(&news, "gil@example.com").await, "subscribed", "others untouched");

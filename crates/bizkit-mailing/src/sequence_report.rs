@@ -59,8 +59,7 @@ impl Operation for SequencesReport {
     const METHOD: Method = Method::Get;
     const PATH: &'static str = "/workspaces/{workspace_id}/mailing/sequences/{sequence_id}/report";
     const ACCESS: bizkit_core::ops::Access = READ;
-    const SUMMARY: &'static str =
-        "Count a sequence's runs, step mails, failures, bounces and step reach per UTC day";
+    const SUMMARY: &'static str = "Count a sequence's runs, step mails, opens, clicks, failures, bounces and step reach per UTC day";
     const TAGS: &'static [&'static str] = TAGS;
 
     async fn call(&self, cx: OpCtx, input: ReportQuery) -> Result<SequenceReport, ApiError> {
@@ -101,6 +100,8 @@ impl Operation for SequencesReport {
                     subject: row.subject,
                     reached: count(row.reached),
                     sent: count(row.sent),
+                    opened: count(row.opened),
+                    clicked: count(row.clicked),
                 })
                 .collect(),
             active: count(counts.active),
@@ -117,6 +118,9 @@ fn totals_to_api(row: ReportTotals) -> SequenceTotals {
         skipped: count(row.skipped),
         bounced: count(row.bounced),
         complained: count(row.complained),
+        tracked: count(row.tracked),
+        opened: count(row.opened),
+        clicked: count(row.clicked),
     }
 }
 
@@ -132,6 +136,8 @@ fn series(from: Day, to: Day, days: &[store::ReportDay]) -> Vec<SequencePoint> {
                 started: row.map_or(0, |row| count(row.started)),
                 sent: row.map_or(0, |row| count(row.sent)),
                 failed: row.map_or(0, |row| count(row.failed)),
+                opened: row.map_or(0, |row| count(row.opened)),
+                clicked: row.map_or(0, |row| count(row.clicked)),
             }
         })
         .collect()
@@ -149,7 +155,8 @@ mod tests {
 
     #[test]
     fn series_fills_every_day_of_the_range() {
-        let rows = [store::ReportDay { bucket: 1, started: 2, sent: 3, failed: 1 }];
+        let rows =
+            [store::ReportDay { bucket: 1, started: 2, sent: 3, failed: 1, opened: 2, clicked: 1 }];
         let points = series(day("2026-11-01"), day("2026-11-03"), &rows);
         let days: Vec<String> = points.iter().map(|point| point.day.to_string()).collect();
         assert_eq!(days, ["2026-11-01", "2026-11-02", "2026-11-03"]);

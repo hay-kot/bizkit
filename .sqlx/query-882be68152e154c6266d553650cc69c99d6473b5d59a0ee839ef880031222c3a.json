@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO mailing_deliveries\n           (id, workspace_id, list_id, contact_id, kind, broadcast_id, enrollment_id, step_id,\n            to_email, subject, status, error, attempts, created_at, sent_at, provider_id, event,\n            event_at, track_token, track_links, opened_at, clicked_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 22
+    },
+    "nullable": []
+  },
+  "hash": "882be68152e154c6266d553650cc69c99d6473b5d59a0ee839ef880031222c3a"
+}

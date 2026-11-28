@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT s.id AS \"id: SequenceId\", s.workspace_id AS \"workspace_id: WorkspaceId\",\n                  s.list_id AS \"list_id: ListId\", s.name, s.trigger, s.enabled AS \"enabled: bool\",\n                  s.created_at AS \"created_at: UnixMillis\", s.updated_at AS \"updated_at: UnixMillis\"\n           FROM mailing_sequences s\n           JOIN mailing_lists l ON l.id = s.list_id AND l.workspace_id = s.workspace_id\n           WHERE s.workspace_id = ?1 AND (?2 IS NULL OR l.project_id = ?2)\n             AND (?3 IS NULL OR s.list_id = ?3)\n           ORDER BY s.name, s.id",
+  "query": "SELECT s.id AS \"id: SequenceId\", s.workspace_id AS \"workspace_id: WorkspaceId\",\n                  s.list_id AS \"list_id: ListId\", s.name, s.trigger, s.enabled AS \"enabled: bool\", s.tracking AS \"tracking: bool\",\n                  s.created_at AS \"created_at: UnixMillis\", s.updated_at AS \"updated_at: UnixMillis\",\n                  l.project_id AS \"project_id: ProjectId\"\n           FROM mailing_sequences s\n           JOIN mailing_lists l ON l.id = s.list_id AND l.workspace_id = s.workspace_id\n           WHERE s.workspace_id = ? AND s.id IN (SELECT value FROM json_each(?))\n           ORDER BY s.name, s.id",
   "describe": {
     "columns": [
       {
@@ -70,8 +70,19 @@
         }
       },
       {
-        "name": "created_at: UnixMillis",
+        "name": "tracking: bool",
         "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_sequences",
+            "name": "tracking"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -90,12 +101,25 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "name": "project_id: ProjectId",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_lists",
+            "name": "project_id"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 2
     },
     "nullable": [
+      false,
+      false,
       false,
       false,
       false,
@@ -106,5 +130,5 @@
       false
     ]
   },
-  "hash": "81b597bcc61c110b78f1a4b630c6143330530eb4798cc5da0cc218eee7aa1130"
+  "hash": "02e8fd7718ac84c9f40fa2fba42ff46ca8715277a3bb3ec69d28041206edf8d7"
 }

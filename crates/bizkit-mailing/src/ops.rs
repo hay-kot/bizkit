@@ -244,6 +244,9 @@ pub(crate) fn delivery_to_api(row: DeliveryRow) -> anyhow::Result<MailDelivery> 
             .transpose()?,
         provider_id: row.provider_id,
         event_at: row.event_at,
+        tracked: row.track_token.is_some() && row.status == DeliveryStatus::Sent.as_str(),
+        opened_at: row.opened_at,
+        clicked_at: row.clicked_at,
     })
 }
 
@@ -1235,7 +1238,7 @@ impl Operation for PreviewOp {
         };
         let merge =
             Merge { name: Some("Ada Lovelace"), email: "ada@example.com", attributes: None };
-        let mail = render::render(&frame, &input.subject, &input.body_md, &merge);
+        let mail = render::render(&frame, &input.subject, &input.body_md, &merge, None);
         Ok(Preview { subject: mail.subject, html: mail.html, text: mail.text })
     }
 }

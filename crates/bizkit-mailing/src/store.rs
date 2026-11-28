@@ -93,6 +93,12 @@ pub(crate) struct DeliveryRow {
     pub(crate) provider_id: Option<String>,
     pub(crate) event: Option<String>,
     pub(crate) event_at: Option<UnixMillis>,
+    /// Set when the mail went out tracked; the pixel and redirects name it.
+    pub(crate) track_token: Option<String>,
+    /// The original link URLs of a tracked mail's HTML, as a JSON array.
+    pub(crate) track_links: Option<String>,
+    pub(crate) opened_at: Option<UnixMillis>,
+    pub(crate) clicked_at: Option<UnixMillis>,
 }
 
 /// A `mailing_sequences` row.
@@ -104,6 +110,7 @@ pub(crate) struct SequenceRow {
     pub(crate) name: String,
     pub(crate) trigger: String,
     pub(crate) enabled: bool,
+    pub(crate) tracking: bool,
     pub(crate) created_at: UnixMillis,
     pub(crate) updated_at: UnixMillis,
 }
@@ -945,8 +952,8 @@ pub(crate) async fn insert_delivery(
         "INSERT OR IGNORE INTO mailing_deliveries
            (id, workspace_id, list_id, contact_id, kind, broadcast_id, enrollment_id, step_id,
             to_email, subject, status, error, attempts, created_at, sent_at, provider_id, event,
-            event_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            event_at, track_token, track_links, opened_at, clicked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         row.id,
         row.workspace_id,
         row.list_id,
@@ -965,6 +972,10 @@ pub(crate) async fn insert_delivery(
         row.provider_id,
         row.event,
         row.event_at,
+        row.track_token,
+        row.track_links,
+        row.opened_at,
+        row.clicked_at,
     )
     .execute(exec)
     .await?;
@@ -984,13 +995,33 @@ pub(crate) async fn find_delivery(
                   enrollment_id AS "enrollment_id: EnrollmentId", step_id AS "step_id: StepId",
                   to_email, subject, status, error, attempts, resends,
                   created_at AS "created_at: UnixMillis", sent_at AS "sent_at: UnixMillis",
-                  provider_id, event, event_at AS "event_at: UnixMillis"
+                  provider_id, event, event_at AS "event_at: UnixMillis",
+                  track_token, track_links, opened_at AS "opened_at: UnixMillis",
+                  clicked_at AS "clicked_at: UnixMillis"
            FROM mailing_deliveries WHERE workspace_id = ? AND id = ?"#,
         workspace_id,
         id,
     )
     .fetch_optional(exec)
     .await
+}
+
+/// Saves a delivery's tracking token and links before its send.
+pub(crate) async fn set_tracking(
+    exec: impl SqliteExecutor<'_>,
+    row: &DeliveryRow,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE mailing_deliveries SET track_token = ?, track_links = ?
+         WHERE workspace_id = ? AND id = ?",
+        row.track_token,
+        row.track_links,
+        row.workspace_id,
+        row.id,
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
 }
 
 /// Records the outcome of a send attempt.
@@ -1030,7 +1061,9 @@ pub(crate) async fn list_deliveries(
                   enrollment_id AS "enrollment_id: EnrollmentId", step_id AS "step_id: StepId",
                   to_email, subject, status, error, attempts, resends,
                   created_at AS "created_at: UnixMillis", sent_at AS "sent_at: UnixMillis",
-                  provider_id, event, event_at AS "event_at: UnixMillis"
+                  provider_id, event, event_at AS "event_at: UnixMillis",
+                  track_token, track_links, opened_at AS "opened_at: UnixMillis",
+                  clicked_at AS "clicked_at: UnixMillis"
            FROM mailing_deliveries
            WHERE workspace_id = ?1 AND kind != 'test'
              AND (?2 IS NULL OR broadcast_id = ?2)
@@ -1538,7 +1571,9 @@ pub(crate) async fn address_deliveries(
                   enrollment_id AS "enrollment_id: EnrollmentId", step_id AS "step_id: StepId",
                   to_email, subject, status, error, attempts, resends,
                   created_at AS "created_at: UnixMillis", sent_at AS "sent_at: UnixMillis",
-                  provider_id, event, event_at AS "event_at: UnixMillis"
+                  provider_id, event, event_at AS "event_at: UnixMillis",
+                  track_token, track_links, opened_at AS "opened_at: UnixMillis",
+                  clicked_at AS "clicked_at: UnixMillis"
            FROM mailing_deliveries
            WHERE workspace_id = ? AND to_email = ?
            ORDER BY id DESC"#,
@@ -1684,14 +1719,15 @@ pub(crate) async fn insert_sequence(
 ) -> sqlx::Result<()> {
     sqlx::query!(
         "INSERT INTO mailing_sequences (id, workspace_id, list_id, name, trigger, enabled,
-                                        created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                        tracking, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         row.id,
         row.workspace_id,
         row.list_id,
         row.name,
         row.trigger,
         row.enabled,
+        row.tracking,
         row.created_at,
         row.updated_at,
     )
@@ -1706,11 +1742,13 @@ pub(crate) async fn update_sequence(
     row: &SequenceRow,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "UPDATE mailing_sequences SET name = ?, trigger = ?, enabled = ?, updated_at = ?
+        "UPDATE mailing_sequences SET name = ?, trigger = ?, enabled = ?, tracking = ?,
+           updated_at = ?
          WHERE workspace_id = ? AND id = ?",
         row.name,
         row.trigger,
         row.enabled,
+        row.tracking,
         row.updated_at,
         row.workspace_id,
         row.id,
@@ -1728,7 +1766,7 @@ pub(crate) async fn find_sequence(
     sqlx::query_as!(
         SequenceRow,
         r#"SELECT id AS "id: SequenceId", workspace_id AS "workspace_id: WorkspaceId",
-                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool",
+                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool", tracking AS "tracking: bool",
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
            FROM mailing_sequences WHERE workspace_id = ? AND id = ?"#,
         workspace_id,
@@ -1747,7 +1785,7 @@ pub(crate) async fn find_sequences(
     let ids = json_text(&ids)?;
     let rows = sqlx::query!(
         r#"SELECT s.id AS "id: SequenceId", s.workspace_id AS "workspace_id: WorkspaceId",
-                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool",
+                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool", s.tracking AS "tracking: bool",
                   s.created_at AS "created_at: UnixMillis", s.updated_at AS "updated_at: UnixMillis",
                   l.project_id AS "project_id: ProjectId"
            FROM mailing_sequences s
@@ -1769,6 +1807,7 @@ pub(crate) async fn find_sequences(
                 name: r.name,
                 trigger: r.trigger,
                 enabled: r.enabled,
+                tracking: r.tracking,
                 created_at: r.created_at,
                 updated_at: r.updated_at,
             };
@@ -1788,7 +1827,7 @@ pub(crate) async fn list_sequences(
     sqlx::query_as!(
         SequenceRow,
         r#"SELECT s.id AS "id: SequenceId", s.workspace_id AS "workspace_id: WorkspaceId",
-                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool",
+                  s.list_id AS "list_id: ListId", s.name, s.trigger, s.enabled AS "enabled: bool", s.tracking AS "tracking: bool",
                   s.created_at AS "created_at: UnixMillis", s.updated_at AS "updated_at: UnixMillis"
            FROM mailing_sequences s
            JOIN mailing_lists l ON l.id = s.list_id AND l.workspace_id = s.workspace_id
@@ -1812,7 +1851,7 @@ pub(crate) async fn on_join_sequences(
     sqlx::query_as!(
         SequenceRow,
         r#"SELECT id AS "id: SequenceId", workspace_id AS "workspace_id: WorkspaceId",
-                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool",
+                  list_id AS "list_id: ListId", name, trigger, enabled AS "enabled: bool", tracking AS "tracking: bool",
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
            FROM mailing_sequences
            WHERE workspace_id = ? AND list_id = ? AND trigger = 'on_join' AND enabled = 1
@@ -2165,6 +2204,9 @@ pub(crate) struct ReportTotals {
     pub(crate) skipped: i64,
     pub(crate) bounced: i64,
     pub(crate) complained: i64,
+    pub(crate) tracked: i64,
+    pub(crate) opened: i64,
+    pub(crate) clicked: i64,
 }
 
 /// Counts for the `bucket`th day after `from`.
@@ -2174,6 +2216,8 @@ pub(crate) struct ReportDay {
     pub(crate) started: i64,
     pub(crate) sent: i64,
     pub(crate) failed: i64,
+    pub(crate) opened: i64,
+    pub(crate) clicked: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2183,6 +2227,8 @@ pub(crate) struct StepReachRow {
     pub(crate) subject: String,
     pub(crate) reached: i64,
     pub(crate) sent: i64,
+    pub(crate) opened: i64,
+    pub(crate) clicked: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2214,7 +2260,13 @@ pub(crate) async fn report_totals(
              COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
                           AND d.event = 'bounced'), 0) AS "bounced!: i64",
              COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
-                          AND d.event = 'complained'), 0) AS "complained!: i64"
+                          AND d.event = 'complained'), 0) AS "complained!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.track_token IS NOT NULL), 0) AS "tracked!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.opened_at IS NOT NULL), 0) AS "opened!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.clicked_at IS NOT NULL), 0) AS "clicked!: i64"
            FROM mailing_enrollments e
            JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
            WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'"#,
@@ -2239,19 +2291,22 @@ pub(crate) async fn report_days(
     sqlx::query_as!(
         ReportDay,
         r#"SELECT bucket AS "bucket!: i64", SUM(started) AS "started!: i64",
-                  SUM(sent) AS "sent!: i64", SUM(failed) AS "failed!: i64"
+                  SUM(sent) AS "sent!: i64", SUM(failed) AS "failed!: i64",
+                  SUM(opened) AS "opened!: i64", SUM(clicked) AS "clicked!: i64"
            FROM (
-             SELECT (created_at - ?3) / 86400000 AS bucket, 1 AS started, 0 AS sent, 0 AS failed
+             SELECT (created_at - ?3) / 86400000 AS bucket, 1 AS started, 0 AS sent, 0 AS failed,
+                    0 AS opened, 0 AS clicked
              FROM mailing_enrollments
              WHERE workspace_id = ?1 AND sequence_id = ?2 AND created_at >= ?3 AND created_at < ?4
              UNION ALL
-             SELECT (d.sent_at - ?3) / 86400000, 0, 1, 0
+             SELECT (d.sent_at - ?3) / 86400000, 0, 1, 0, d.opened_at IS NOT NULL,
+                    d.clicked_at IS NOT NULL
              FROM mailing_enrollments e
              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
                AND d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
              UNION ALL
-             SELECT (d.created_at - ?3) / 86400000, 0, 0, 1
+             SELECT (d.created_at - ?3) / 86400000, 0, 0, 1, 0, 0
              FROM mailing_enrollments e
              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'
@@ -2289,7 +2344,17 @@ pub(crate) async fn report_reach(
               JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
               WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
                 AND d.kind = 'step' AND d.status = 'sent'
-                AND e.created_at >= ?3 AND e.created_at < ?4) AS "sent!: i64"
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "sent!: i64",
+             (SELECT COUNT(*) FROM mailing_enrollments e
+              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
+              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
+                AND d.kind = 'step' AND d.status = 'sent' AND d.opened_at IS NOT NULL
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "opened!: i64",
+             (SELECT COUNT(*) FROM mailing_enrollments e
+              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
+              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
+                AND d.kind = 'step' AND d.status = 'sent' AND d.clicked_at IS NOT NULL
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "clicked!: i64"
            FROM mailing_steps s
            WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
            ORDER BY s.position"#,
@@ -2329,4 +2394,141 @@ pub(crate) async fn report_waiting(
     )
     .fetch_all(exec)
     .await
+}
+
+// ---------------------------------------------------------------- tracking
+
+/// The parts of a tracked delivery its pixel and redirects need.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TrackedRow {
+    pub(crate) id: DeliveryId,
+    pub(crate) workspace_id: WorkspaceId,
+    pub(crate) track_links: Option<String>,
+    pub(crate) opened_at: Option<UnixMillis>,
+    pub(crate) clicked_at: Option<UnixMillis>,
+}
+
+/// The delivery a tracking token names. The token is unguessable and
+/// arrives before bizkit knows the workspace, so this lookup has no
+/// workspace filter; the row gives it.
+pub(crate) async fn find_tracked(
+    exec: impl SqliteExecutor<'_>,
+    token: &str,
+) -> sqlx::Result<Option<TrackedRow>> {
+    sqlx::query_as!(
+        TrackedRow,
+        r#"SELECT id AS "id: DeliveryId", workspace_id AS "workspace_id: WorkspaceId", track_links,
+                  opened_at AS "opened_at: UnixMillis", clicked_at AS "clicked_at: UnixMillis"
+           FROM mailing_deliveries WHERE track_token = ?"#,
+        token,
+    )
+    .fetch_optional(exec)
+    .await
+}
+
+/// Sets the first open at `at`, unless an earlier hit set it.
+pub(crate) async fn record_open(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    id: DeliveryId,
+    at: UnixMillis,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE mailing_deliveries SET opened_at = ?3
+         WHERE workspace_id = ?1 AND id = ?2 AND opened_at IS NULL",
+        workspace_id,
+        id,
+        at,
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Sets the first click at `at`, and the first open too: a reader who
+/// clicked opened the mail, even with images off.
+pub(crate) async fn record_click(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    id: DeliveryId,
+    at: UnixMillis,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE mailing_deliveries
+         SET clicked_at = COALESCE(clicked_at, ?3), opened_at = COALESCE(opened_at, ?3)
+         WHERE workspace_id = ?1 AND id = ?2 AND clicked_at IS NULL",
+        workspace_id,
+        id,
+        at,
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Whether `email` (lower case) turned tracking off in the workspace.
+pub(crate) async fn tracking_opted_out(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    email: &str,
+) -> sqlx::Result<bool> {
+    let row = sqlx::query_scalar!(
+        "SELECT 1 FROM mailing_tracking_optouts WHERE workspace_id = ? AND email = ?",
+        workspace_id,
+        email,
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// When `email` turned tracking off, if it did.
+pub(crate) async fn tracking_optout_at(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    email: &str,
+) -> sqlx::Result<Option<UnixMillis>> {
+    sqlx::query_scalar!(
+        r#"SELECT created_at AS "created_at: UnixMillis" FROM mailing_tracking_optouts
+           WHERE workspace_id = ? AND email = ?"#,
+        workspace_id,
+        email,
+    )
+    .fetch_optional(exec)
+    .await
+}
+
+/// Turns tracking off for `email`; a second call keeps the first time.
+pub(crate) async fn insert_tracking_optout(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    email: &str,
+    now: UnixMillis,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT OR IGNORE INTO mailing_tracking_optouts (workspace_id, email, created_at)
+         VALUES (?, ?, ?)",
+        workspace_id,
+        email,
+        now,
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Turns tracking back on for `email`. True when it was off.
+pub(crate) async fn delete_tracking_optout(
+    exec: impl SqliteExecutor<'_>,
+    workspace_id: WorkspaceId,
+    email: &str,
+) -> sqlx::Result<bool> {
+    let result = sqlx::query!(
+        "DELETE FROM mailing_tracking_optouts WHERE workspace_id = ? AND email = ?",
+        workspace_id,
+        email,
+    )
+    .execute(exec)
+    .await?;
+    Ok(result.rows_affected() > 0)
 }

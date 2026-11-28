@@ -17,9 +17,9 @@ use crate::api::{
     Attributes, BroadcastId, BroadcastStatus, ContactStatus, DeliveryId, DeliveryKind,
     DeliveryStatus, EnrollmentStatus,
 };
-use crate::render::{self, Frame, Merge, Rendered};
+use crate::render::{self, Frame, Merge, Rendered, Tracker};
 use crate::store::{self, BroadcastRow, ContactRow, DeliveryRow, ListRow};
-use crate::{manage, public, suppress};
+use crate::{manage, public, suppress, track};
 
 /// The longest error text kept on a delivery.
 const ERROR_CHARS: usize = 300;
@@ -154,6 +154,10 @@ pub(crate) fn delivery(
         provider_id: None,
         event: None,
         event_at: None,
+        track_token: None,
+        track_links: None,
+        opened_at: None,
+        clicked_at: None,
     }
 }
 
@@ -200,15 +204,16 @@ pub(crate) async fn render_broadcast(
     contact: Option<&ContactRow>,
     to_email: &str,
 ) -> anyhow::Result<(Rendered, Option<url::Url>)> {
-    let body = Body { subject: &broadcast.subject, md: &broadcast.body_md };
+    let body = Body { subject: &broadcast.subject, md: &broadcast.body_md, tracker: None };
     render_to(platform, list, body, contact, to_email).await
 }
 
-/// A mail's source text.
+/// A mail's source text, and the tracker for a tracked mail.
 #[derive(Debug, Clone, Copy)]
 struct Body<'a> {
     subject: &'a str,
     md: &'a str,
+    tracker: Option<&'a Tracker>,
 }
 
 /// Renders a list mail to one recipient, with their unsubscribe and manage
@@ -230,7 +235,7 @@ async fn render_to(
         email: to_email,
         attributes: attributes.as_ref(),
     };
-    let mail = render::render(&frame(list, &links), body.subject, body.md, &merge);
+    let mail = render::render(&frame(list, &links), body.subject, body.md, &merge, body.tracker);
     Ok((mail, links.unsubscribe))
 }
 
@@ -265,15 +270,69 @@ async fn prepare_step(
     let Some(step) = step else {
         return Ok(Prepared::Skip("the step was deleted"));
     };
-    let body = Body { subject: &step.subject, md: &step.body_md };
+    let tracking = tracked(platform, delivery, enrollment.map(|e| e.sequence_id)).await?;
+    let tracker = tracking.as_ref().map(|token| track::tracker(platform, token)).transpose()?;
+    let body = Body { subject: &step.subject, md: &step.body_md, tracker: tracker.as_ref() };
     let (mail, unsubscribe) =
         render_to(platform, list, body, Some(contact), &delivery.to_email).await?;
-    Ok(Prepared::Mail(Box::new(to_mail(&delivery.to_email, mail, unsubscribe))))
+    let tracking = match tracking {
+        Some(token) => Some(Tracked {
+            token,
+            links: serde_json::to_string(&mail.links).context("encoding the tracked links")?,
+        }),
+        None => None,
+    };
+    Ok(Prepared::Mail(Box::new(to_mail(&delivery.to_email, mail, unsubscribe)), tracking))
+}
+
+/// A fresh tracking token when the step mail goes out tracked: its
+/// sequence has tracking on and the address didn't turn it off.
+async fn tracked(
+    platform: &Platform,
+    delivery: &DeliveryRow,
+    sequence_id: Option<crate::api::SequenceId>,
+) -> anyhow::Result<Option<String>> {
+    let db = platform.db().read();
+    let Some(sequence_id) = sequence_id else { return Ok(None) };
+    let on = store::find_sequence(db, delivery.workspace_id, sequence_id)
+        .await
+        .context("loading the sequence")?
+        .is_some_and(|s| s.tracking);
+    if !on {
+        return Ok(None);
+    }
+    let opted_out = store::tracking_opted_out(db, delivery.workspace_id, &delivery.to_email)
+        .await
+        .context("checking the tracking opt-out")?;
+    // A retry keeps the token an earlier attempt saved: that attempt's mail
+    // may have gone out even though the attempt failed.
+    let token = delivery.track_token.clone().unwrap_or_else(bizkit_core::auth::random_token);
+    Ok((!opted_out).then_some(token))
+}
+
+/// The tracking a mail goes out with, saved on its row before the send.
+struct Tracked {
+    token: String,
+    links: String,
+}
+
+/// Saves the tracking before the send, so the pixel and links work as soon
+/// as the mail can arrive, and a retry reuses the token.
+async fn save_tracking(
+    platform: &Platform,
+    delivery: &mut DeliveryRow,
+    tracking: Tracked,
+) -> anyhow::Result<()> {
+    delivery.track_token = Some(tracking.token);
+    delivery.track_links = Some(tracking.links);
+    let mut tx = platform.db().write().await?;
+    store::set_tracking(&mut *tx, delivery).await.context("saving the tracking")?;
+    tx.commit().await
 }
 
 /// What a delivery turns into at send time.
 enum Prepared {
-    Mail(Box<Mail>),
+    Mail(Box<Mail>, Option<Tracked>),
     Skip(&'static str),
 }
 
@@ -302,7 +361,7 @@ async fn prepare(
             };
             let url = public::confirm_url(platform, token)?;
             let mail = render::confirm(&frame(list, &Links::default()), &url);
-            Ok(Prepared::Mail(Box::new(to_mail(&contact.email, mail, None))))
+            Ok(Prepared::Mail(Box::new(to_mail(&contact.email, mail, None)), None))
         }
         DeliveryKind::Broadcast | DeliveryKind::Test => {
             if kind == DeliveryKind::Broadcast && status != Some(ContactStatus::Subscribed) {
@@ -321,7 +380,7 @@ async fn prepare(
             let (mail, unsubscribe) =
                 render_broadcast(platform, list, &broadcast, contact.as_ref(), &delivery.to_email)
                     .await?;
-            Ok(Prepared::Mail(Box::new(to_mail(&delivery.to_email, mail, unsubscribe))))
+            Ok(Prepared::Mail(Box::new(to_mail(&delivery.to_email, mail, unsubscribe)), None))
         }
         DeliveryKind::Step => {
             let Some(contact) = contact.filter(|_| status == Some(ContactStatus::Subscribed))
@@ -466,8 +525,8 @@ impl JobHandler<Send> for SendHandler {
             delivery.error = Some(reason);
             return mark(platform, &delivery).await;
         }
-        let mut mail = match prepare(platform, &list, &delivery).await? {
-            Prepared::Mail(mail) => *mail,
+        let (mut mail, tracking) = match prepare(platform, &list, &delivery).await? {
+            Prepared::Mail(mail, tracking) => (*mail, tracking),
             Prepared::Skip(reason) => {
                 DeliveryStatus::Skipped.as_str().clone_into(&mut delivery.status);
                 delivery.error = Some(reason.to_owned());
@@ -476,6 +535,9 @@ impl JobHandler<Send> for SendHandler {
         };
         mail.id = Some(delivery.id.to_string());
         mail.workspace_id = Some(delivery.workspace_id);
+        if let Some(tracking) = tracking {
+            save_tracking(platform, &mut delivery, tracking).await?;
+        }
         delivery.attempts = i64::from(cx.attempt);
         let final_attempt = cx.attempt >= Send::MAX_ATTEMPTS;
         if final_attempt {
