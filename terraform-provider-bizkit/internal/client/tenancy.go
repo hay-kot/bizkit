@@ -73,3 +73,32 @@ func (c *Client) UpdateProject(ctx context.Context, id string, in UpdateProject)
 func (c *Client) DeleteProject(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, c.workspacePath("projects", id), nil, nil, nil)
 }
+
+// Feature is the API's Feature: a module and whether it is on.
+type Feature struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Enabled     bool   `json:"enabled"`
+}
+
+// PutFeatures is workspaces.features.put's input. Empty Disabled turns
+// every feature on.
+type PutFeatures struct {
+	Disabled []string `json:"disabled"`
+}
+
+type featureList struct {
+	Items []Feature `json:"items"`
+}
+
+// GetFeatures lists the compiled-in features and whether each is on.
+func (c *Client) GetFeatures(ctx context.Context) ([]Feature, error) {
+	var out featureList
+	return out.Items, c.do(ctx, http.MethodGet, c.workspacePath("features"), nil, nil, &out)
+}
+
+// PutFeatures sets which features are off.
+func (c *Client) PutFeatures(ctx context.Context, in PutFeatures) ([]Feature, error) {
+	var out featureList
+	return out.Items, c.do(ctx, http.MethodPut, c.workspacePath("features"), nil, in, &out)
+}
