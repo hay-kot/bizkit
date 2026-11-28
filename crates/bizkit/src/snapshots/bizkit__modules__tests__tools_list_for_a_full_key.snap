@@ -5653,7 +5653,7 @@ expression: tools
           },
           "to": {
             "$ref": "#/$defs/Day",
-            "description": "The last day, UTC, inclusive. At most 400 days after `from`."
+            "description": "The last day, UTC, inclusive. The range spans at most 400 days."
           }
         },
         "required": [
