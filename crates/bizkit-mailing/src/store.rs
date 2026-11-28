@@ -2191,10 +2191,10 @@ pub(crate) struct WaitingRow {
     pub(crate) waiting: i64,
 }
 
-/// Runs started, and step mails by outcome, between `from` and `to`. Each
-/// mail counts on the day of its outcome: sent by `sent_at`, a provider
-/// event by `event_at`, a failure or skip by `created_at` (neither keeps a
-/// time of its own).
+/// Runs started, and step mails by outcome, between `from` and `to`. Sent
+/// mail counts by `sent_at`, and bounces and complaints are of that same
+/// mail, so their rates stay shares of it. A failure or skip counts by
+/// `created_at`, since neither keeps a time of its own.
 pub(crate) async fn report_totals(
     exec: impl SqliteExecutor<'_>,
     workspace_id: WorkspaceId,
@@ -2211,8 +2211,10 @@ pub(crate) async fn report_totals(
              COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4), 0) AS "sent!: i64",
              COALESCE(SUM(d.status = 'failed' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "failed!: i64",
              COALESCE(SUM(d.status = 'skipped' AND d.created_at >= ?3 AND d.created_at < ?4), 0) AS "skipped!: i64",
-             COALESCE(SUM(d.event = 'bounced' AND d.event_at >= ?3 AND d.event_at < ?4), 0) AS "bounced!: i64",
-             COALESCE(SUM(d.event = 'complained' AND d.event_at >= ?3 AND d.event_at < ?4), 0) AS "complained!: i64"
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.event = 'bounced'), 0) AS "bounced!: i64",
+             COALESCE(SUM(d.status = 'sent' AND d.sent_at >= ?3 AND d.sent_at < ?4
+                          AND d.event = 'complained'), 0) AS "complained!: i64"
            FROM mailing_enrollments e
            JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.workspace_id = ?1
            WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.kind = 'step'"#,
@@ -2266,7 +2268,8 @@ pub(crate) async fn report_days(
 }
 
 /// For each current step, how many runs started between `from` and `to`
-/// have a mail for it, and how many of those mails were sent.
+/// have a mail for it that was sent, failed or skipped (a queued one hasn't
+/// reached anyone yet), and how many of those were sent.
 pub(crate) async fn report_reach(
     exec: impl SqliteExecutor<'_>,
     workspace_id: WorkspaceId,
@@ -2279,12 +2282,14 @@ pub(crate) async fn report_reach(
         r#"SELECT s.id AS "step_id!: StepId", s.position AS "position!: i64", s.subject AS "subject!: String",
              (SELECT COUNT(*) FROM mailing_enrollments e
               JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
-              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2
+              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
+                AND d.kind = 'step' AND d.status IN ('sent', 'failed', 'skipped')
                 AND e.created_at >= ?3 AND e.created_at < ?4) AS "reached!: i64",
              (SELECT COUNT(*) FROM mailing_enrollments e
               JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id
-              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2
-                AND e.created_at >= ?3 AND e.created_at < ?4 AND d.status = 'sent') AS "sent!: i64"
+              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1
+                AND d.kind = 'step' AND d.status = 'sent'
+                AND e.created_at >= ?3 AND e.created_at < ?4) AS "sent!: i64"
            FROM mailing_steps s
            WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
            ORDER BY s.position"#,
@@ -2311,7 +2316,8 @@ pub(crate) async fn report_waiting(
              SELECT (SELECT s.id FROM mailing_steps s
                      WHERE s.workspace_id = ?1 AND s.sequence_id = ?2
                        AND NOT EXISTS (SELECT 1 FROM mailing_deliveries d
-                                       WHERE d.enrollment_id = e.id AND d.step_id = s.id)
+                                       WHERE d.workspace_id = ?1 AND d.enrollment_id = e.id
+                                         AND d.step_id = s.id)
                      ORDER BY s.position LIMIT 1) AS next
              FROM mailing_enrollments e
              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND e.status = 'active'

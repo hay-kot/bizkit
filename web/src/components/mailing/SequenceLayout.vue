@@ -46,5 +46,10 @@ const childProps = computed(() => ({
 </script>
 
 <template>
-  <TabLayout :tabs="tabs" label="Sequence pages" :child-props="childProps" />
+  <TabLayout
+    :tabs="tabs"
+    label="Sequence pages"
+    :child-props="childProps"
+    :crumb="sequence?.name ?? ''"
+  />
 </template>

@@ -152,29 +152,37 @@ impl MailRouter {
     /// for the workspace's mail. They arrive only through the signed Mailgun
     /// webhook, so this is whether the account that sends the workspace's
     /// mail has a signing key: the workspace's own, when it has settings,
-    /// else the instance's `mail.webhook_signing_key`.
-    ///
-    /// # Errors
-    ///
-    /// When the workspace's settings can't be read or opened.
-    pub async fn reports_events(
-        &self,
-        platform: &Platform,
-        workspace_id: WorkspaceId,
-    ) -> anyhow::Result<bool> {
-        let has_settings = settings::updated_at(platform.db().read(), workspace_id)
-            .await
-            .with_context(|| format!("reading the mail settings of workspace {workspace_id}"))?
-            .is_some();
-        if has_settings {
-            return Ok(self.webhook_signing_key(platform, workspace_id).await?.is_some());
+    /// else the instance's `mail.webhook_signing_key`. Settings that can't
+    /// be read or opened count as no key, since the webhook can't check
+    /// events with them either.
+    pub async fn reports_events(&self, platform: &Platform, workspace_id: WorkspaceId) -> bool {
+        let row = match settings::find(platform.db().read(), workspace_id).await {
+            Ok(row) => row,
+            Err(err) => {
+                tracing::warn!(%workspace_id, error = %err, "reading the workspace mail settings");
+                return false;
+            }
+        };
+        let Some(row) = row else {
+            return platform
+                .config()
+                .mail
+                .webhook_signing_key
+                .as_deref()
+                .is_some_and(|key| !key.trim().is_empty());
+        };
+        let Some(secrets) = platform.secrets() else {
+            return false;
+        };
+        match settings::open(secrets, workspace_id, &row.secrets) {
+            Ok(opened) => {
+                opened.mailgun_webhook_signing_key.is_some_and(|key| !key.trim().is_empty())
+            }
+            Err(err) => {
+                tracing::warn!(%workspace_id, error = format!("{err:#}"), "opening the workspace mail settings");
+                false
+            }
         }
-        Ok(platform
-            .config()
-            .mail
-            .webhook_signing_key
-            .as_deref()
-            .is_some_and(|key| !key.trim().is_empty()))
     }
 
     fn cached(

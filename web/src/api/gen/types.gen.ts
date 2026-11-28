@@ -2730,15 +2730,16 @@ export type SequenceStep = {
  */
 export type SequenceTotals = {
     /**
-     * Sent step mails the provider reported as hard bounces.
+     * Of the step mails sent in the range, those the provider reported as
+     * hard bounces, whenever the report came.
      */
     bounced: number;
     /**
-     * Sent step mails the recipient marked as spam.
+     * Of the step mails sent in the range, those the recipient marked as spam.
      */
     complained: number;
     /**
-     * Step mails that failed for good.
+     * Step mails that failed for good, counted on the day they were queued.
      */
     failed: number;
     /**
@@ -2746,7 +2747,8 @@ export type SequenceTotals = {
      */
     sent: number;
     /**
-     * Steps skipped: by the step condition, or because the contact can't get mail.
+     * Steps skipped (by the step condition, or because the contact can't
+     * get mail), counted on the day they were queued.
      */
     skipped: number;
     /**
@@ -2972,7 +2974,7 @@ export type StepReach = {
      */
     position: number;
     /**
-     * Runs started in the range that reached the step: sent, failed or skipped.
+     * Runs started in the range whose mail for the step was sent, failed or skipped.
      */
     reached: number;
     /**
@@ -9800,7 +9802,7 @@ export type MailingSequencesReportData = {
          */
         from: Day;
         /**
-         * The last day, UTC, inclusive. At most 400 days after `from`.
+         * The last day, UTC, inclusive. The range spans at most 400 days.
          */
         to: Day;
     };

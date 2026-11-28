@@ -128,6 +128,10 @@ test.describe('workspace pages', () => {
     await page.goto(`${project}/mailing/sequences/${sequence.id}`)
     await expect(page.getByRole('group', { name: 'Step 1' })).toBeVisible()
     await expectCleanPage(page, errors)
+
+    await page.goto(`${project}/mailing/sequences/${sequence.id}/overview`)
+    await expect(page.getByRole('region', { name: 'Step reach' })).toBeVisible()
+    await expectCleanPage(page, errors)
   })
 
   const analyticsTabs = [

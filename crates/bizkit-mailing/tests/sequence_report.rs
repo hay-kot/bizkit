@@ -251,6 +251,16 @@ mod sequence_report {
         s.admin.send(Method::PUT, &settings, Some(&account)).await.expect(StatusCode::OK);
         let with_key = s.report(&sequence, today, today, false).await;
         assert_eq!(with_key["events_reported"], true);
+
+        let mut write = s.app.app().platform().db().write().await.unwrap();
+        sqlx::query("UPDATE workspace_mail SET secrets = X'00' WHERE workspace_id = ?")
+            .bind(s.team.workspaces["main"].id.to_string())
+            .execute(&mut *write)
+            .await
+            .unwrap();
+        write.commit().await.unwrap();
+        let unreadable = s.report(&sequence, today, today, false).await;
+        assert_eq!(unreadable["events_reported"], false, "settings that don't open still report");
     }
 
     #[tokio::test]

@@ -44,7 +44,7 @@ const health = computed(() => healthTiles(report.value, compare.value))
 const reach = computed(() => reachRows(report.value))
 const waiting = computed(() => waitingRows(report.value))
 const started = computed(() => report.value?.totals.started ?? 0)
-const active = computed(() => report.value?.active ?? 0)
+const waitingTotal = computed(() => waiting.value.reduce((sum, row) => sum + row.value, 0))
 </script>
 
 <template>
@@ -78,11 +78,11 @@ const active = computed(() => report.value?.active ?? 0)
         </Card>
         <Card
           title="In the sequence now"
-          :description="`${formatNumber(active)} active runs, by the step they wait for, whatever the range.`"
+          :description="`${formatNumber(waitingTotal)} runs waiting for their next step, whatever the range.`"
         >
           <BarList
             :items="waiting"
-            :max="active"
+            :max="waitingTotal"
             value-label="Waiting"
             :loading="isPending"
             empty="Nobody is waiting for a step"

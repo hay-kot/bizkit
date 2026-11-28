@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT s.id AS \"step_id!: StepId\", s.position AS \"position!: i64\", s.subject AS \"subject!: String\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"reached!: i64\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2\n                AND e.created_at >= ?3 AND e.created_at < ?4 AND d.status = 'sent') AS \"sent!: i64\"\n           FROM mailing_steps s\n           WHERE s.workspace_id = ?1 AND s.sequence_id = ?2\n           ORDER BY s.position",
+  "query": "SELECT s.id AS \"step_id!: StepId\", s.position AS \"position!: i64\", s.subject AS \"subject!: String\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1\n                AND d.kind = 'step' AND d.status IN ('sent', 'failed', 'skipped')\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"reached!: i64\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1\n                AND d.kind = 'step' AND d.status = 'sent'\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"sent!: i64\"\n           FROM mailing_steps s\n           WHERE s.workspace_id = ?1 AND s.sequence_id = ?2\n           ORDER BY s.position",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "cdda46e76dfbf61e6788e6bcaa558229e76ba3cf529ef5edc8d65bf25d213e00"
+  "hash": "ecd5893e3ee969a06c50e2c8ce70b9ff36b3b9ecb4c9ff3aa1cd362b4ea0ea48"
 }

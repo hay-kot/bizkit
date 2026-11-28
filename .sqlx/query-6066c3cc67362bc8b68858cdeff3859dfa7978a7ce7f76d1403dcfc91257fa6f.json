@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT next AS \"step_id!: StepId\", COUNT(*) AS \"waiting!: i64\"\n           FROM (\n             SELECT (SELECT s.id FROM mailing_steps s\n                     WHERE s.workspace_id = ?1 AND s.sequence_id = ?2\n                       AND NOT EXISTS (SELECT 1 FROM mailing_deliveries d\n                                       WHERE d.workspace_id = ?1 AND d.enrollment_id = e.id\n                                         AND d.step_id = s.id)\n                     ORDER BY s.position LIMIT 1) AS next\n             FROM mailing_enrollments e\n             WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND e.status = 'active'\n           )\n           WHERE next IS NOT NULL\n           GROUP BY next",
+  "describe": {
+    "columns": [
+      {
+        "name": "step_id!: StepId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_steps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "waiting!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "6066c3cc67362bc8b68858cdeff3859dfa7978a7ce7f76d1403dcfc91257fa6f"
+}

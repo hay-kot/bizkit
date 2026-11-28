@@ -680,13 +680,15 @@ pub struct SequenceTotals {
     pub started: u64,
     /// Step mails sent.
     pub sent: u64,
-    /// Step mails that failed for good.
+    /// Step mails that failed for good, counted on the day they were queued.
     pub failed: u64,
-    /// Steps skipped: by the step condition, or because the contact can't get mail.
+    /// Steps skipped (by the step condition, or because the contact can't
+    /// get mail), counted on the day they were queued.
     pub skipped: u64,
-    /// Sent step mails the provider reported as hard bounces.
+    /// Of the step mails sent in the range, those the provider reported as
+    /// hard bounces, whenever the report came.
     pub bounced: u64,
-    /// Sent step mails the recipient marked as spam.
+    /// Of the step mails sent in the range, those the recipient marked as spam.
     pub complained: u64,
 }
 
@@ -712,7 +714,7 @@ pub struct StepReach {
     pub position: u32,
     /// Its subject line.
     pub subject: String,
-    /// Runs started in the range that reached the step: sent, failed or skipped.
+    /// Runs started in the range whose mail for the step was sent, failed or skipped.
     pub reached: u64,
     /// Of those, the runs whose mail for this step was sent.
     pub sent: u64,

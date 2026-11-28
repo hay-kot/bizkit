@@ -13483,7 +13483,7 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Day",
-              "description": "The last day, UTC, inclusive. At most 400 days after `from`."
+              "description": "The last day, UTC, inclusive. The range spans at most 400 days."
             }
           }
         ],
@@ -21353,19 +21353,19 @@
           "bounced": {
             "type": "integer",
             "format": "int64",
-            "description": "Sent step mails the provider reported as hard bounces.",
+            "description": "Of the step mails sent in the range, those the provider reported as\nhard bounces, whenever the report came.",
             "minimum": 0
           },
           "complained": {
             "type": "integer",
             "format": "int64",
-            "description": "Sent step mails the recipient marked as spam.",
+            "description": "Of the step mails sent in the range, those the recipient marked as spam.",
             "minimum": 0
           },
           "failed": {
             "type": "integer",
             "format": "int64",
-            "description": "Step mails that failed for good.",
+            "description": "Step mails that failed for good, counted on the day they were queued.",
             "minimum": 0
           },
           "sent": {
@@ -21377,7 +21377,7 @@
           "skipped": {
             "type": "integer",
             "format": "int64",
-            "description": "Steps skipped: by the step condition, or because the contact can't get mail.",
+            "description": "Steps skipped (by the step condition, or because the contact can't\nget mail), counted on the day they were queued.",
             "minimum": 0
           },
           "started": {
@@ -21708,7 +21708,7 @@
           "reached": {
             "type": "integer",
             "format": "int64",
-            "description": "Runs started in the range that reached the step: sent, failed or skipped.",
+            "description": "Runs started in the range whose mail for the step was sent, failed or skipped.",
             "minimum": 0
           },
           "sent": {

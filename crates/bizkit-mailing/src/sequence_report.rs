@@ -32,7 +32,7 @@ pub(crate) struct ReportQuery {
     sequence_id: SequenceId,
     /// The first day, UTC.
     from: Day,
-    /// The last day, UTC, inclusive. At most 400 days after `from`.
+    /// The last day, UTC, inclusive. The range spans at most 400 days.
     to: Day,
     /// Also count the same number of days before `from`.
     #[serde(default)]
@@ -86,7 +86,7 @@ impl Operation for SequencesReport {
             .map(|row| (row.step_id, row.waiting))
             .collect();
         let counts = store::enrollment_counts(db, workspace_id, sequence_id).await?;
-        let events_reported = platform.mail().reports_events(platform, workspace_id).await?;
+        let events_reported = platform.mail().reports_events(platform, workspace_id).await;
 
         Ok(SequenceReport {
             totals: totals_to_api(totals),
