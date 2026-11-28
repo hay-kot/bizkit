@@ -168,16 +168,29 @@ pub(crate) enum Change {
     /// Leave the lists the page showed and the reader unticked. Lists the
     /// page didn't show stay as they are.
     Keep { shown: HashSet<ListId>, keep: HashSet<ListId> },
+    /// Turn open and click tracking on or off for the address, in every
+    /// sequence of the workspace.
+    Tracking { on: bool },
 }
 
 /// Unsubscribes the address from the lists `change` leaves, among the
-/// lists of `contact`'s project. Returns how many rows changed.
+/// lists of `contact`'s project, or sets its tracking choice. Returns how
+/// many rows changed.
 pub(crate) async fn apply(
     tx: &mut WriteTx,
     contact: &ContactRow,
     change: &Change,
     now: UnixMillis,
 ) -> anyhow::Result<usize> {
+    if let Change::Tracking { on } = change {
+        let (workspace_id, email) = (contact.workspace_id, contact.email.as_str());
+        if *on {
+            store::delete_tracking_optout(&mut **tx, workspace_id, email).await?;
+        } else {
+            store::insert_tracking_optout(&mut **tx, workspace_id, email, now).await?;
+        }
+        return Ok(1);
+    }
     let mut changed = 0;
     for row in rows(tx, contact).await? {
         let mut row = row.contact;
@@ -186,6 +199,7 @@ pub(crate) async fn apply(
             Change::Keep { shown, keep } => {
                 shown.contains(&row.list_id) && !keep.contains(&row.list_id)
             }
+            Change::Tracking { .. } => false,
         };
         if leaving && row.status != ContactStatus::Unsubscribed.as_str() {
             contacts::unsubscribe(tx, &mut row, now).await?;

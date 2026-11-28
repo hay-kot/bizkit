@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT created_at AS \"created_at: UnixMillis\" FROM mailing_tracking_optouts\n           WHERE workspace_id = ? AND email = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_tracking_optouts",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5b3c19b45b59cf1ca11372682c67e86139ea53cc869a1623c3b483a4ff240eb9"
+}

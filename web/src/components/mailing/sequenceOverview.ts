@@ -9,6 +9,14 @@ const DAY_MS = 86_400_000
 export const EVENTS_UNAVAILABLE =
   "Bounces and complaints come from Mailgun's event webhook, and no signing key is set for this workspace's mail."
 
+/** Why opens and clicks can't be known for the range. */
+export const NOT_TRACKED =
+  'No mail sent in this range was tracked. Turn on tracking in the sequence settings.'
+
+/** What the open rate counts, for the engagement row. */
+export const OPENS_APPROXIMATE =
+  'Of tracked mails sent in this range. Opens are approximate: mail apps and scanners that load images count, and apps that block images hide real opens.'
+
 const startOf = (day: string) => `${day}T00:00:00Z`
 
 /** The days that have begun at `now`, and the index of the one still running. */
@@ -27,8 +35,9 @@ function rate(part: number, whole: number): number {
 }
 
 /**
- * The KPI row: runs started, step mails sent and failed, each with a
- * sparkline. Previous values come only with `compare`.
+ * The KPI row: runs started, step mails sent, opened, clicked and failed,
+ * each with a sparkline. Previous values come only with `compare`. Opens
+ * and clicks read "Not available" when no mail in the range was tracked.
  */
 export function kpiTiles(
   report: SequenceReport | undefined,
@@ -56,6 +65,22 @@ export function kpiTiles(
       partialFrom,
     },
     {
+      label: 'Opened',
+      value: totals?.opened ?? 0,
+      previous: previous?.opened,
+      series: points.map((point) => point.opened),
+      partialFrom,
+      unavailable: untracked(report),
+    },
+    {
+      label: 'Clicked',
+      value: totals?.clicked ?? 0,
+      previous: previous?.clicked,
+      series: points.map((point) => point.clicked),
+      partialFrom,
+      unavailable: untracked(report),
+    },
+    {
       label: 'Failed',
       value: totals?.failed ?? 0,
       previous: previous?.failed,
@@ -64,6 +89,56 @@ export function kpiTiles(
       lowerIsBetter: true,
     },
   ]
+}
+
+function untracked(report: SequenceReport | undefined): string | undefined {
+  return report && report.totals.tracked === 0 ? NOT_TRACKED : undefined
+}
+
+/** The engagement row: open and click rates of the tracked mails sent. */
+export function engagementTiles(report: SequenceReport | undefined, compare: boolean): StatTile[] {
+  const totals = report?.totals
+  const previous = compare ? (report?.previous ?? undefined) : undefined
+  const unavailable = untracked(report)
+  const rateOf = (t: SequenceTotals | undefined, key: 'opened' | 'clicked') =>
+    t && rate(t[key], t.tracked)
+  return [
+    {
+      label: 'Open rate',
+      value: rateOf(totals, 'opened') ?? 0,
+      previous: rateOf(previous, 'opened'),
+      format: 'percent',
+      unavailable,
+    },
+    {
+      label: 'Click rate',
+      value: rateOf(totals, 'clicked') ?? 0,
+      previous: rateOf(previous, 'clicked'),
+      format: 'percent',
+      unavailable,
+    },
+  ]
+}
+
+/** What the message leaderboard ranks steps by. */
+export type MessageMetric = 'sent' | 'opened' | 'clicked'
+
+/**
+ * The message leaderboard: steps ranked by `metric` among the runs started
+ * in the range, with the mails sent beside opens and clicks.
+ */
+export function messageRows(
+  report: SequenceReport | undefined,
+  metric: MessageMetric,
+): BarListItem[] {
+  return [...(report?.steps ?? [])]
+    .sort((a, b) => b[metric] - a[metric] || a.position - b.position)
+    .map((step) => ({
+      key: step.step_id,
+      label: stepLabel(step),
+      value: step[metric],
+      secondary: metric === 'sent' ? undefined : step.sent,
+    }))
 }
 
 /** The health row: skips and the provider's bounce and complaint rates. */

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: SequenceId\", workspace_id AS \"workspace_id: WorkspaceId\",\n                  list_id AS \"list_id: ListId\", name, trigger, enabled AS \"enabled: bool\",\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM mailing_sequences\n           WHERE workspace_id = ? AND list_id = ? AND trigger = 'on_join' AND enabled = 1\n           ORDER BY id",
+  "query": "SELECT id AS \"id: SequenceId\", workspace_id AS \"workspace_id: WorkspaceId\",\n                  list_id AS \"list_id: ListId\", name, trigger, enabled AS \"enabled: bool\", tracking AS \"tracking: bool\",\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM mailing_sequences WHERE workspace_id = ? AND id = ?",
   "describe": {
     "columns": [
       {
@@ -70,8 +70,19 @@
         }
       },
       {
-        "name": "created_at: UnixMillis",
+        "name": "tracking: bool",
         "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_sequences",
+            "name": "tracking"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -103,8 +114,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "72dc8316791bf5cd238bced95428e206f88d6751598f1f63fe362d2fef320ab9"
+  "hash": "edb1cf00291ccadb242914369d8efdea0b4cf62a5e851a6f8a32cb1294f30065"
 }

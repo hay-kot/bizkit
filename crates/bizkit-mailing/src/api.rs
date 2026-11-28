@@ -465,6 +465,14 @@ pub struct MailDelivery {
     pub event: Option<DeliveryEvent>,
     /// When the provider reported `event`.
     pub event_at: Option<UnixMillis>,
+    /// Whether it went out with an open pixel and click-tracking links.
+    pub tracked: bool,
+    /// When the pixel first loaded. Approximate: mail apps and scanners
+    /// that load images count as opens.
+    pub opened_at: Option<UnixMillis>,
+    /// When a tracked link was first followed. Scanners that follow links
+    /// count too.
+    pub clicked_at: Option<UnixMillis>,
 }
 
 /// What the mail provider reported about a sent mail.
@@ -690,6 +698,14 @@ pub struct SequenceTotals {
     pub bounced: u64,
     /// Of the step mails sent in the range, those the recipient marked as spam.
     pub complained: u64,
+    /// Of the step mails sent in the range, those sent with tracking.
+    pub tracked: u64,
+    /// Of the tracked step mails sent in the range, those opened, whenever.
+    /// Approximate: mail apps and scanners that load images count.
+    pub opened: u64,
+    /// Of the tracked step mails sent in the range, those with a followed
+    /// link, whenever. Scanners that follow links count too.
+    pub clicked: u64,
 }
 
 /// One UTC day of a sequence report.
@@ -703,6 +719,10 @@ pub struct SequencePoint {
     pub sent: u64,
     /// Step mails that failed that day.
     pub failed: u64,
+    /// Of the step mails sent that day, those opened since.
+    pub opened: u64,
+    /// Of the step mails sent that day, those with a followed link since.
+    pub clicked: u64,
 }
 
 /// How far the runs started in a range got through one step.
@@ -718,6 +738,10 @@ pub struct StepReach {
     pub reached: u64,
     /// Of those, the runs whose mail for this step was sent.
     pub sent: u64,
+    /// Of those, the runs that opened the step's tracked mail.
+    pub opened: u64,
+    /// Of those, the runs that followed a link of the step's tracked mail.
+    pub clicked: u64,
     /// Active runs waiting for this step now, whatever the range.
     pub waiting: u64,
 }
@@ -735,6 +759,9 @@ pub struct Sequence {
     pub trigger: SequenceTrigger,
     /// Whether new contacts enroll. Running enrollments go on either way.
     pub enabled: bool,
+    /// Whether step mails carry an open pixel and click-tracking links.
+    /// Contacts who turned tracking off get untracked mail either way.
+    pub tracking: bool,
     /// The steps in order.
     pub steps: Vec<SequenceStep>,
     /// Enrollments by status; only when getting one sequence.
@@ -849,8 +876,11 @@ pub struct AddressExport {
     pub contacts: Vec<Contact>,
     /// Its sequence runs.
     pub enrollments: Vec<Enrollment>,
-    /// Every mail queued or sent to it, test sends included, newest first.
+    /// Every mail queued or sent to it, test sends included, newest first,
+    /// with the first open and click of tracked sequence mail.
     pub deliveries: Vec<MailDelivery>,
+    /// When it turned open and click tracking off on the manage page.
+    pub tracking_off_at: Option<UnixMillis>,
 }
 
 /// What an erase removed.
@@ -862,4 +892,7 @@ pub struct ErasedAddress {
     pub deliveries: u64,
     /// A suppression row was replaced by the hashed record.
     pub suppression: bool,
+    /// Its choice to turn tracking off was deleted. The address can't be
+    /// mailed again, so nothing tracks it.
+    pub tracking_optout: bool,
 }

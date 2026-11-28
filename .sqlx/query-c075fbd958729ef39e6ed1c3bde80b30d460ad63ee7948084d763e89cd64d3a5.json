@@ -1,0 +1,78 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.id AS \"step_id!: StepId\", s.position AS \"position!: i64\", s.subject AS \"subject!: String\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1\n                AND d.kind = 'step' AND d.status IN ('sent', 'failed', 'skipped')\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"reached!: i64\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1\n                AND d.kind = 'step' AND d.status = 'sent'\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"sent!: i64\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1\n                AND d.kind = 'step' AND d.status = 'sent' AND d.opened_at IS NOT NULL\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"opened!: i64\",\n             (SELECT COUNT(*) FROM mailing_enrollments e\n              JOIN mailing_deliveries d ON d.enrollment_id = e.id AND d.step_id = s.id\n              WHERE e.workspace_id = ?1 AND e.sequence_id = ?2 AND d.workspace_id = ?1\n                AND d.kind = 'step' AND d.status = 'sent' AND d.clicked_at IS NOT NULL\n                AND e.created_at >= ?3 AND e.created_at < ?4) AS \"clicked!: i64\"\n           FROM mailing_steps s\n           WHERE s.workspace_id = ?1 AND s.sequence_id = ?2\n           ORDER BY s.position",
+  "describe": {
+    "columns": [
+      {
+        "name": "step_id!: StepId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_steps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "position!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailing_steps",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "subject!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailing_steps",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "name": "reached!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "sent!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "opened!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "clicked!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c075fbd958729ef39e6ed1c3bde80b30d460ad63ee7948084d763e89cd64d3a5"
+}

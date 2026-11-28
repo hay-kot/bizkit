@@ -57,6 +57,7 @@ fn sequence_to_api(row: SequenceRow, steps: Vec<StepRow>) -> anyhow::Result<Sequ
         list_id: row.list_id,
         name: row.name,
         enabled: row.enabled,
+        tracking: row.tracking,
         steps: steps.into_iter().map(step_to_api).collect(),
         enrollments: None,
         created_at: row.created_at,
@@ -210,6 +211,9 @@ pub(crate) struct CreateSequence {
     /// Whether new contacts enroll. Default true.
     #[serde(default)]
     enabled: Option<bool>,
+    /// Whether step mails track opens and clicks. Default false.
+    #[serde(default)]
+    tracking: Option<bool>,
     /// The steps in order.
     #[serde(default)]
     steps: Vec<StepInput>,
@@ -243,6 +247,9 @@ pub(crate) struct UpdateSequence {
     /// Whether new contacts enroll. Running enrollments go on either way.
     #[serde(default)]
     enabled: Option<bool>,
+    /// Whether step mails sent from now on track opens and clicks.
+    #[serde(default)]
+    tracking: Option<bool>,
     /// Replaces the steps. Steps sent the ID they have keep it; steps left
     /// out are deleted; steps without an ID are added.
     #[serde(default)]
@@ -378,6 +385,7 @@ impl Operation for SequencesCreate {
             name: input.name.trim().to_owned(),
             trigger: input.trigger.as_str().to_owned(),
             enabled: input.enabled.unwrap_or(true),
+            tracking: input.tracking.unwrap_or(false),
             created_at: now,
             updated_at: now,
         };
@@ -432,6 +440,9 @@ impl Operation for SequencesUpdate {
         }
         if let Some(enabled) = input.enabled {
             row.enabled = enabled;
+        }
+        if let Some(tracking) = input.tracking {
+            row.tracking = tracking;
         }
         row.updated_at = cx.now();
         store::update_sequence(&mut *tx, &row).await?;

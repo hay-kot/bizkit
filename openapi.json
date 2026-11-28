@@ -12629,6 +12629,13 @@
                     },
                     "description": "The steps in order."
                   },
+                  "tracking": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "Whether step mails track opens and clicks. Default false."
+                  },
                   "trigger": {
                     "$ref": "#/components/schemas/SequenceTrigger",
                     "description": "What enrolls contacts."
@@ -12958,6 +12965,13 @@
                       "$ref": "#/components/schemas/StepInput"
                     },
                     "description": "Replaces the steps. Steps sent the ID they have keep it; steps left\nout are deleted; steps without an ID are added."
+                  },
+                  "tracking": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "Whether step mails sent from now on track opens and clicks."
                   },
                   "trigger": {
                     "oneOf": [
@@ -13438,7 +13452,7 @@
         "tags": [
           "mailing"
         ],
-        "summary": "Count a sequence's runs, step mails, failures, bounces and step reach per UTC day",
+        "summary": "Count a sequence's runs, step mails, opens, clicks, failures, bounces and step reach per UTC day",
         "operationId": "mailing.sequences.report",
         "parameters": [
           {
@@ -16406,6 +16420,91 @@
         }
       }
     },
+    "/m/mailing/public/t/{token}/l/{n}": {
+      "get": {
+        "tags": [
+          "mailing"
+        ],
+        "summary": "Follow a tracked link",
+        "description": "Records the first click (and open) of a tracked sequence mail and redirects to the mail's link `n`. Goes only to links the mail was sent with.",
+        "operationId": "mailing.public.track_click",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "The mail's tracking token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "description": "The link's place in the mail, from 0",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the link's target"
+          },
+          "404": {
+            "description": "The link is unknown",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/m/mailing/public/t/{token}/open": {
+      "get": {
+        "tags": [
+          "mailing"
+        ],
+        "summary": "Record that a tracked mail was opened",
+        "description": "The 1x1 pixel of a tracked sequence mail. Records the first open and answers the image whatever the token, so it says nothing about the token.",
+        "operationId": "mailing.public.track_open",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "The mail's tracking token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pixel",
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/m/mailing/public/unsubscribe": {
       "get": {
         "tags": [
@@ -16891,7 +16990,7 @@
             "items": {
               "$ref": "#/components/schemas/MailDelivery"
             },
-            "description": "Every mail queued or sent to it, test sends included, newest first."
+            "description": "Every mail queued or sent to it, test sends included, newest first,\nwith the first open and click of tracked sequence mail."
           },
           "email": {
             "type": "string",
@@ -16920,6 +17019,17 @@
               {
                 "$ref": "#/components/schemas/Suppression",
                 "description": "Its suppression, when it has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracking_off_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it turned open and click tracking off on the manage page."
               },
               {
                 "type": "null"
@@ -18209,7 +18319,8 @@
         "required": [
           "contacts",
           "deliveries",
-          "suppression"
+          "suppression",
+          "tracking_optout"
         ],
         "properties": {
           "contacts": {
@@ -18227,6 +18338,10 @@
           "suppression": {
             "type": "boolean",
             "description": "A suppression row was replaced by the hashed record."
+          },
+          "tracking_optout": {
+            "type": "boolean",
+            "description": "Its choice to turn tracking off was deleted. The address can't be\nmailed again, so nothing tracks it."
           }
         }
       },
@@ -19581,7 +19696,8 @@
           "status",
           "attempts",
           "resends",
-          "created_at"
+          "created_at",
+          "tracked"
         ],
         "properties": {
           "attempts": {
@@ -19595,6 +19711,17 @@
               {
                 "$ref": "#/components/schemas/BroadcastId",
                 "description": "The broadcast, for broadcast and test sends."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicked_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When a tracked link was first followed. Scanners that follow links\ncount too."
               },
               {
                 "type": "null"
@@ -19664,6 +19791,17 @@
             "$ref": "#/components/schemas/DeliveryKind",
             "description": "What it was for."
           },
+          "opened_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the pixel first loaded. Approximate: mail apps and scanners\nthat load images count as opens."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provider_id": {
             "type": [
               "string",
@@ -19710,6 +19848,10 @@
           "to_email": {
             "type": "string",
             "description": "The recipient."
+          },
+          "tracked": {
+            "type": "boolean",
+            "description": "Whether it went out with an open pixel and click-tracking links."
           }
         }
       },
@@ -21142,6 +21284,7 @@
           "name",
           "trigger",
           "enabled",
+          "tracking",
           "steps",
           "created_at",
           "updated_at"
@@ -21185,6 +21328,10 @@
             },
             "description": "The steps in order."
           },
+          "tracking": {
+            "type": "boolean",
+            "description": "Whether step mails carry an open pixel and click-tracking links.\nContacts who turned tracking off get untracked mail either way."
+          },
           "trigger": {
             "$ref": "#/components/schemas/SequenceTrigger",
             "description": "What enrolls contacts."
@@ -21222,9 +21369,17 @@
           "day",
           "started",
           "sent",
-          "failed"
+          "failed",
+          "opened",
+          "clicked"
         ],
         "properties": {
+          "clicked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the step mails sent that day, those with a followed link since.",
+            "minimum": 0
+          },
           "day": {
             "$ref": "#/components/schemas/Day",
             "description": "The day."
@@ -21233,6 +21388,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Step mails that failed that day.",
+            "minimum": 0
+          },
+          "opened": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the step mails sent that day, those opened since.",
             "minimum": 0
           },
           "sent": {
@@ -21347,13 +21508,22 @@
           "failed",
           "skipped",
           "bounced",
-          "complained"
+          "complained",
+          "tracked",
+          "opened",
+          "clicked"
         ],
         "properties": {
           "bounced": {
             "type": "integer",
             "format": "int64",
             "description": "Of the step mails sent in the range, those the provider reported as\nhard bounces, whenever the report came.",
+            "minimum": 0
+          },
+          "clicked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the tracked step mails sent in the range, those with a followed\nlink, whenever. Scanners that follow links count too.",
             "minimum": 0
           },
           "complained": {
@@ -21366,6 +21536,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Step mails that failed for good, counted on the day they were queued.",
+            "minimum": 0
+          },
+          "opened": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the tracked step mails sent in the range, those opened, whenever.\nApproximate: mail apps and scanners that load images count.",
             "minimum": 0
           },
           "sent": {
@@ -21384,6 +21560,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Runs that started (contacts enrolled).",
+            "minimum": 0
+          },
+          "tracked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the step mails sent in the range, those sent with tracking.",
             "minimum": 0
           }
         }
@@ -21696,9 +21878,23 @@
           "subject",
           "reached",
           "sent",
+          "opened",
+          "clicked",
           "waiting"
         ],
         "properties": {
+          "clicked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, the runs that followed a link of the step's tracked mail.",
+            "minimum": 0
+          },
+          "opened": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, the runs that opened the step's tracked mail.",
+            "minimum": 0
+          },
           "position": {
             "type": "integer",
             "format": "int32",

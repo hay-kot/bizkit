@@ -127,6 +127,23 @@ impl LastStep {
     }
 }
 
+/// Marks a sent step mail tracked, with an open for two in three and a
+/// click for one in three, picked by `n` so the seed is the same each run.
+/// The seeded mails have no links to follow.
+fn track(delivery: &mut DeliveryRow, n: usize, at: UnixMillis) {
+    if delivery.status != DeliveryStatus::Sent.as_str() {
+        return;
+    }
+    delivery.track_token = Some(random_token());
+    delivery.track_links = Some("[]".to_owned());
+    if !n.is_multiple_of(3) {
+        delivery.opened_at = Some(at.plus(Duration::from_hours(2)));
+    }
+    if n % 3 == 1 {
+        delivery.clicked_at = Some(at.plus(Duration::from_hours(3)));
+    }
+}
+
 fn days_ago(now: UnixMillis, days: u64) -> UnixMillis {
     now.minus(Duration::from_hours(24 * days))
 }
@@ -435,6 +452,10 @@ fn sent_delivery(
         provider_id: None,
         event: None,
         event_at: None,
+        track_token: None,
+        track_links: None,
+        opened_at: None,
+        clicked_at: None,
     }
 }
 
@@ -454,6 +475,7 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
         name: SEQUENCE.to_owned(),
         trigger: SequenceTrigger::OnJoin.as_str().to_owned(),
         enabled: true,
+        tracking: true,
         created_at: created,
         updated_at: created,
     };
@@ -505,6 +527,7 @@ async fn seed_sequence(tx: &mut WriteTx, list: &ListRow, now: UnixMillis) -> any
             if index + 1 == reached {
                 last.apply(&mut delivery, at);
             }
+            track(&mut delivery, index + email.len(), at);
             store::insert_delivery(&mut **tx, &delivery).await?;
         }
         let ended = EnrollmentRow { updated_at: at, ..enrollment };

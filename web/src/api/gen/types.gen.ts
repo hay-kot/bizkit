@@ -28,7 +28,8 @@ export type AddressExport = {
      */
     contacts: Array<Contact>;
     /**
-     * Every mail queued or sent to it, test sends included, newest first.
+     * Every mail queued or sent to it, test sends included, newest first,
+     * with the first open and click of tracked sequence mail.
      */
     deliveries: Array<MailDelivery>;
     /**
@@ -48,6 +49,7 @@ export type AddressExport = {
      */
     lists: Array<AddressList>;
     suppression?: Suppression | null;
+    tracking_off_at?: Timestamp | null;
 };
 
 /**
@@ -824,6 +826,11 @@ export type ErasedAddress = {
      * A suppression row was replaced by the hashed record.
      */
     suppression: boolean;
+    /**
+     * Its choice to turn tracking off was deleted. The address can't be
+     * mailed again, so nothing tracks it.
+     */
+    tracking_optout: boolean;
 };
 
 /**
@@ -1626,6 +1633,7 @@ export type MailDelivery = {
      */
     attempts: number;
     broadcast_id?: BroadcastId | null;
+    clicked_at?: Timestamp | null;
     contact_id?: ContactId | null;
     /**
      * When it was queued.
@@ -1646,6 +1654,7 @@ export type MailDelivery = {
      * What it was for.
      */
     kind: DeliveryKind;
+    opened_at?: Timestamp | null;
     /**
      * The provider's message ID, or the `Message-ID` bizkit set.
      */
@@ -1668,6 +1677,10 @@ export type MailDelivery = {
      * The recipient.
      */
     to_email: string;
+    /**
+     * Whether it went out with an open pixel and click-tracking links.
+     */
+    tracked: boolean;
 };
 
 /**
@@ -2625,6 +2638,11 @@ export type Sequence = {
      */
     steps: Array<SequenceStep>;
     /**
+     * Whether step mails carry an open pixel and click-tracking links.
+     * Contacts who turned tracking off get untracked mail either way.
+     */
+    tracking: boolean;
+    /**
      * What enrolls contacts.
      */
     trigger: SequenceTrigger;
@@ -2651,6 +2669,10 @@ export type SequenceList = {
  */
 export type SequencePoint = {
     /**
+     * Of the step mails sent that day, those with a followed link since.
+     */
+    clicked: number;
+    /**
      * The day.
      */
     day: Day;
@@ -2658,6 +2680,10 @@ export type SequencePoint = {
      * Step mails that failed that day.
      */
     failed: number;
+    /**
+     * Of the step mails sent that day, those opened since.
+     */
+    opened: number;
     /**
      * Step mails sent that day.
      */
@@ -2735,6 +2761,11 @@ export type SequenceTotals = {
      */
     bounced: number;
     /**
+     * Of the tracked step mails sent in the range, those with a followed
+     * link, whenever. Scanners that follow links count too.
+     */
+    clicked: number;
+    /**
      * Of the step mails sent in the range, those the recipient marked as spam.
      */
     complained: number;
@@ -2742,6 +2773,11 @@ export type SequenceTotals = {
      * Step mails that failed for good, counted on the day they were queued.
      */
     failed: number;
+    /**
+     * Of the tracked step mails sent in the range, those opened, whenever.
+     * Approximate: mail apps and scanners that load images count.
+     */
+    opened: number;
     /**
      * Step mails sent.
      */
@@ -2755,6 +2791,10 @@ export type SequenceTotals = {
      * Runs that started (contacts enrolled).
      */
     started: number;
+    /**
+     * Of the step mails sent in the range, those sent with tracking.
+     */
+    tracked: number;
 };
 
 /**
@@ -2969,6 +3009,14 @@ export type StepInput = {
  * How far the runs started in a range got through one step.
  */
 export type StepReach = {
+    /**
+     * Of those, the runs that followed a link of the step's tracked mail.
+     */
+    clicked: number;
+    /**
+     * Of those, the runs that opened the step's tracked mail.
+     */
+    opened: number;
     /**
      * Its place in the sequence, from 0.
      */
@@ -9397,6 +9445,10 @@ export type MailingSequencesCreateData = {
          */
         steps?: Array<StepInput>;
         /**
+         * Whether step mails track opens and clicks. Default false.
+         */
+        tracking?: boolean | null;
+        /**
          * What enrolls contacts.
          */
         trigger: SequenceTrigger;
@@ -9560,6 +9612,10 @@ export type MailingSequencesUpdateData = {
          * out are deleted; steps without an ID are added.
          */
         steps?: Array<StepInput> | null;
+        /**
+         * Whether step mails sent from now on track opens and clicks.
+         */
+        tracking?: boolean | null;
         trigger?: SequenceTrigger | null;
     };
     path: {
@@ -11308,6 +11364,52 @@ export type MailingPublicManageResponses = {
 };
 
 export type MailingPublicManageResponse = MailingPublicManageResponses[keyof MailingPublicManageResponses];
+
+export type MailingPublicTrackClickData = {
+    body?: never;
+    path: {
+        /**
+         * The mail's tracking token
+         */
+        token: string;
+        /**
+         * The link's place in the mail, from 0
+         */
+        n: number;
+    };
+    query?: never;
+    url: '/m/mailing/public/t/{token}/l/{n}';
+};
+
+export type MailingPublicTrackClickErrors = {
+    /**
+     * The link is unknown
+     */
+    404: string;
+};
+
+export type MailingPublicTrackClickError = MailingPublicTrackClickErrors[keyof MailingPublicTrackClickErrors];
+
+export type MailingPublicTrackOpenData = {
+    body?: never;
+    path: {
+        /**
+         * The mail's tracking token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/m/mailing/public/t/{token}/open';
+};
+
+export type MailingPublicTrackOpenResponses = {
+    /**
+     * The pixel
+     */
+    200: Array<number>;
+};
+
+export type MailingPublicTrackOpenResponse = MailingPublicTrackOpenResponses[keyof MailingPublicTrackOpenResponses];
 
 export type MailingPublicUnsubscribePageData = {
     body?: never;

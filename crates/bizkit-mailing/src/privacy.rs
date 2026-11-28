@@ -91,6 +91,9 @@ pub(crate) async fn export(
     let erased = suppress::erased(&mut *conn, workspace_id, email)
         .await
         .context("checking for an erasure")?;
+    let tracking_off_at = store::tracking_optout_at(&mut *conn, workspace_id, email)
+        .await
+        .context("loading the address's tracking choice")?;
     Ok(AddressExport {
         email: email.to_owned(),
         erased,
@@ -99,6 +102,7 @@ pub(crate) async fn export(
         contacts,
         enrollments,
         deliveries,
+        tracking_off_at,
     })
 }
 
@@ -120,13 +124,16 @@ pub(crate) async fn erase(
     let suppression = store::delete_suppression(&mut **tx, workspace_id, email)
         .await
         .context("deleting the address's suppression")?;
+    let tracking_optout = store::delete_tracking_optout(&mut **tx, workspace_id, email)
+        .await
+        .context("deleting the address's tracking choice")?;
     store::redact_pause_reasons(&mut **tx, workspace_id, email, REDACTED_PAUSE)
         .await
         .context("redacting pause reasons")?;
     store::insert_erasure(&mut **tx, workspace_id, &erasure_hash(workspace_id, email), now)
         .await
         .context("recording the erasure")?;
-    Ok(ErasedAddress { contacts, deliveries, suppression })
+    Ok(ErasedAddress { contacts, deliveries, suppression, tracking_optout })
 }
 
 struct AddressesExport;

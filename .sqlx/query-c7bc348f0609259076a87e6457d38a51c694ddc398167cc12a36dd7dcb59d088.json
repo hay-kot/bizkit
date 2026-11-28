@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO mailing_tracking_optouts (workspace_id, email, created_at)\n         VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "c7bc348f0609259076a87e6457d38a51c694ddc398167cc12a36dd7dcb59d088"
+}

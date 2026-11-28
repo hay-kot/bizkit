@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE mailing_deliveries SET opened_at = ?3\n         WHERE workspace_id = ?1 AND id = ?2 AND opened_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1b45afbb4bbb494a04f8905f4bc7d07a8a7cea21cff74ff81e7a9aec0b6dd185"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE mailing_deliveries SET status = ?, error = ?, attempts = ?, sent_at = ?,\n           provider_id = ?, track_token = ?, track_links = ?\n         WHERE workspace_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "d8bd38edf8c0fcfd6e14863288c853ab2e78fdb606b680c4f764042752273722"
+}

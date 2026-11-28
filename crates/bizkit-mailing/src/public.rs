@@ -63,6 +63,7 @@ pub(crate) fn router() -> Router {
         .route("/events/mailgun", post(crate::events::mailgun))
         .route("/events/mailgun/{workspace_id}", post(crate::events::mailgun_workspace))
         .merge(crate::archive::router())
+        .merge(crate::track::router())
 }
 
 /// The token a link carries.
@@ -382,24 +383,41 @@ fn manage_expired() -> Response {
 }
 
 /// The manage page for the rows `rows`, with `notice` on top.
-fn manage_view(
-    token: &str,
-    email: &str,
-    rows: &[AddressContactRow],
-    notice: Option<&str>,
-) -> Response {
-    match manage_body(token, email, rows, notice) {
+fn manage_view(page_data: &ManagePage<'_>) -> Response {
+    match manage_body(page_data) {
         Ok(body) => page(StatusCode::OK, "Your subscriptions", &body),
         Err(err) => failed(&err.into()),
     }
 }
 
-fn manage_body(
-    token: &str,
-    email: &str,
-    rows: &[AddressContactRow],
-    notice: Option<&str>,
-) -> Result<String, std::fmt::Error> {
+/// What the manage page shows.
+struct ManagePage<'a> {
+    token: &'a str,
+    email: &'a str,
+    rows: &'a [AddressContactRow],
+    /// Whether the address turned open and click tracking off.
+    untracked: bool,
+    notice: Option<&'a str>,
+}
+
+impl<'a> ManagePage<'a> {
+    async fn load(
+        conn: &mut sqlx::SqliteConnection,
+        token: &'a str,
+        contact: &'a crate::store::ContactRow,
+        rows: &'a [AddressContactRow],
+        notice: Option<&'a str>,
+    ) -> anyhow::Result<Self> {
+        let untracked =
+            crate::store::tracking_opted_out(&mut *conn, contact.workspace_id, &contact.email)
+                .await
+                .context("loading the tracking choice")?;
+        Ok(Self { token, email: &contact.email, rows, untracked, notice })
+    }
+}
+
+fn manage_body(page_data: &ManagePage<'_>) -> Result<String, std::fmt::Error> {
+    let ManagePage { token, email, rows, untracked, notice } = *page_data;
     let mut body = String::new();
     if let Some(notice) = notice {
         write!(body, "<p><strong>{}</strong></p>", escape(notice))?;
@@ -444,7 +462,33 @@ fn manage_body(
     if !gone.is_empty() {
         write!(body, "<ul>{gone}</ul>")?;
     }
+    tracking_form(&mut body, token, untracked)?;
     Ok(body)
+}
+
+/// The open and click tracking choice. Some sequence mail counts opens
+/// with an image and clicks through redirect links; this turns that off
+/// for the address in the whole workspace.
+fn tracking_form(body: &mut String, token: &str, untracked: bool) -> std::fmt::Result {
+    let mut target = String::from("manage?");
+    target.push_str(
+        &url::form_urlencoded::Serializer::new(String::new()).append_pair("t", token).finish(),
+    );
+    let (state, value, label) = if untracked {
+        ("Opens and clicks of our mail to you are not tracked.", "on", "Allow tracking")
+    } else {
+        (
+            "Some of our mail notes when you open it or follow a link.",
+            "off",
+            "Don't track my opens and clicks",
+        )
+    };
+    write!(
+        body,
+        "<h2>Tracking</h2><p>{state}</p><form method=\"post\" action=\"{}\">\
+         <button type=\"submit\" name=\"track\" value=\"{value}\">{label}</button></form>",
+        escape(&target)
+    )
 }
 
 async fn manage_page(
@@ -459,7 +503,8 @@ async fn manage_page(
             Verified::Invalid => return Ok(invalid()),
         };
         let rows = manage::rows(&mut conn, &contact).await?;
-        anyhow::Ok(manage_view(&token.t, &contact.email, &rows, None))
+        let view = ManagePage::load(&mut conn, &token.t, &contact, &rows, None).await?;
+        anyhow::Ok(manage_view(&view))
     }
     .await;
     result.unwrap_or_else(|err| failed(&err))
@@ -472,6 +517,7 @@ fn change(body: &[u8]) -> Change {
     for (name, value) in url::form_urlencoded::parse(body) {
         match (name.as_ref(), value.parse::<ListId>()) {
             ("all", _) if value == "1" => return Change::All,
+            ("track", _) => return Change::Tracking { on: value == "on" },
             ("shown", Ok(id)) => {
                 shown.insert(id);
             }
@@ -500,8 +546,10 @@ async fn manage_post(
         };
         manage::apply(&mut tx, &contact, &change, now).await?;
         let rows = manage::rows(&mut tx, &contact).await?;
+        let view = ManagePage::load(&mut tx, &token.t, &contact, &rows, Some("Saved.")).await?;
+        let response = manage_view(&view);
         tx.commit().await?;
-        anyhow::Ok(manage_view(&token.t, &contact.email, &rows, Some("Saved.")))
+        anyhow::Ok(response)
     }
     .await;
     result.unwrap_or_else(|err| failed(&err))
