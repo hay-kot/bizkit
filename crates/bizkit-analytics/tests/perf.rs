@@ -14,9 +14,12 @@ mod perf {
     const EVENTS: i64 = 1_000_000;
     const DAYS: i64 = 90;
     const BUDGET: Duration = Duration::from_millis(500);
-    /// Insights over all 90 days read three times the events; a breakdown
-    /// took about 650 ms before it had points.
+    /// Insights over all 90 days read three times the events of the month
+    /// the dashboard budget covers.
     const QUARTER_BUDGET: Duration = Duration::from_millis(900);
+    /// A share breakdown also reads every event in the range, whatever
+    /// its name, for each day's active people.
+    const SHARE_BUDGET: Duration = Duration::from_millis(700);
 
     #[tokio::test]
     #[ignore = "slow; run with mise run analytics:perf"]
@@ -114,7 +117,7 @@ mod perf {
         let cases = [
             ("total by variant, 90 days", quarter, QUARTER_BUDGET, "total", "property", "variant"),
             ("users by variant, 90 days", quarter, QUARTER_BUDGET, "users", "property", "variant"),
-            ("share by variant", month, BUDGET, "share", "property", "variant"),
+            ("share by variant", month, SHARE_BUDGET, "share", "property", "variant"),
             ("total by trait plan", month, BUDGET, "total", "trait", "plan"),
         ];
         let path = format!("{base}/insights/query");

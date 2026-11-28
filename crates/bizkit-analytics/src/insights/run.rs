@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use bizkit_core::time::UnixMillis;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use super::query::{
     BreakdownBy, BreakdownSource, InsightKind, InsightPoint, InsightQuery, InsightResult,
@@ -90,14 +90,19 @@ pub(crate) async fn run(
         event: query.event.as_deref().unwrap_or_default(),
         filters: encode_filters(&query.filters),
     };
+    // One read transaction, so every read of a result sees one snapshot,
+    // even while the buffered writer commits: a share per bucket must not
+    // divide people of one snapshot by active people of another.
+    let mut tx = pool.begin().await?;
+    let db = &mut *tx;
     match (query.kind, query.measure(), &query.breakdown) {
-        (InsightKind::People, _, None) => people_count(pool, &ask).await,
-        (InsightKind::People, _, Some(by)) => people_breakdown(pool, &ask, by).await,
-        (InsightKind::Events, Measure::PerUser, _) => distribution(pool, &ask, range).await,
-        (InsightKind::Events, Measure::Share, None) => share_series(pool, &ask, range).await,
-        (InsightKind::Events, measure, None) => series(pool, &ask, range, measure).await,
+        (InsightKind::People, _, None) => people_count(db, &ask).await,
+        (InsightKind::People, _, Some(by)) => people_breakdown(db, &ask, by).await,
+        (InsightKind::Events, Measure::PerUser, _) => distribution(db, &ask, range).await,
+        (InsightKind::Events, Measure::Share, None) => share_series(db, &ask, range).await,
+        (InsightKind::Events, measure, None) => series(db, &ask, range, measure).await,
         (InsightKind::Events, measure, Some(by)) => {
-            events_breakdown(pool, &ask, range, measure, by).await
+            events_breakdown(db, &ask, range, measure, by).await
         }
     }
 }
@@ -112,7 +117,7 @@ fn ratio(part: i64, whole: i64) -> f64 {
 
 /// Matching events and distinct people per bucket, and over the range.
 async fn series(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     range: Range,
     measure: Measure,
@@ -153,9 +158,9 @@ async fn series(
         ask.event,
         ask.filters,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *db)
     .await?;
-    let (total, users) = totals(pool, ask).await?;
+    let (total, users) = totals(&mut *db, ask).await?;
     let points = range
         .starts()
         .into_iter()
@@ -178,7 +183,7 @@ async fn series(
 }
 
 /// Matching events and distinct people over the range.
-async fn totals(pool: &SqlitePool, ask: &Ask<'_>) -> sqlx::Result<(i64, i64)> {
+async fn totals(db: &mut SqliteConnection, ask: &Ask<'_>) -> sqlx::Result<(i64, i64)> {
     let row = sqlx::query!(
         r#"SELECT COUNT(*) AS "count!: i64", COUNT(DISTINCT person) AS "users!: i64"
            FROM analytics_events e
@@ -208,7 +213,7 @@ async fn totals(pool: &SqlitePool, ask: &Ask<'_>) -> sqlx::Result<(i64, i64)> {
         ask.event,
         ask.filters,
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *db)
     .await?;
     Ok((row.count, row.users))
 }
@@ -229,7 +234,11 @@ impl ShareRow {
 
 /// One scan fills a row per person and bucket; SQL counts it twice, by
 /// bucket and over the range, and only those counts come back.
-async fn share_rows(pool: &SqlitePool, ask: &Ask<'_>, range: Range) -> sqlx::Result<Vec<ShareRow>> {
+async fn share_rows(
+    db: &mut SqliteConnection,
+    ask: &Ask<'_>,
+    range: Range,
+) -> sqlx::Result<Vec<ShareRow>> {
     let (origin, bucket) = (range.from.start(), range.bucket_ms());
     sqlx::query_as!(
         ShareRow,
@@ -272,17 +281,17 @@ async fn share_rows(pool: &SqlitePool, ask: &Ask<'_>, range: Range) -> sqlx::Res
         ask.from,
         ask.to,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *db)
     .await
 }
 
 /// The share of active people who did it, per bucket and over the range.
 async fn share_series(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     range: Range,
 ) -> sqlx::Result<InsightResult> {
-    let rows = share_rows(pool, ask, range).await?;
+    let rows = share_rows(&mut *db, ask, range).await?;
     let (users, active) = ShareRow::of_range(&rows);
     let points = range
         .starts()
@@ -304,7 +313,7 @@ async fn share_series(
 
 /// People with a stored ID by how many times they did it.
 async fn distribution(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     range: Range,
 ) -> sqlx::Result<InsightResult> {
@@ -341,7 +350,7 @@ async fn distribution(
         ask.event,
         ask.filters,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *db)
     .await?;
     let buckets = (1..=TIMES_CAP)
         .map(|times| TimesBucket {
@@ -416,17 +425,14 @@ fn row_points(
 /// Events split by a property or the person's trait, over the range and
 /// per bucket.
 async fn events_breakdown(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     range: Range,
     measure: Measure,
     by: &BreakdownBy,
 ) -> sqlx::Result<InsightResult> {
-    // Two reads on two of the file's reader connections at once.
-    let (groups, (value, active, shares)) = futures::try_join!(
-        breakdown_groups(pool, ask, range, measure, by),
-        breakdown_value(pool, ask, range, measure),
-    )?;
+    let groups = breakdown_groups(&mut *db, ask, range, measure, by).await?;
+    let (value, active, shares) = breakdown_value(&mut *db, ask, range, measure).await?;
     let (ranged, bucketed): (Vec<_>, Vec<_>) =
         groups.into_iter().partition(|group| group.start.is_none());
     let active_at =
@@ -457,17 +463,17 @@ async fn events_breakdown(
 /// A breakdown's measure over everything matched, its active people for
 /// `share`, and the share rows for each bucket's active people.
 async fn breakdown_value(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     range: Range,
     measure: Measure,
 ) -> sqlx::Result<(f64, Option<i64>, Vec<ShareRow>)> {
     if measure == Measure::Share {
-        let shares = share_rows(pool, ask, range).await?;
+        let shares = share_rows(&mut *db, ask, range).await?;
         let (users, active) = ShareRow::of_range(&shares);
         return Ok((ratio(users, active), Some(active), shares));
     }
-    let (total, users) = totals(pool, ask).await?;
+    let (total, users) = totals(&mut *db, ask).await?;
     Ok((as_f64(if measure == Measure::Total { total } else { users }), None, Vec::new()))
 }
 
@@ -485,7 +491,7 @@ fn measure_of(measure: Measure, group: &Grouped, active: Option<i64>) -> f64 {
 /// both halves of the union read it: inlined, SQLite builds it twice and
 /// the query takes half as long again.
 async fn breakdown_groups(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     range: Range,
     measure: Measure,
@@ -563,12 +569,12 @@ async fn breakdown_groups(
         by_events,
         TOP_VALUES,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *db)
     .await
 }
 
 /// People matching the trait filters, and everyone known.
-async fn people_count(pool: &SqlitePool, ask: &Ask<'_>) -> sqlx::Result<InsightResult> {
+async fn people_count(db: &mut SqliteConnection, ask: &Ask<'_>) -> sqlx::Result<InsightResult> {
     let row = sqlx::query!(
         r#"SELECT COUNT(*) AS "known!: i64",
                   COALESCE(SUM(NOT EXISTS (SELECT 1 FROM json_each(?) f WHERE NOT (
@@ -595,14 +601,14 @@ async fn people_count(pool: &SqlitePool, ask: &Ask<'_>) -> sqlx::Result<InsightR
         ask.scope.workspace_id,
         ask.scope.project_id,
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *db)
     .await?;
     Ok(InsightResult::Count { people: row.people, known: row.known })
 }
 
 /// Matching people split by a trait.
 async fn people_breakdown(
-    pool: &SqlitePool,
+    db: &mut SqliteConnection,
     ask: &Ask<'_>,
     by: &BreakdownBy,
 ) -> sqlx::Result<InsightResult> {
@@ -643,7 +649,7 @@ async fn people_breakdown(
         ask.filters,
         TOP_VALUES,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *db)
     .await?;
     let grouped: Vec<Grouped> = found
         .into_iter()
@@ -656,7 +662,7 @@ async fn people_breakdown(
         })
         .collect();
     let matched = grouped.iter().map(|group| group.count).sum();
-    let known = known_people(pool, ask.scope).await?;
+    let known = known_people(&mut *db, ask.scope).await?;
     let (rows, other) = split_rows(grouped, |group| as_f64(group.count));
     Ok(InsightResult::Breakdown {
         measure: None,
@@ -669,12 +675,12 @@ async fn people_breakdown(
     })
 }
 
-async fn known_people(pool: &SqlitePool, scope: Scope) -> sqlx::Result<i64> {
+async fn known_people(db: &mut SqliteConnection, scope: Scope) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "n!: i64" FROM analytics_people WHERE workspace_id = ? AND project_id = ?"#,
         scope.workspace_id,
         scope.project_id,
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *db)
     .await
 }

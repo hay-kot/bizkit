@@ -125,9 +125,12 @@ type BreakdownResult = Extract<InsightResult, { view: 'breakdown' }>
 /** A breakdown's values over time: a series per row, then Other. */
 function breakdownChart(result: BreakdownResult, now: number): InsightView['chart'] {
   const interval = result.interval
-  const first = result.rows[0] ?? result.other
-  if (!interval || !first?.points) return undefined
+  if (!interval) return undefined
   const share = result.measure === 'share'
+  const stacked = result.measure === 'total'
+  const first = result.rows[0] ?? result.other
+  // Nothing matched: the chart says so rather than drawing nothing.
+  if (!first?.points) return { series: [], points: [], stacked }
   const rows = [...result.rows, ...(result.other ? [result.other] : [])]
   const { kept, partialFrom } = startedBuckets(
     first.points.map((point) => point.start),
@@ -136,10 +139,15 @@ function breakdownChart(result: BreakdownResult, now: number): InsightView['char
   )
   const hourly = interval === 'hour'
   return {
-    series: rows.map((row, at): ChartSeries => {
+    series: rows.map((row): ChartSeries => {
       const other = row === result.other
       return {
-        key: other ? 'other' : `${at}:${row.value ?? ''}`,
+        // By value, not rank, so a hidden value stays hidden when a refetch reorders them.
+        key: other
+          ? 'other'
+          : row.value === null || row.value === undefined
+            ? 'unset'
+            : `v:${row.value}`,
         name: other ? 'Other' : (row.value ?? NOT_SET),
         tone: other ? 'other' : row.value === null || row.value === undefined ? 'unset' : 'primary',
         unit: share ? '%' : undefined,
@@ -154,7 +162,7 @@ function breakdownChart(result: BreakdownResult, now: number): InsightView['char
       }),
     })),
     partialFrom,
-    stacked: result.measure === 'total',
+    stacked,
   }
 }
 

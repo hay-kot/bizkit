@@ -323,8 +323,8 @@ describe('breakdown over time', () => {
     const chart = insightView(result('total'), NOW).chart
     expect(chart?.stacked).toBe(true)
     expect(chart?.series.map((s) => [s.key, s.name, s.tone])).toEqual([
-      ['0:pro', 'pro', 'primary'],
-      ['1:', '(not set)', 'unset'],
+      ['v:pro', 'pro', 'primary'],
+      ['unset', '(not set)', 'unset'],
       ['other', 'Other', 'other'],
     ])
     // Jan 11 starts after NOW, Jan 10 is still open.
@@ -343,6 +343,11 @@ describe('breakdown over time', () => {
     expect(chart?.stacked).toBe(false)
     expect(chart?.series[0]?.unit).toBe('%')
     expect(chart?.points[0]?.values[0]).toBe(25)
+  })
+
+  it('draws an empty chart when nothing matched', () => {
+    const empty = insightView({ ...result('total'), rows: [], other: undefined }, NOW)
+    expect(empty.chart).toEqual({ series: [], points: [], stacked: true })
   })
 
   it('has no chart for a people breakdown', () => {
