@@ -1,3 +1,5 @@
+import type { Interval } from '@/queries/analytics'
+
 /**
  * Round axis ticks from 0 up to at least `max`: steps of 1, 2 or 5 times a
  * power of ten, about `count` of them. A max of 0 gives `[0, 1]` so the
@@ -123,17 +125,36 @@ export function barPath(
   ].join(' ')
 }
 
+const HOUR_MS = 3_600_000
+const DAY_MS = 86_400_000
+
+/** When a bucket that starts at `start` ends (ms): a month by the UTC calendar. */
+export function bucketEnd(start: string, interval: Interval): number {
+  const at = Date.parse(start)
+  switch (interval) {
+    case 'hour':
+      return at + HOUR_MS
+    case 'day':
+      return at + DAY_MS
+    case 'week':
+      return at + 7 * DAY_MS
+    case 'month': {
+      const day = new Date(at)
+      return Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1)
+    }
+  }
+}
+
 /**
- * The index of the first bucket that hasn't ended at `now`: its start plus
- * `intervalMs` is after `now`. Undefined when every bucket has ended.
- * `starts` are ISO times in order; dropping buckets that haven't begun is
- * the caller's job.
+ * The index of the first bucket that hasn't ended at `now`. Undefined when
+ * every bucket has ended. `starts` are ISO times in order; dropping
+ * buckets that haven't begun is the caller's job.
  */
 export function openFrom(
   starts: readonly string[],
-  intervalMs: number,
+  interval: Interval,
   now: number,
 ): number | undefined {
-  const index = starts.findIndex((start) => Date.parse(start) + intervalMs > now)
+  const index = starts.findIndex((start) => bucketEnd(start, interval) > now)
   return index === -1 ? undefined : index
 }

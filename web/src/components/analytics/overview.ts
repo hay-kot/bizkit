@@ -15,8 +15,6 @@ export const METRICS: Record<OverviewMetric, { label: string; description: strin
   pageviews: { label: 'Pageviews', description: 'Pages viewed in each period.' },
 }
 
-const INTERVAL_MS = { hour: 3_600_000, day: 86_400_000 }
-
 /**
  * The points that have begun at `now`, and the index of the one still
  * running. Buckets still ahead would plot as zeros, so the series stops at now.
@@ -25,7 +23,7 @@ function begun(summary: Summary, now: number) {
   const points = summary.series.filter((point) => Date.parse(point.start) < now)
   const partialFrom = openFrom(
     points.map((point) => point.start),
-    INTERVAL_MS[summary.interval],
+    summary.interval,
     now,
   )
   return { points, partialFrom }

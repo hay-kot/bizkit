@@ -3,8 +3,6 @@ import type { StatTile } from '@/components/ui/StatTiles.vue'
 import { openFrom } from '@/lib/chart'
 import type { SequenceReport, SequenceTotals } from '@/queries/mailing'
 
-const DAY_MS = 86_400_000
-
 /** Why bounce and complaint rates can't be known for the workspace. */
 export const EVENTS_UNAVAILABLE =
   "Bounces and complaints come from Mailgun's event webhook, and no signing key is set for this workspace's mail."
@@ -27,7 +25,7 @@ function begun(report: SequenceReport, now: number) {
   const points = report.series.filter((point) => Date.parse(startOf(point.day)) < now)
   const partialFrom = openFrom(
     points.map((point) => startOf(point.day)),
-    DAY_MS,
+    'day',
     now,
   )
   return { points, partialFrom }

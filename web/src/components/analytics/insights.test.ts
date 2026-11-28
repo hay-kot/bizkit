@@ -29,6 +29,15 @@ describe('insight drafts', () => {
     expect(isRunnable({ ...draft, event: 'signup' })).toBe(true)
   })
 
+  it('send an interval only for results with time', () => {
+    const weekly = { ...emptyInsight(), event: 'signup', interval: 'week' as const }
+    expect(queryOf(weekly).interval).toBe('week')
+    expect(queryOf({ ...weekly, measure: 'per_user' }).interval).toBeUndefined()
+    expect(queryOf({ ...weekly, kind: 'people' }).interval).toBeUndefined()
+    expect(queryOf({ ...weekly, interval: '' })).not.toHaveProperty('interval')
+    expect(draftOf({ kind: 'events', event: 'signup', interval: 'month' }).interval).toBe('month')
+  })
+
   it('send numbers for gt and lt, text for is as typed, and drop empty filters', () => {
     const draft = {
       ...emptyInsight(),
@@ -200,6 +209,44 @@ describe('insight views', () => {
     const next = insightView(series, Date.parse('2026-01-11T00:00:01Z'))
     expect(next.chart?.points).toHaveLength(3)
     expect(next.chart?.partialFrom).toBe(2)
+  })
+
+  it('label weeks by their Monday, months by name, and hours over days with the day', () => {
+    const series = (interval: 'week' | 'month' | 'hour', starts: string[]) =>
+      insightView(
+        {
+          view: 'series',
+          measure: 'total',
+          interval,
+          value: 0,
+          points: starts.map((start) => ({ start, value: 0 })),
+        },
+        Date.parse('2027-01-01T00:00:00Z'),
+      ).chart?.points.map((point) => point.label)
+    expect(series('week', ['2025-12-29T00:00:00Z'])).toEqual(['Dec 29'])
+    expect(series('month', ['2026-02-01T00:00:00Z'])).toEqual(['Feb 2026'])
+    const hours = Array.from({ length: 48 }, (_, n) =>
+      new Date(Date.parse('2026-01-01T00:00:00Z') + n * 3_600_000).toISOString(),
+    )
+    expect(series('hour', hours)?.[25]).toBe('Jan 2 01:00 UTC')
+  })
+
+  it('keep a month open until the next one starts', () => {
+    const view = insightView(
+      {
+        view: 'series',
+        measure: 'total',
+        interval: 'month',
+        value: 1,
+        points: [
+          { start: '2025-12-01T00:00:00Z', value: 1 },
+          { start: '2026-01-01T00:00:00Z', value: 0 },
+        ],
+      },
+      NOW,
+    )
+    expect(view.chart?.points).toHaveLength(2)
+    expect(view.chart?.partialFrom).toBe(1)
   })
 
   it('mark the first hour open just after midnight', () => {

@@ -5,8 +5,15 @@ import { computed, ref, shallowRef } from 'vue'
 
 import JsonEditor from '@/components/ui/JsonEditor.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
-import type { DateRange } from '@/lib/range'
-import { type InsightDisplay, type InsightQuery, useInsightResult } from '@/queries/analytics'
+import Select, { type SelectOption } from '@/components/ui/Select.vue'
+import { type DateRange, rangeLength } from '@/lib/range'
+import {
+  type InsightDisplay,
+  type InsightQuery,
+  type Interval,
+  MAX_HOURLY_DAYS,
+  useInsightResult,
+} from '@/queries/analytics'
 
 import {
   builderOfCode,
@@ -16,7 +23,7 @@ import {
   runOfCode,
 } from './insightCode'
 import InsightControls from './InsightControls.vue'
-import { isRunnable, queryOf } from './insightDraft'
+import { hasTime, isRunnable, queryOf } from './insightDraft'
 import InsightResultView from './InsightResultView.vue'
 import { useInsightTrend } from './insightTrend'
 import {
@@ -56,6 +63,37 @@ const code = computed({
     notice.value = ''
     editor.value = { ...editor.value, code: value }
   },
+})
+
+type IntervalChoice = Interval | 'auto'
+const INTERVALS: SelectOption<IntervalChoice>[] = [
+  { value: 'auto', label: 'Auto', description: 'By the range: hours, days, weeks or months' },
+  { value: 'hour', label: 'Hourly' },
+  { value: 'day', label: 'Daily' },
+  { value: 'week', label: 'Weekly', description: 'Monday to Sunday, UTC' },
+  { value: 'month', label: 'Monthly' },
+]
+const hourly = computed(() => rangeLength(range.value) <= MAX_HOURLY_DAYS)
+// Auto names what the server picked, so the chart's buckets aren't a guess.
+const intervals = computed(() => {
+  const data = result.data.value
+  const picked = data && 'interval' in data ? data.interval : undefined
+  const pickedLabel = INTERVALS.find((option) => option.value === picked)?.label
+  return INTERVALS.filter((option) => hourly.value || option.value !== 'hour').map((option) =>
+    option.value === 'auto' && pickedLabel && interval.value === 'auto'
+      ? { ...option, label: `Auto (${pickedLabel.toLowerCase()})` }
+      : option,
+  )
+})
+// An hourly draft on a longer range runs on the server's pick (fitInterval),
+// so the picker says Auto rather than a choice that isn't drawn.
+const interval = computed({
+  get: (): IntervalChoice => {
+    const picked = editor.value.draft.interval
+    return !picked || (picked === 'hour' && !hourly.value) ? 'auto' : picked
+  },
+  set: (value: IntervalChoice) =>
+    (draft.value = { ...draft.value, interval: value === 'auto' ? '' : value }),
 })
 
 const TYPING_PAUSE_MS = 300
@@ -150,6 +188,13 @@ const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !==
 
 <template>
   <RangeToolbar v-model:range="range" :today="today">
+    <Select
+      v-if="editor.mode === 'builder' && hasTime(draft)"
+      v-model="interval"
+      :options="intervals"
+      label="Interval"
+      size="toolbar"
+    />
     <SegmentedControl v-model="mode" :options="MODES" label="Query editor" class="ml-auto" />
   </RangeToolbar>
   <p v-if="notice" role="alert" class="text-sm text-error">{{ notice }}</p>

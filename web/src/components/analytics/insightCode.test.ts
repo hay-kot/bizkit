@@ -26,6 +26,16 @@ describe('insight code', () => {
     expect(back).toEqual({ ok: true, value: draft })
   })
 
+  it('keeps an interval in the builder, and leaves a bad one in Code', () => {
+    const draft = { ...emptyInsight(), event: 'signup', interval: 'week' as const }
+    expect(JSON.parse(codeOf(draft)).interval).toBe('week')
+    expect(draftOfCode(codeOf(draft))).toEqual({ ok: true, value: draft })
+    const bad = draftOfCode('{"kind": "events", "event": "signup", "interval": "year"}')
+    expect(bad.ok).toBe(false)
+    const people = draftOfCode('{"kind": "people", "interval": "day"}')
+    expect(people.ok).toBe(false)
+  })
+
   it('reads saved queries with defaults left out', () => {
     expect(draftOfCode('{"kind": "events", "event": "signup"}')).toEqual({
       ok: true,

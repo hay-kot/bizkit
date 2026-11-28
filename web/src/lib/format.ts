@@ -50,6 +50,17 @@ export function formatUtcDay(value: string): string {
   return utcDayFormat.format(new Date(`${value.slice(0, 10)}T00:00:00Z`))
 }
 
+const utcMonthFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/** The UTC calendar month of a day or timestamp, as `Nov 2026`. */
+export function formatUtcMonth(value: string): string {
+  return utcMonthFormat.format(new Date(`${value.slice(0, 10)}T00:00:00Z`))
+}
+
 /** A UTC calendar day as `Nov 22`. */
 export function formatShortUtcDay(value: string): string {
   return utcShortDayFormat.format(new Date(`${value.slice(0, 10)}T00:00:00Z`))
