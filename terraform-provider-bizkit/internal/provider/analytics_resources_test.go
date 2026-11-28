@@ -66,7 +66,7 @@ func TestAccAnalyticsSite(t *testing.T) {
 func goalConfig(name, kind, match string) string {
 	return fmt.Sprintf(`
 resource "bizkit_analytics_goal" "test" {
-  project_id = bizkit_project.test.id
+  project_id = bizkit_analytics_site.test.project_id
   name       = %q
   kind       = %q
   match      = %q
@@ -126,6 +126,168 @@ func TestAccAnalyticsGoal(t *testing.T) {
 					}
 					return nil
 				},
+			},
+		},
+	})
+}
+
+func funnelConfig(name, steps, extra string) string {
+	return fmt.Sprintf(`
+resource "bizkit_analytics_funnel" "test" {
+  project_id = bizkit_analytics_site.test.project_id
+  name       = %q
+  steps      = %s
+  %s
+}
+`, name, steps, extra)
+}
+
+func TestAccAnalyticsFunnel(t *testing.T) {
+	slug := "tfacc-" + uniq()
+	const funnel = "bizkit_analytics_funnel.test"
+	two := `[{ kind = "page", match = "/" }, { kind = "event", match = "signup_completed" }]`
+	three := `[{ kind = "page", match = "/blog/*" }, { kind = "page", match = "/pricing" }, { kind = "event", match = "signup_completed" }]`
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: protoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: analyticsConfig(slug, "", funnelConfig("Signup", two, "")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(funnel, "window_days", "7"),
+					resource.TestCheckResourceAttr(funnel, "steps.#", "2"),
+					resource.TestCheckResourceAttr(funnel, "steps.1.match", "signup_completed"),
+				),
+			},
+			{
+				Config: analyticsConfig(slug, "", funnelConfig("Signup from blog", three, "window_days = 30")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(funnel, "name", "Signup from blog"),
+					resource.TestCheckResourceAttr(funnel, "window_days", "30"),
+					resource.TestCheckResourceAttr(funnel, "steps.#", "3"),
+					resource.TestCheckResourceAttr(funnel, "steps.0.match", "/blog/*"),
+				),
+			},
+			{ResourceName: funnel, ImportState: true, ImportStateVerify: true},
+			{
+				Config: analyticsConfig(slug, "", funnelConfig("Signup", two, "")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(funnel, "window_days", "7"),
+					resource.TestCheckResourceAttr(funnel, "steps.#", "2"),
+				),
+			},
+		},
+	})
+}
+
+func insightConfig(name, query, extra string) string {
+	return fmt.Sprintf(`
+resource "bizkit_analytics_insight" "test" {
+  project_id = bizkit_analytics_site.test.project_id
+  name       = %q
+  query      = jsonencode(%s)
+  %s
+}
+`, name, query, extra)
+}
+
+func TestAccAnalyticsInsight(t *testing.T) {
+	slug := "tfacc-" + uniq()
+	const insight = "bizkit_analytics_insight.test"
+	// filters = [], measure = null and the integer 0 come back from the
+	// server left out or as 0.0; none of them may show a diff.
+	people := `{ kind = "people", measure = null, filters = [{ key = "api_tokens", op = "gt", value = 0 }],
+    breakdown = { source = "trait", key = "plan" } }`
+	events := `{ kind = "events", event = "project_opened", measure = "share", filters = [] }`
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: protoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: analyticsConfig(slug, "", insightConfig("Token holders", people, "")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(insight, "range", "30d"),
+					resource.TestCheckResourceAttr(insight, "display", "auto"),
+				),
+			},
+			{
+				Config: analyticsConfig(slug, "", insightConfig("Share opening projects", events, `
+  range   = "7d"
+  display = "number"`)),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(insight, "name", "Share opening projects"),
+					resource.TestCheckResourceAttr(insight, "range", "7d"),
+					resource.TestCheckResourceAttr(insight, "display", "number"),
+				),
+			},
+			// Import reads the server's form, which drops filters = [].
+			{ResourceName: insight, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"query"}},
+			{
+				Config: analyticsConfig(slug, "", insightConfig("Share opening projects", events, "")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(insight, "range", "30d"),
+					resource.TestCheckResourceAttr(insight, "display", "auto"),
+				),
+			},
+		},
+	})
+}
+
+func dashboardConfig(tiles string) string {
+	return `
+resource "bizkit_analytics_insight" "a" {
+  project_id = bizkit_analytics_site.test.project_id
+  name       = "Sign-ins"
+  query      = jsonencode({ kind = "events", event = "signed_in", measure = "users" })
+}
+
+resource "bizkit_analytics_insight" "b" {
+  project_id = bizkit_analytics_site.test.project_id
+  name       = "Signups"
+  query      = jsonencode({ kind = "events", event = "signup_completed" })
+}
+
+resource "bizkit_analytics_dashboard" "test" {
+  project_id = bizkit_analytics_site.test.project_id
+  name       = "Adoption"
+  ` + tiles + `
+}
+`
+}
+
+func TestAccAnalyticsDashboard(t *testing.T) {
+	slug := "tfacc-" + uniq()
+	const board = "bizkit_analytics_dashboard.test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: protoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: analyticsConfig(slug, "", dashboardConfig(`tiles = [
+    { insight_id = bizkit_analytics_insight.a.id, width = 4 },
+    { insight_id = bizkit_analytics_insight.b.id, width = 8 },
+  ]`)),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(board, "tiles.#", "2"),
+					resource.TestCheckResourceAttrPair(board, "tiles.0.insight_id", "bizkit_analytics_insight.a", "id"),
+					resource.TestCheckResourceAttr(board, "tiles.1.width", "8"),
+				),
+			},
+			{
+				Config: analyticsConfig(slug, "", dashboardConfig(`tiles = [
+    { insight_id = bizkit_analytics_insight.b.id, width = 12 },
+    { insight_id = bizkit_analytics_insight.a.id, width = 6 },
+  ]`)),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair(board, "tiles.0.insight_id", "bizkit_analytics_insight.b", "id"),
+					resource.TestCheckResourceAttr(board, "tiles.0.width", "12"),
+					resource.TestCheckResourceAttr(board, "tiles.1.width", "6"),
+				),
+			},
+			{ResourceName: board, ImportState: true, ImportStateVerify: true},
+			{
+				Config: analyticsConfig(slug, "", dashboardConfig("")),
+				Check:  resource.TestCheckResourceAttr(board, "tiles.#", "0"),
 			},
 		},
 	})

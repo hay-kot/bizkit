@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -65,4 +66,52 @@ func setOf(ctx context.Context, values []string, diags *diag.Diagnostics) types.
 	s, d := types.SetValueFrom(ctx, types.StringType, values)
 	diags.Append(d...)
 	return s
+}
+
+// canonicalJSON re-encodes a JSON document with sorted keys, numbers as
+// float64, and null values and empty arrays dropped from objects. The
+// server leaves out empty insight query fields and writes numbers as
+// floats (`0.0`), so two queries with the same canonical form mean the
+// same thing.
+func canonicalJSON(raw string) (string, error) {
+	var v any
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(dropEmpty(v))
+	return string(out), err
+}
+
+func dropEmpty(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			if arr, ok := child.([]any); child == nil || (ok && len(arr) == 0) {
+				delete(t, k)
+				continue
+			}
+			t[k] = dropEmpty(child)
+		}
+	case []any:
+		for i := range t {
+			t[i] = dropEmpty(t[i])
+		}
+	}
+	return v
+}
+
+// sameJSON keeps the written form of a JSON attribute when the server's
+// form means the same, so a plan never shows a diff the server caused.
+func sameJSON(written types.String, server []byte, diags *diag.Diagnostics) types.String {
+	got, err := canonicalJSON(string(server))
+	if err != nil {
+		diags.AddError("Unreadable JSON from the API", err.Error())
+		return written
+	}
+	if !written.IsNull() && !written.IsUnknown() {
+		if want, err := canonicalJSON(written.ValueString()); err == nil && want == got {
+			return written
+		}
+	}
+	return types.StringValue(got)
 }

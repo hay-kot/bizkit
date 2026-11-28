@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"strings"
@@ -104,5 +105,27 @@ func (canonicalURLValidator) ValidateString(_ context.Context, req validator.Str
 	if canonical := want.String(); canonical != raw {
 		resp.Diagnostics.AddAttributeError(req.Path, "URL isn't in canonical form",
 			"bizkit stores "+raw+" as "+canonical+"; write it that way.")
+	}
+}
+
+// jsonObject rejects text that isn't one JSON object.
+func jsonObject() validator.String { return jsonObjectValidator{} }
+
+type jsonObjectValidator struct{}
+
+func (jsonObjectValidator) Description(context.Context) string { return "a JSON object" }
+
+func (v jsonObjectValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (jsonObjectValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(req.ConfigValue.ValueString()), &obj); err != nil || obj == nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Not a JSON object",
+			"Write the value as one JSON object, for example with jsonencode({...}).")
 	}
 }

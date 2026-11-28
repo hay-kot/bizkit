@@ -57,7 +57,7 @@ func (r *analyticsGoalResource) Schema(_ context.Context, _ resource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "The goal ID.", PlanModifiers: keep},
 			"project_id": schema.StringAttribute{
-				Required: true, MarkdownDescription: "The project it belongs to.", PlanModifiers: replace,
+				Required: true, MarkdownDescription: "The project it belongs to; it needs an analytics site, so take it from `bizkit_analytics_site.<name>.project_id`. Changing it replaces the goal.", PlanModifiers: replace,
 			},
 			"name": schema.StringAttribute{
 				Required: true, MarkdownDescription: "The display name.", PlanModifiers: replace,
