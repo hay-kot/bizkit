@@ -13,6 +13,9 @@ export const EVENTS_UNAVAILABLE =
 export const NOT_TRACKED =
   'No mail sent in this range was tracked. Turn on tracking in the sequence settings.'
 
+/** Why conversions can't be known: the sequence names no goal. */
+export const NO_GOAL = 'Pick a conversion goal in the sequence settings.'
+
 /** What the open rate counts, for the engagement row. */
 export const OPENS_APPROXIMATE =
   'Of tracked mails sent in this range. Opens are approximate: mail apps and scanners that load images count, and apps that block images hide real opens.'
@@ -35,14 +38,16 @@ function rate(part: number, whole: number): number {
 }
 
 /**
- * The KPI row: runs started, step mails sent, opened, clicked and failed,
- * each with a sparkline. Previous values come only with `compare`. Opens
- * and clicks read "Not available" when no mail in the range was tracked.
+ * The KPI row: runs started, step mails sent, opened, clicked and
+ * converted, each with a sparkline. Previous values come only with
+ * `compare`. Opens and clicks read "Not available" when no mail in the
+ * range was tracked, and Converted when the sequence has no goal.
  */
 export function kpiTiles(
   report: SequenceReport | undefined,
   compare: boolean,
   now: number,
+  hasGoal: boolean,
 ): StatTile[] {
   const totals = report?.totals
   const previous = compare ? (report?.previous ?? undefined) : undefined
@@ -81,12 +86,12 @@ export function kpiTiles(
       unavailable: untracked(report),
     },
     {
-      label: 'Failed',
-      value: totals?.failed ?? 0,
-      previous: previous?.failed,
-      series: points.map((point) => point.failed),
+      label: 'Converted',
+      value: totals?.converted ?? 0,
+      previous: previous?.converted,
+      series: points.map((point) => point.converted),
       partialFrom,
-      lowerIsBetter: true,
+      unavailable: hasGoal ? undefined : NO_GOAL,
     },
   ]
 }
@@ -121,20 +126,46 @@ export function engagementTiles(report: SequenceReport | undefined, compare: boo
   ]
 }
 
+/**
+ * The conversion row: of the runs started in the range, the share whose
+ * contact reached the goal in its window.
+ */
+export function conversionTiles(
+  report: SequenceReport | undefined,
+  compare: boolean,
+  hasGoal: boolean,
+): StatTile[] {
+  const previous = compare ? (report?.previous ?? undefined) : undefined
+  const rateOf = (t: SequenceTotals | undefined) =>
+    t && t.started > 0 ? rate(t.converted, t.started) : undefined
+  return [
+    {
+      label: 'Conversion rate',
+      value: rateOf(report?.totals) ?? 0,
+      previous: rateOf(previous),
+      format: 'percent',
+      unavailable: hasGoal ? undefined : NO_GOAL,
+    },
+  ]
+}
+
 /** What the message leaderboard ranks steps by. */
-export type MessageMetric = 'sent' | 'opened' | 'clicked'
+export type MessageMetric = 'sent' | 'opened' | 'clicked' | 'converted'
 
 /**
  * The message leaderboard: steps ranked by `metric` among the runs started
- * in the range, with the mails sent beside opens and clicks. Opens and
- * clicks give no rows when nothing in the range was tracked, so the list
- * shows its empty text rather than zeros.
+ * in the range, with the mails sent beside it. Converted credits each
+ * conversion to the last step mail sent before it. Opens and clicks give
+ * no rows when nothing in the range was tracked, and conversions none
+ * without a goal, so the list shows its empty text rather than zeros.
  */
 export function messageRows(
   report: SequenceReport | undefined,
   metric: MessageMetric,
+  hasGoal: boolean,
 ): BarListItem[] {
-  if (metric !== 'sent' && untracked(report)) return []
+  if ((metric === 'opened' || metric === 'clicked') && untracked(report)) return []
+  if (metric === 'converted' && !hasGoal) return []
   return [...(report?.steps ?? [])]
     .sort((a, b) => b[metric] - a[metric] || a.position - b.position)
     .map((step) => ({
@@ -145,14 +176,32 @@ export function messageRows(
     }))
 }
 
-/** The health row: skips and the provider's bounce and complaint rates. */
-export function healthTiles(report: SequenceReport | undefined, compare: boolean): StatTile[] {
+/**
+ * The health row: failed and skipped steps and the provider's bounce and
+ * complaint rates. Failed has a sparkline, so it needs `now`.
+ */
+export function healthTiles(
+  report: SequenceReport | undefined,
+  compare: boolean,
+  now: number,
+): StatTile[] {
+  const { points, partialFrom } = report
+    ? begun(report, now)
+    : { points: [], partialFrom: undefined }
   const totals = report?.totals
   const previous = compare ? (report?.previous ?? undefined) : undefined
   const unavailable = report && !report.events_reported ? EVENTS_UNAVAILABLE : undefined
   const rateOf = (t: SequenceTotals | undefined, key: 'bounced' | 'complained') =>
     t && rate(t[key], t.sent)
   return [
+    {
+      label: 'Failed',
+      value: totals?.failed ?? 0,
+      previous: previous?.failed,
+      series: points.map((point) => point.failed),
+      partialFrom,
+      lowerIsBetter: true,
+    },
     {
       label: 'Skipped',
       value: totals?.skipped ?? 0,

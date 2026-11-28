@@ -12,7 +12,7 @@ import {
 } from 'lucide-vue-next'
 import { refDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import EntitySections from '@/components/EntitySections.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -32,6 +32,7 @@ import Timeline from '@/components/ui/Timeline.vue'
 import TimelineItem from '@/components/ui/TimelineItem.vue'
 import { runAction } from '@/lib/action'
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
+import { useGoals } from '@/queries/analytics'
 import {
   type Enrollment,
   ROWS_SHOWN,
@@ -54,6 +55,7 @@ const props = defineProps<{
   sequenceId: string
 }>()
 const router = useRouter()
+const route = useRoute()
 const { data: sequence, error: sequenceError } = useSequence(
   () => props.workspaceId,
   () => props.sequenceId,
@@ -62,6 +64,19 @@ const { data: list } = useMailingList(
   () => props.workspaceId,
   () => sequence.value?.list_id ?? null,
 )
+type EnrollmentFilter = 'all' | 'converted'
+const enrollmentFilter = computed<EnrollmentFilter>({
+  get: () => (route.query.enrollments === 'converted' ? 'converted' : 'all'),
+  set: (value) => {
+    const query = { ...route.query, enrollments: value === 'converted' ? value : undefined }
+    void router.replace({ query })
+  },
+})
+const enrollmentFilterOptions: { value: EnrollmentFilter; label: string }[] = [
+  { value: 'all', label: 'All runs' },
+  { value: 'converted', label: 'Converted' },
+]
+
 const {
   data: enrollments,
   isPending: enrollmentsPending,
@@ -69,6 +84,7 @@ const {
 } = useEnrollments(
   () => props.workspaceId,
   () => props.sequenceId,
+  () => enrollmentFilter.value === 'converted',
 )
 const {
   data: deliveries,
@@ -93,6 +109,10 @@ const name = ref('')
 const trigger = ref<SequenceTrigger>('on_join')
 const enabled = ref(false)
 const tracking = ref(false)
+// '' is no goal.
+const goalId = ref('')
+// A string only while the input is empty.
+const windowDays = ref<number | string>(30)
 const steps = ref<DraftStep[]>([])
 let nextKey = 0
 
@@ -131,6 +151,10 @@ watch(
     if (fresh || trigger.value === synced?.trigger) trigger.value = loaded.trigger
     if (fresh || enabled.value === synced?.enabled) enabled.value = loaded.enabled
     if (fresh || tracking.value === synced?.tracking) tracking.value = loaded.tracking
+    if (fresh || goalId.value === (synced?.goal_id ?? '')) goalId.value = loaded.goal_id ?? ''
+    if (fresh || windowDays.value === synced?.goal_window_days) {
+      windowDays.value = loaded.goal_window_days
+    }
     if (fresh || (synced && sameSteps(steps.value, draftSteps(synced)))) {
       steps.value = draftSteps(loaded)
     }
@@ -147,6 +171,8 @@ const dirty = computed(() => {
     trigger.value !== current.trigger ||
     enabled.value !== current.enabled ||
     tracking.value !== current.tracking ||
+    goalId.value !== (current.goal_id ?? '') ||
+    windowDays.value !== current.goal_window_days ||
     !sameSteps(steps.value, draftSteps(current))
   )
 })
@@ -177,7 +203,7 @@ function removeStep(index: number) {
 }
 
 function waitText(value: number | string, first: boolean): string {
-  const hours = hoursOf(value)
+  const hours = numberOf(value)
   const after = first ? 'after enrolling' : 'after the step before'
   if (hours === 0) return first ? 'Sent right away' : 'Sent with the step before'
   if (hours % 24 === 0) {
@@ -187,6 +213,26 @@ function waitText(value: number | string, first: boolean): string {
   return `${formatNumber(hours)} ${hours === 1 ? 'hour' : 'hours'} ${after}`
 }
 
+const { data: goals } = useGoals(
+  () => props.workspaceId,
+  () => props.projectId,
+)
+const goalName = computed(
+  () => goals.value?.items.find((goal) => goal.id === sequence.value?.goal_id)?.name,
+)
+const goalOptions = computed(() => {
+  const options = [
+    { value: '', label: 'No goal' },
+    ...(goals.value?.items ?? []).map((goal) => ({ value: goal.id, label: goal.name })),
+  ]
+  // A goal deleted in analytics, or analytics turned off, still shows.
+  const saved = sequence.value?.goal_id
+  if (saved && !options.some((option) => option.value === saved)) {
+    options.push({ value: saved, label: 'Goal not found' })
+  }
+  return options
+})
+
 const counts = computed(() => sequence.value?.enrollments)
 const facts = computed(() => {
   const current = sequence.value
@@ -195,6 +241,11 @@ const facts = computed(() => {
     { key: 'list', label: 'List', value: list.value?.name ?? '' },
     { key: 'enrolling', label: 'Enrolling', value: current.enabled ? 'On' : 'Off' },
     { key: 'tracking', label: 'Tracking', value: current.tracking ? 'On' : 'Off' },
+    {
+      key: 'goal',
+      label: 'Goal',
+      value: current.goal_id ? (goalName.value ?? 'Goal not found') : 'None',
+    },
     { key: 'active', label: 'Active', value: formatNumber(counts.value?.active ?? 0) },
     { key: 'completed', label: 'Completed', value: formatNumber(counts.value?.completed ?? 0) },
     {
@@ -211,7 +262,7 @@ const enroll = useEnroll()
 const exit = useExitEnrollment()
 
 /** An emptied number input gives '' under v-model.number. */
-function hoursOf(value: number | string): number {
+function numberOf(value: number | string): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
@@ -225,9 +276,11 @@ function save() {
           trigger: trigger.value,
           enabled: enabled.value,
           tracking: tracking.value,
+          goal_id: goalId.value || null,
+          goal_window_days: numberOf(windowDays.value) || 30,
           steps: steps.value.map((step) => ({
             id: step.id ?? null,
-            delay_hours: hoursOf(step.delay_hours),
+            delay_hours: numberOf(step.delay_hours),
             subject: step.subject.trim(),
             body_md: step.body_md,
           })),
@@ -332,6 +385,7 @@ const enrollmentColumns = [
   { key: 'steps', label: 'Steps' },
   { key: 'next', label: 'Next step' },
   { key: 'enrolled', label: 'Enrolled' },
+  { key: 'converted', label: 'Converted' },
   { key: 'actions', label: 'Actions', hidden: true, class: 'w-16 text-right' },
 ]
 const logColumns = [
@@ -389,6 +443,33 @@ const logColumns = [
               which note the first open and click of each mail. Contacts can turn it off from their
               manage page.
             </p>
+            <Field
+              label="Conversion goal"
+              hint="A run converts when its contact reaches this analytics goal. Analytics matches the person by their email trait, so only people identified with an email count."
+            >
+              <Select
+                v-model="goalId"
+                :options="goalOptions"
+                label="Conversion goal"
+                name="sequence-goal"
+              />
+            </Field>
+            <Field
+              v-if="goalId"
+              label="Counts for"
+              width="md"
+              hint="Days after a run starts, 1 to 90. Changing the goal starts the count over."
+            >
+              <input
+                v-model.number="windowDays"
+                type="number"
+                min="1"
+                max="90"
+                required
+                name="sequence-goal-window"
+                class="input w-full"
+              />
+            </Field>
           </div>
         </Card>
 
@@ -480,7 +561,23 @@ const logColumns = [
       </form>
 
       <PageSection title="Enrollments">
-        <template #description>The newest {{ ROWS_SHOWN }} contacts in this sequence.</template>
+        <template #description>
+          The newest {{ ROWS_SHOWN }}
+          {{
+            enrollmentFilter === 'converted'
+              ? 'runs that reached the goal'
+              : 'contacts in this sequence'
+          }}.
+        </template>
+        <template #actions>
+          <Select
+            v-model="enrollmentFilter"
+            :options="enrollmentFilterOptions"
+            label="Show"
+            size="toolbar"
+            name="enrollment-filter"
+          />
+        </template>
         <DataTable
           :columns="enrollmentColumns"
           :rows="enrollments?.items"
@@ -488,14 +585,24 @@ const logColumns = [
           :loading="enrollmentsPending"
           :error="enrollmentsError"
           label="Enrollments"
-          :empty="{
-            icon: Users,
-            title: 'Nobody enrolled yet',
-            message:
-              sequence.trigger === 'on_join'
-                ? 'Contacts enroll when they subscribe while enrolling is on.'
-                : 'Enroll subscribed contacts by hand or through the API.',
-          }"
+          :empty="
+            enrollmentFilter === 'converted'
+              ? {
+                  icon: Users,
+                  title: 'No conversions yet',
+                  message: sequence.goal_id
+                    ? 'Runs show here once their contact reaches the goal.'
+                    : 'Pick a conversion goal in the settings.',
+                }
+              : {
+                  icon: Users,
+                  title: 'Nobody enrolled yet',
+                  message:
+                    sequence.trigger === 'on_join'
+                      ? 'Contacts enroll when they subscribe while enrolling is on.'
+                      : 'Enroll subscribed contacts by hand or through the API.',
+                }
+          "
         >
           <template #cell-email="{ row }"
             ><span class="text-sm font-medium">{{ row.email }}</span></template
@@ -514,6 +621,11 @@ const logColumns = [
           <template #cell-enrolled="{ row }"
             ><span class="text-sm whitespace-nowrap">{{
               formatDate(row.created_at)
+            }}</span></template
+          >
+          <template #cell-converted="{ row }"
+            ><span class="text-sm whitespace-nowrap">{{
+              row.converted_at ? formatDate(row.converted_at) : ''
             }}</span></template
           >
           <template #cell-actions="{ row }">
