@@ -79,7 +79,8 @@ pub(crate) fn register(cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
     cx.op(FormsList)?;
     crate::suppression_ops::register(cx)?;
     crate::privacy::register(cx)?;
-    crate::sequence_ops::register(cx)
+    crate::sequence_ops::register(cx)?;
+    crate::sequence_report::register(cx)
 }
 
 // ---------------------------------------------------------------- conversions

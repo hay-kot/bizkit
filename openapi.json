@@ -13433,6 +13433,133 @@
         "x-bizkit-scope": "mailing:write"
       }
     },
+    "/api/v1/workspaces/{workspace_id}/mailing/sequences/{sequence_id}/report": {
+      "get": {
+        "tags": [
+          "mailing"
+        ],
+        "summary": "Count a sequence's runs, step mails, failures, bounces and step reach per UTC day",
+        "operationId": "mailing.sequences.report",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "name": "sequence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SequenceId",
+              "description": "The sequence."
+            }
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also count the same number of days before `from`."
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Day",
+              "description": "The first day, UTC."
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Day",
+              "description": "The last day, UTC, inclusive. At most 400 days after `from`."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SequenceReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "x-bizkit-scope": "mailing:read"
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/mailing/suppressions": {
       "get": {
         "tags": [
@@ -21088,6 +21215,92 @@
           }
         }
       },
+      "SequencePoint": {
+        "type": "object",
+        "description": "One UTC day of a sequence report.",
+        "required": [
+          "day",
+          "started",
+          "sent",
+          "failed"
+        ],
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/Day",
+            "description": "The day."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Step mails that failed that day.",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Step mails sent that day.",
+            "minimum": 0
+          },
+          "started": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runs started that day.",
+            "minimum": 0
+          }
+        }
+      },
+      "SequenceReport": {
+        "type": "object",
+        "description": "A sequence's numbers over a range of UTC days. Every count comes from\nthe enrollments and send log mailing keeps, so erasing an address takes\nits runs and mails out of every range.",
+        "required": [
+          "totals",
+          "series",
+          "steps",
+          "active",
+          "events_reported"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runs in the sequence now, whatever the range.",
+            "minimum": 0
+          },
+          "events_reported": {
+            "type": "boolean",
+            "description": "Whether bounce and complaint events can arrive for this workspace's\nmail. They come only from Mailgun's signed webhook; without a signing\nkey `bounced` and `complained` stay 0 and mean nothing."
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SequenceTotals",
+                "description": "Counts for the same number of days before the range, when asked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SequencePoint"
+            },
+            "description": "One point per UTC day of the range."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepReach"
+            },
+            "description": "The current steps in order, for the runs started in the range."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SequenceTotals",
+            "description": "Counts for the range."
+          }
+        }
+      },
       "SequenceStep": {
         "type": "object",
         "description": "One mail of a sequence.",
@@ -21122,6 +21335,56 @@
           "subject": {
             "type": "string",
             "description": "The subject line."
+          }
+        }
+      },
+      "SequenceTotals": {
+        "type": "object",
+        "description": "A sequence's counts over a range.",
+        "required": [
+          "started",
+          "sent",
+          "failed",
+          "skipped",
+          "bounced",
+          "complained"
+        ],
+        "properties": {
+          "bounced": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sent step mails the provider reported as hard bounces.",
+            "minimum": 0
+          },
+          "complained": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sent step mails the recipient marked as spam.",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Step mails that failed for good.",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Step mails sent.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Steps skipped: by the step condition, or because the contact can't get mail.",
+            "minimum": 0
+          },
+          "started": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runs that started (contacts enrolled).",
+            "minimum": 0
           }
         }
       },
@@ -21423,6 +21686,52 @@
           }
         },
         "additionalProperties": false
+      },
+      "StepReach": {
+        "type": "object",
+        "description": "How far the runs started in a range got through one step.",
+        "required": [
+          "step_id",
+          "position",
+          "subject",
+          "reached",
+          "sent",
+          "waiting"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place in the sequence, from 0.",
+            "minimum": 0
+          },
+          "reached": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runs started in the range that reached the step: sent, failed or skipped.",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, the runs whose mail for this step was sent.",
+            "minimum": 0
+          },
+          "step_id": {
+            "$ref": "#/components/schemas/StepId",
+            "description": "The step."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Its subject line."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active runs waiting for this step now, whatever the range.",
+            "minimum": 0
+          }
+        }
       },
       "StepResult": {
         "type": "object",

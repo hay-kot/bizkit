@@ -148,6 +148,35 @@ impl MailRouter {
         Ok(opened.mailgun_webhook_signing_key.filter(|key| !key.trim().is_empty()))
     }
 
+    /// Whether the provider's bounce and complaint events can reach bizkit
+    /// for the workspace's mail. They arrive only through the signed Mailgun
+    /// webhook, so this is whether the account that sends the workspace's
+    /// mail has a signing key: the workspace's own, when it has settings,
+    /// else the instance's `mail.webhook_signing_key`.
+    ///
+    /// # Errors
+    ///
+    /// When the workspace's settings can't be read or opened.
+    pub async fn reports_events(
+        &self,
+        platform: &Platform,
+        workspace_id: WorkspaceId,
+    ) -> anyhow::Result<bool> {
+        let has_settings = settings::updated_at(platform.db().read(), workspace_id)
+            .await
+            .with_context(|| format!("reading the mail settings of workspace {workspace_id}"))?
+            .is_some();
+        if has_settings {
+            return Ok(self.webhook_signing_key(platform, workspace_id).await?.is_some());
+        }
+        Ok(platform
+            .config()
+            .mail
+            .webhook_signing_key
+            .as_deref()
+            .is_some_and(|key| !key.trim().is_empty()))
+    }
+
     fn cached(
         &self,
         workspace_id: WorkspaceId,
