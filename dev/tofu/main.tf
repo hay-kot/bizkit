@@ -153,7 +153,7 @@ locals {
       query   = { kind = "events", event = "project_opened", measure = "per_user" }
     }
     "website/signups_by_plan" = {
-      project = "website", name = "Signups by plan", width = 6, display = "auto"
+      project = "website", name = "Signups by plan", width = 6, display = "line"
       query = {
         kind      = "events"
         event     = "signup_completed"
