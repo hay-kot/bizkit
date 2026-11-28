@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AnalyticsShell from '@/components/analytics/AnalyticsShell.vue'
+import EventPropertyFilter from '@/components/analytics/EventPropertyFilter.vue'
 import { linkFromExplorer } from '@/components/analytics/insightDraft'
 import RangeToolbar from '@/components/analytics/RangeToolbar.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -28,6 +29,9 @@ const props = defineProps<{ workspaceId: string; projectId: string; projectName:
 const route = useRoute()
 const router = useRouter()
 const { today, range } = useReportRange()
+
+/** The events ops take at most this many property filters. */
+const MAX_EXPLORER_FILTERS = 10
 
 /** The filter lives in the URL with the range: `?name=` and repeated `?prop=key=value`. */
 const filter = computed((): EventFilter => {
@@ -83,19 +87,9 @@ const selectedName = computed({
   set: (name: string) => setFilter({ ...filter.value, name: name || null }),
 })
 
-const propDraft = ref('')
-const propError = ref('')
-function addProp() {
-  const draft = propDraft.value.trim()
-  const at = draft.indexOf('=')
-  if (at < 1) {
-    propError.value = 'Write the filter as key=value.'
-    return
-  }
-  propError.value = ''
-  propDraft.value = ''
-  if (!filter.value.props.includes(draft)) {
-    setFilter({ ...filter.value, props: [...filter.value.props, draft] })
+function addProp(prop: string) {
+  if (!filter.value.props.includes(prop)) {
+    setFilter({ ...filter.value, props: [...filter.value.props, prop] })
   }
 }
 function removeProp(prop: string) {
@@ -176,18 +170,15 @@ const viewingFacts = computed(() => {
         size="toolbar"
         class="w-64"
       />
-      <form class="flex items-center gap-2" @submit.prevent="addProp">
-        <input
-          v-model="propDraft"
-          name="event-prop-filter"
-          class="input h-9 w-48"
-          placeholder="plan=pro"
-          aria-label="Property filter, key=value"
-        />
-        <button type="submit" class="btn h-9">Add filter</button>
-      </form>
+      <EventPropertyFilter
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :range="range"
+        :event="filter.name"
+        :disabled="filter.props.length >= MAX_EXPLORER_FILTERS"
+        @add="addProp"
+      />
     </RangeToolbar>
-    <p v-if="propError" class="text-sm text-error">{{ propError }}</p>
     <div v-if="filter.props.length" class="flex flex-wrap gap-2">
       <button
         v-for="prop in filter.props"

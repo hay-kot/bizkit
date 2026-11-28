@@ -58,6 +58,16 @@ export function eventUrl(event: EventItem): string | null {
   return event.host && event.path ? `https://${event.host}${event.path}` : null
 }
 
+/**
+ * The explorer's `key=value` filter, or null when it can't be one: the key
+ * is empty or holds `=`, which the server splits on, or the value is empty.
+ */
+export function propertyFilter(key: string, value: string): string | null {
+  const name = key.trim()
+  if (name === '' || name.includes('=') || value === '') return null
+  return `${name}=${value}`
+}
+
 /** Who sent the event, as the table shows them. */
 export function personLabel(event: EventItem): string {
   return event.display ?? event.user_id ?? 'Anonymous'

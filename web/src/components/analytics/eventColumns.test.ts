@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EventItem } from '@/queries/analytics'
 
-import { eventTableColumns, eventUrl, eventsCsv, personLabel } from './eventColumns'
+import { eventTableColumns, eventUrl, eventsCsv, personLabel, propertyFilter } from './eventColumns'
 
 const base: EventItem = {
   id: 7,
@@ -49,5 +49,18 @@ describe('event fields', () => {
     expect(row).toBe(
       '7,2026-01-01T10:00:00Z,pageview,,ada,,https://x.test/,x.test,/,,web,,,,,"{""plan"":""pro""}"',
     )
+  })
+})
+
+describe('propertyFilter', () => {
+  it('joins a trimmed key and the value as typed', () => {
+    expect(propertyFilter(' plan ', 'pro')).toBe('plan=pro')
+    expect(propertyFilter('q', 'a=b')).toBe('q=a=b')
+  })
+
+  it('refuses an empty key, a key with = and an empty value', () => {
+    expect(propertyFilter(' ', 'pro')).toBeNull()
+    expect(propertyFilter('a=b', 'pro')).toBeNull()
+    expect(propertyFilter('plan', '')).toBeNull()
   })
 })
