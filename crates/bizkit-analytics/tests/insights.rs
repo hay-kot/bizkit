@@ -605,6 +605,66 @@ mod insights {
     }
 
     #[tokio::test]
+    async fn funnel_and_retention_queries_refuse_fields_they_do_not_take() {
+        let s = setup().await;
+        let steps = json!([{"kind": "page", "match": "/"}, {"kind": "event", "match": "signup"}]);
+        let refused = [
+            (json!({"kind": "funnel"}), "query.steps"),
+            (json!({"kind": "funnel", "steps": [{"kind": "page", "match": "/"}]}), "query.steps"),
+            (
+                json!({"kind": "funnel", "steps": [{"kind": "page", "match": "pricing"}, {"kind": "event", "match": "signup"}]}),
+                "query.steps[0].match",
+            ),
+            (json!({"kind": "funnel", "steps": steps, "window_days": 91}), "query.window_days"),
+            (json!({"kind": "funnel", "steps": steps, "event": "signup"}), "query.event"),
+            (
+                json!({"kind": "funnel", "steps": steps, "filters": [{"key": "plan", "op": "is_set"}]}),
+                "query.filters",
+            ),
+            (json!({"kind": "funnel", "steps": steps, "interval": "week"}), "query.interval"),
+            (json!({"kind": "retention", "event": "no spaces"}), "query.event"),
+            (json!({"kind": "retention", "measure": "users"}), "query.measure"),
+            (
+                json!({"kind": "retention", "breakdown": {"source": "property", "key": "plan"}}),
+                "query.breakdown",
+            ),
+            (json!({"kind": "retention", "window_days": 7}), "query.window_days"),
+            (json!({"kind": "events", "event": "signup", "steps": steps}), "query.steps"),
+        ];
+        for (query, field) in refused {
+            let body = json!({"project_id": s.project(), "from": DAY1, "to": DAY1, "query": query});
+            let response = s.member.post(&s.path("insights/query"), &body).await;
+            response.expect(StatusCode::UNPROCESSABLE_ENTITY);
+            let fields = response.body["error"]["fields"].as_object().unwrap();
+            assert!(fields.contains_key(field), "{query}: {fields:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn funnel_and_retention_say_when_raw_history_is_short() {
+        let s = setup().await;
+        lifecycle_weeks(&s).await;
+        let funnel = json!({"kind": "funnel", "steps": [
+            {"kind": "event", "match": "pick"}, {"kind": "event", "match": "pick"},
+        ]});
+        let early = s.query_range("2025-10-01", "2026-01-22", funnel.clone()).await;
+        assert_eq!(early["raw_since"], "2025-10-24", "90 days before 2026-01-22");
+        let inside = s.query_range("2026-01-01", "2026-01-22", funnel).await;
+        assert_eq!(inside["raw_since"], Value::Null);
+
+        let retention = json!({"kind": "retention"});
+        let monday_before = s.query_range("2025-10-25", "2026-01-22", retention.clone()).await;
+        assert_eq!(
+            monday_before["raw_since"], "2025-10-24",
+            "the first cohort week starts Monday Oct 20"
+        );
+        let on_monday = s.query_range("2025-10-27", "2026-01-22", retention).await;
+        assert_eq!(on_monday["raw_since"], Value::Null);
+        assert_eq!(on_monday["history_since"], "2025-10-24");
+        assert_eq!(on_monday["cohorts"][0]["people"], 2, "ada and bob in the first week");
+    }
+
+    #[tokio::test]
     async fn people_count_by_trait() {
         let s = setup().await;
         s.people().await;

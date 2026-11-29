@@ -1441,7 +1441,7 @@ export type InsightId = string;
 /**
  * What an insight counts.
  */
-export type InsightKind = 'events' | 'people';
+export type InsightKind = 'events' | 'people' | 'funnel' | 'retention';
 
 /**
  * A project's insights.
@@ -1477,12 +1477,14 @@ export type InsightQuery = {
     breakdown?: BreakdownBy | null;
     /**
      * The event name (`pageview` included). Required for events, except
-     * `lifecycle`, where none means any event; absent for people.
+     * `lifecycle`, where none means any event. For retention, the event
+     * that counts as a return, none meaning any event. Absent for people
+     * and funnels.
      */
     event?: string | null;
     /**
      * All must match: event properties for events, traits for people.
-     * At most 10.
+     * At most 10. Absent for funnels and retention.
      */
     filters?: Array<InsightFilter>;
     interval?: Interval | null;
@@ -1491,6 +1493,16 @@ export type InsightQuery = {
      */
     kind: InsightKind;
     measure?: Measure | null;
+    /**
+     * Funnels only: 2 to 8 steps, in order. A person enters with their
+     * first step-1 event in the range.
+     */
+    steps?: Array<Step>;
+    /**
+     * Funnels only: days after entry in which the rest must happen, 1 to
+     * 90; default 7.
+     */
+    window_days?: number | null;
 };
 
 /**
@@ -1577,6 +1589,29 @@ export type InsightResult = {
      */
     value: number;
     view: 'lifecycle';
+} | {
+    raw_since?: Day | null;
+    /**
+     * One entry per step.
+     */
+    steps: Array<StepResult>;
+    view: 'funnel';
+    /**
+     * The window used, in days.
+     */
+    window_days: number;
+} | {
+    /**
+     * The cohorts.
+     */
+    cohorts: Array<Cohort>;
+    /**
+     * The oldest raw day: "first seen" means no activity since this
+     * day.
+     */
+    history_since: Day;
+    raw_since?: Day | null;
+    view: 'retention';
 } | {
     /**
      * Everyone known in the project.

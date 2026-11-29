@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT DISTINCT person AS \"person!: String\"\n               FROM analytics_events\n               WHERE workspace_id = ? AND project_id = ? AND day < ?\n                 AND substr(person, 1, 2) <> 'v:'",
+  "query": "SELECT DISTINCT person AS \"person!: String\"\n           FROM analytics_events\n           WHERE workspace_id = ? AND project_id = ? AND day < ?\n             AND substr(person, 1, 2) <> 'v:'",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "dceb6d831a5a02cca581793efe0012e398d406cee8a8b188ad8a0395adf62740"
+  "hash": "095bd884fab8554767f5d45c6d6e7feb708dc0a7b97f13e85ee3465e58c660e1"
 }

@@ -56,6 +56,16 @@ mod product {
             self.member.get(&self.path(rest)).await.expect(StatusCode::OK).json()
         }
 
+        async fn insight(&self, from: &str, to: &str, query: Value) -> Value {
+            let body =
+                json!({"project_id": self.project(), "from": from, "to": to, "query": query});
+            self.member
+                .post(&self.path("insights/query"), &body)
+                .await
+                .expect(StatusCode::OK)
+                .json()
+        }
+
         /// Ada does the whole signup, Bob stops after starting, Cy only views pricing.
         async fn signups(&self) {
             self.ingest(json!([
@@ -295,5 +305,59 @@ mod product {
             .get(&format!("retention?project_id={}&from=2026-01-08&to=2026-01-08", s.project()))
             .await;
         assert_eq!(later["cohorts"], json!([]), "Ada and Cy were seen in an earlier week");
+    }
+
+    #[tokio::test]
+    async fn funnel_insights_count_as_the_funnel_results_do() {
+        let s = setup().await;
+        s.signups().await;
+        let steps = json!([
+            {"kind": "page", "match": "/pricing*"},
+            {"kind": "event", "match": "signup_started"},
+            {"kind": "event", "match": "signup"},
+        ]);
+        let body =
+            json!({"project_id": s.project(), "name": "Signup", "steps": steps, "window_days": 3});
+        let funnel: Value =
+            s.admin.post(&s.path("funnels"), &body).await.expect(StatusCode::CREATED).json();
+        let id = funnel["id"].as_str().unwrap();
+        let results = s.get(&format!("funnels/{id}/results?from={DAY1}&to={DAY1}")).await;
+
+        let insight = s
+            .insight(DAY1, DAY1, json!({"kind": "funnel", "steps": steps, "window_days": 3}))
+            .await;
+        assert_eq!(insight["view"], "funnel");
+        assert_eq!(insight["steps"], results["steps"]);
+        assert_eq!(insight["window_days"], 3);
+        assert_eq!(insight["raw_since"], Value::Null);
+
+        let default_window = s.insight(DAY1, DAY1, json!({"kind": "funnel", "steps": steps})).await;
+        assert_eq!(default_window["window_days"], 7);
+    }
+
+    #[tokio::test]
+    async fn retention_insights_match_the_retention_table() {
+        let s = setup().await;
+        s.signups().await;
+        s.app.clock.advance(Duration::from_hours(24 * 7));
+        s.ingest(
+            json!([{"name": "pageview", "user_id": "ada"}, {"name": "signup", "user_id": "cy"}]),
+        )
+        .await;
+        let to = "2026-01-08";
+        for event in [None, Some("signup")] {
+            let returns = event.map_or_else(String::new, |event| format!("&return_event={event}"));
+            let rest = format!("retention?project_id={}&from={DAY1}&to={to}{returns}", s.project());
+            let mut query = json!({"kind": "retention"});
+            if let Some(event) = event {
+                query["event"] = json!(event);
+            }
+            let table = s.get(&rest).await;
+            let insight = s.insight(DAY1, to, query).await;
+            assert_eq!(insight["view"], "retention");
+            assert_eq!(insight["cohorts"], table["cohorts"], "return event {event:?}");
+            assert_eq!(insight["raw_since"], Value::Null);
+            assert!(insight["history_since"].is_string());
+        }
     }
 }
