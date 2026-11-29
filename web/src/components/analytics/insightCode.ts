@@ -125,6 +125,9 @@ export function draftOfValue(value: unknown): Outcome<InsightDraft> {
       return fail('"window_days" must be a whole number.')
     }
   }
+  if (kind === 'retention' && event === '') {
+    return fail('"event" must name an event; leave it out for any event.')
+  }
   if (kind === 'people' && event != null) return fail('A people insight has no "event".')
   if (kind === 'people' && measure != null) return fail('A people insight has no "measure".')
   if (event != null && typeof event !== 'string') return fail('"event" must be text.')
@@ -304,11 +307,13 @@ export function canonicalQuery(query: unknown): string {
   if (query.kind === 'events') {
     normal.event = query.event ?? ''
     normal.measure = query.measure ?? 'total'
-  } else if (query.kind === 'funnel') {
-    normal.steps = query.steps ?? []
-    normal.window_days = query.window_days ?? 7
-  } else if (query.kind === 'retention') {
-    if (!query.event) delete normal.event
+  } else if (query.kind === 'funnel' || query.kind === 'retention') {
+    if (query.event == null) delete normal.event
+    if (query.measure == null) delete normal.measure
+    if (query.kind === 'funnel') {
+      normal.steps = query.steps ?? []
+      normal.window_days = query.window_days ?? 7
+    }
   } else {
     if (query.event === null) delete normal.event
     if (query.measure === null) delete normal.measure

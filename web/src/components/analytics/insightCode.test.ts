@@ -122,6 +122,19 @@ describe('insight code', () => {
     expect(draftOfCode('{"kind": "events", "event": "a", "steps": []}').ok).toBe(true)
   })
 
+  it('reads null fields on funnels and retention as left out, and refuses an empty event', () => {
+    const steps = [
+      { kind: 'page', match: '/' },
+      { kind: 'event', match: 'signup' },
+    ]
+    const funnel = { kind: 'funnel', steps, event: null, measure: null, breakdown: null }
+    expect(draftOfCode(JSON.stringify(funnel)).ok).toBe(true)
+    expect(draftOfCode('{"kind": "retention", "event": null}').ok).toBe(true)
+    const empty = draftOfCode('{"kind": "retention", "event": ""}')
+    expect(empty.ok).toBe(false)
+    if (!empty.ok) expect(empty.error).toMatch(/leave it out for any event/)
+  })
+
   it('opens a stored funnel without window_days in the builder', () => {
     const query = {
       kind: 'funnel' as const,

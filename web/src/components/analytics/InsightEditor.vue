@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { refDebounced } from '@vueuse/core'
 import { Play } from 'lucide-vue-next'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import JsonEditor from '@/components/ui/JsonEditor.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
@@ -199,6 +199,15 @@ function onCodeKey(event: KeyboardEvent) {
   }
 }
 
+// Funnels and retention draw one way only, so a display picked for an
+// events query must not be saved with them.
+watch(
+  () => shown.value?.kind,
+  (kind) => {
+    if (kind === 'funnel' || kind === 'retention') display.value = 'auto'
+  },
+)
+
 const noCohorts = computed(() => {
   const data = result.data.value
   return props.cookieless && data?.view === 'retention' && data.cohorts.length === 0
@@ -278,20 +287,21 @@ const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !==
       what="Retention"
     />
     <!-- In the builder, a draft that hasn't settled yet is a result on its way. -->
-    <InsightResultView
-      v-else
-      :result="result.data.value"
-      :loading="result.isLoading.value || !runnable"
-      :error="result.error.value"
-      :display="display"
-      :previous="previous"
-      :current-traits="usesCurrentTraits(shown)"
-    />
-    <p
-      v-if="cookieless && result.data.value?.view === 'funnel'"
-      class="text-sm text-base-content/70"
-    >
-      This project is cookieless, so a visitor's steps only connect within one UTC day.
-    </p>
+    <template v-else>
+      <InsightResultView
+        :result="result.data.value"
+        :loading="result.isLoading.value || !runnable"
+        :error="result.error.value"
+        :display="display"
+        :previous="previous"
+        :current-traits="usesCurrentTraits(shown)"
+      />
+      <p
+        v-if="cookieless && !result.error.value && result.data.value?.view === 'funnel'"
+        class="text-sm text-base-content/70"
+      >
+        This project is cookieless, so a visitor's steps only connect within one UTC day.
+      </p>
+    </template>
   </section>
 </template>

@@ -14,6 +14,8 @@ export const MAX_STEPS = 8
 export type FunnelSteps = Omit<FunnelDraft, 'name'>
 
 const EVENT_NAME = /^[A-Za-z0-9_.:-]{1,64}$/
+/** The server's cap on a stored page path. */
+const MAX_PATH = 512
 
 /** True when `name` passes the server's event name rule. */
 export function isEventName(name: string): boolean {
@@ -28,7 +30,17 @@ export function stepProblem(step: { kind: GoalKind; match: string }): string | u
   const match = step.match.trim()
   if (step.kind === 'event') return isEventName(match) ? undefined : 'needs an event name'
   const path = match.endsWith('*') ? match.slice(0, -1) : match
-  return path.startsWith('/') && !/[*?#\s]/.test(path) ? undefined : 'needs a path starting with /'
+  if (!path.startsWith('/') || /[*?#\s]/.test(path)) return 'needs a path starting with /'
+  return storedPath(path).length <= MAX_PATH ? undefined : 'has a path that is too long'
+}
+
+/** A path percent-encoded as the server stores it, so the cap counts the same bytes. */
+function storedPath(path: string): string {
+  try {
+    return new URL(path, 'http://h').pathname
+  } catch {
+    return path
+  }
 }
 
 /** True when a window is a whole number of days the server takes. */

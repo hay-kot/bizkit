@@ -75,6 +75,11 @@ describe('funnel and retention drafts', () => {
       'The window must be 1 to 90 days.',
     )
     expect(funnelProblem({ ...funnel.funnel, windowDays: 1.5 })).toBeDefined()
+    // The cap counts the stored, percent-encoded bytes: 200 ü are 1,200.
+    expect(funnelProblem(step(`/${'ü'.repeat(200)}`).funnel)).toBe(
+      'Step 1 has a path that is too long.',
+    )
+    expect(isRunnable(step(`/${'a'.repeat(500)}`))).toBe(true)
   })
 
   it('run retention over any event or a valid one', () => {

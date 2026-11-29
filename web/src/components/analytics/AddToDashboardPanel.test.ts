@@ -64,6 +64,13 @@ describe('AddToDashboardPanel', () => {
     expect(select.modelValue).toBe('open')
   })
 
+  it('picks the first dashboard once the list loads, until the user picks', async () => {
+    const wrapper = render()
+    expect(wrapper.getComponent(Select).props('modelValue' as never)).toBe('__new__')
+    await flushPromises()
+    expect(wrapper.getComponent(Select).props('modelValue' as never)).toBe('open')
+  })
+
   it('adds a half-width tile and reports the dashboard', async () => {
     api.update.mockResolvedValue({ data: board('open', 3) } as never)
     const wrapper = render()

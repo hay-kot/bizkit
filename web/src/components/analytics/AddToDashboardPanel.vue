@@ -39,6 +39,16 @@ const options = computed(() => [
   { value: NEW_DASHBOARD, label: 'New dashboard' },
 ])
 const target = ref(NEW_DASHBOARD)
+// Until the user picks, the choice follows the list, so a dialog opened
+// before the dashboards load still lands on the first one.
+const picked = ref(false)
+const choice = computed({
+  get: () => target.value,
+  set: (value: string) => {
+    picked.value = true
+    target.value = value
+  },
+})
 const name = ref('')
 const pending = ref(false)
 const error = ref<unknown>()
@@ -47,9 +57,13 @@ const updateDashboard = useUpdateDashboard()
 
 watch(open, (opened) => {
   if (!opened) return
+  picked.value = false
   target.value = options.value[0]?.value ?? NEW_DASHBOARD
   name.value = ''
   error.value = undefined
+})
+watch(options, (next) => {
+  if (open.value && !picked.value) target.value = next[0]?.value ?? NEW_DASHBOARD
 })
 
 async function addTile(insightId: string): Promise<string> {
@@ -105,7 +119,7 @@ async function onSubmit() {
     @submit="onSubmit"
   >
     <Field label="Dashboard">
-      <Select v-model="target" :options="options" label="Dashboard" name="dashboard" />
+      <Select v-model="choice" :options="options" label="Dashboard" name="dashboard" />
     </Field>
     <Field v-if="target === NEW_DASHBOARD" label="New dashboard name">
       <input v-model="name" name="dashboard-name" class="input w-full" required maxlength="100" />
