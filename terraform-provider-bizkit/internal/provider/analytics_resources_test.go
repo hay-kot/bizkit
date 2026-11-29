@@ -200,6 +200,11 @@ func TestAccAnalyticsInsight(t *testing.T) {
 	people := `{ kind = "people", measure = null, filters = [{ key = "api_tokens", op = "gt", value = 0 }],
     breakdown = { source = "trait", key = "plan" } }`
 	events := `{ kind = "events", event = "project_opened", measure = "share", filters = [], interval = "week" }`
+	// A funnel without window_days and a retention insight without an
+	// event: the server keeps both left out, so neither may show a diff.
+	funnel := `{ kind = "funnel", steps = [{ kind = "page", match = "/pricing" },
+    { kind = "event", match = "signup_completed" }] }`
+	retention := `{ kind = "retention" }`
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: protoV6ProviderFactories,
@@ -230,6 +235,17 @@ func TestAccAnalyticsInsight(t *testing.T) {
 					resource.TestCheckResourceAttr(insight, "range", "30d"),
 					resource.TestCheckResourceAttr(insight, "display", "auto"),
 				),
+			},
+			{
+				Config: analyticsConfig(slug, "", insightConfig("Pricing to signup", funnel, "")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(insight, "name", "Pricing to signup"),
+					resource.TestMatchResourceAttr(insight, "query", regexp.MustCompile(`"kind":"funnel"`)),
+				),
+			},
+			{
+				Config: analyticsConfig(slug, "", insightConfig("Weekly retention", retention, "")),
+				Check:  resource.TestMatchResourceAttr(insight, "query", regexp.MustCompile(`"kind":"retention"`)),
 			},
 		},
 	})

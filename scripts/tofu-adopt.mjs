@@ -98,6 +98,8 @@ const analytics = {
       opened_per_user: 'Projects opened per user',
       signups_by_plan: 'Signups by plan',
       growth: 'Weekly growth',
+      onboarding_funnel: 'Onboarding funnel',
+      weekly_retention: 'Weekly retention',
     },
     dashboard: 'API adoption',
   },
