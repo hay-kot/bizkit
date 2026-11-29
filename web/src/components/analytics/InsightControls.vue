@@ -308,7 +308,13 @@ const chip =
         size="toolbar"
         class="w-full sm:w-72"
       />
-      <p v-else :class="[hint, 'pt-2']">A per-user distribution has no breakdown.</p>
+      <p v-else :class="[hint, 'pt-2']">
+        {{
+          draft.measure === 'lifecycle'
+            ? 'The lifecycle states are the split, so a lifecycle has no breakdown.'
+            : 'A per-user distribution has no breakdown.'
+        }}
+      </p>
     </div>
   </section>
 </template>
