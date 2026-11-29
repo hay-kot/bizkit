@@ -9,7 +9,9 @@ use utoipa::ToSchema;
 
 use crate::api::{Day, Interval};
 use crate::beacon::{MAX_PROP_KEY, MAX_PROP_VALUE, PAGEVIEW};
+use crate::funnels::{self, Step, StepResult};
 use crate::names;
+use crate::people::Cohort;
 
 /// Filters per query.
 pub(crate) const MAX_FILTERS: usize = 10;
@@ -26,6 +28,10 @@ pub(crate) enum InsightKind {
     Events,
     /// Who people are now: identified people by trait, whatever the range.
     People,
+    /// How many people entering in the range reached each step, in order.
+    Funnel,
+    /// Weekly cohorts of people first seen in the range, and who came back.
+    Retention,
 }
 
 /// How an events insight counts.
@@ -147,28 +153,38 @@ pub(crate) struct InsightQuery {
     /// Events or people.
     pub(crate) kind: InsightKind,
     /// The event name (`pageview` included). Required for events, except
-    /// `lifecycle`, where none means any event; absent for people.
+    /// `lifecycle`, where none means any event. For retention, the event
+    /// that counts as a return, none meaning any event. Absent for people
+    /// and funnels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) event: Option<String>,
     /// All must match: event properties for events, traits for people.
-    /// At most 10.
+    /// At most 10. Absent for funnels and retention.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) filters: Vec<InsightFilter>,
-    /// How events count; default `total`. Absent for people, which count
-    /// people.
+    /// How events count; default `total`. Events only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) measure: Option<Measure>,
     /// Split by one property or trait: the top 10 values, then the rest.
-    /// Not with `per_user` or `lifecycle`; people break down by trait only.
+    /// Not with `per_user` or `lifecycle`; people break down by trait only;
+    /// absent for funnels and retention.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) breakdown: Option<BreakdownBy>,
     /// What one point covers. Absent picks by the range: one day gives
     /// `hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.
     /// `hour` on a range over 7 days falls back to that pick, so a saved
-    /// hourly insight still runs on a longer dashboard range. Not for `per_user` or people,
-    /// which have no time.
+    /// hourly insight still runs on a longer dashboard range. Events only,
+    /// and not `per_user`, which has no time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) interval: Option<Interval>,
+    /// Funnels only: 2 to 8 steps, in order. A person enters with their
+    /// first step-1 event in the range.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) steps: Vec<Step>,
+    /// Funnels only: days after entry in which the rest must happen, 1 to
+    /// 90; default 7.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) window_days: Option<i64>,
 }
 
 impl InsightQuery {
@@ -177,6 +193,17 @@ impl InsightQuery {
         match self.kind {
             InsightKind::Events => self.check_events(errors, at),
             InsightKind::People => self.check_people(errors, at),
+            InsightKind::Funnel => self.check_funnel(errors, at),
+            InsightKind::Retention => self.check_retention(errors, at),
+        }
+        if !matches!(self.kind, InsightKind::Funnel) {
+            if !self.steps.is_empty() {
+                errors.add(format!("{at}.steps"), "must be absent: only funnels have steps");
+            }
+            if self.window_days.is_some() {
+                errors
+                    .add(format!("{at}.window_days"), "must be absent: only funnels have a window");
+            }
         }
         if self.filters.len() > MAX_FILTERS {
             errors.add(format!("{at}.filters"), format!("must have at most {MAX_FILTERS} filters"));
@@ -228,6 +255,39 @@ impl InsightQuery {
         }
         if self.breakdown.as_ref().is_some_and(|b| b.source != BreakdownSource::Trait) {
             errors.add(format!("{at}.breakdown.source"), "must be trait for a people insight");
+        }
+    }
+
+    fn check_funnel(&self, errors: &mut FieldErrors, at: &str) {
+        funnels::check_steps(errors, at, &self.steps);
+        funnels::check_window(errors, at, self.window_days);
+        if self.event.is_some() {
+            errors.add(format!("{at}.event"), "must be absent: a funnel's steps name its events");
+        }
+        self.refuse_events_fields(errors, at, "a funnel");
+    }
+
+    fn check_retention(&self, errors: &mut FieldErrors, at: &str) {
+        if self.event.as_deref().is_some_and(|name| name != PAGEVIEW && !names::is_event_name(name))
+        {
+            errors.add(format!("{at}.event"), names::EVENT_NAME_RULE);
+        }
+        self.refuse_events_fields(errors, at, "retention");
+    }
+
+    /// Funnels and retention take none of the events-only fields.
+    fn refuse_events_fields(&self, errors: &mut FieldErrors, at: &str, what: &str) {
+        if !self.filters.is_empty() {
+            errors.add(format!("{at}.filters"), format!("must be absent for {what}"));
+        }
+        if self.measure.is_some() {
+            errors.add(format!("{at}.measure"), format!("must be absent for {what}"));
+        }
+        if self.breakdown.is_some() {
+            errors.add(format!("{at}.breakdown"), format!("must be absent for {what}"));
+        }
+        if self.interval.is_some() {
+            errors.add(format!("{at}.interval"), format!("must be absent for {what}"));
         }
     }
 
@@ -414,6 +474,28 @@ pub(crate) enum InsightResult {
         /// The oldest raw day: "new" means no activity since this day.
         history_since: Day,
     },
+    /// A funnel's step counts.
+    Funnel {
+        /// One entry per step.
+        steps: Vec<StepResult>,
+        /// The window used, in days.
+        window_days: i64,
+        /// Set when the range starts before the oldest raw events.
+        #[serde(default)]
+        raw_since: Option<Day>,
+    },
+    /// Weekly retention cohorts, oldest first.
+    Retention {
+        /// The cohorts.
+        cohorts: Vec<Cohort>,
+        /// Set when the first cohort week starts before the oldest raw
+        /// events.
+        #[serde(default)]
+        raw_since: Option<Day>,
+        /// The oldest raw day: "first seen" means no activity since this
+        /// day.
+        history_since: Day,
+    },
     /// A count of people.
     Count {
         /// People matching the filters.
@@ -428,6 +510,22 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn funnel_and_retention_queries_store_only_what_they_set() {
+        let round_trip = |query: &Value| {
+            let parsed: InsightQuery = serde_json::from_value(query.clone()).unwrap();
+            serde_json::to_value(&parsed).unwrap()
+        };
+        let funnel = json!({"kind": "funnel", "steps": [
+            {"kind": "page", "match": "/"}, {"kind": "event", "match": "signup"},
+        ]});
+        assert_eq!(round_trip(&funnel), funnel, "no window_days added");
+        let retention = json!({"kind": "retention"});
+        assert_eq!(round_trip(&retention), retention);
+        let events = json!({"kind": "events", "event": "signup"});
+        assert_eq!(round_trip(&events), events, "no empty steps");
+    }
 
     fn errors_of(query: Value) -> Vec<String> {
         let query: InsightQuery = serde_json::from_value(query).unwrap();

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT person AS \"person!: String\", day AS \"day!: String\", MAX(? IS NULL OR name = ?) AS \"returned!: bool\"\n               FROM analytics_events\n               WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ?\n                 AND substr(person, 1, 2) <> 'v:'\n               GROUP BY person, day",
+  "query": "SELECT person AS \"person!: String\", day AS \"day!: String\", MAX(? IS NULL OR name = ?) AS \"returned!: bool\"\n           FROM analytics_events\n           WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ?\n             AND substr(person, 1, 2) <> 'v:'\n           GROUP BY person, day",
   "describe": {
     "columns": [
       {
@@ -41,5 +41,5 @@
       false
     ]
   },
-  "hash": "58e15b016bd3af02b6fc97421c7ebc9cc667cf10270c3a95e6ed4b32d17d68a0"
+  "hash": "c62e7f7535c75b20722a07e35343d9136f7fb3543a12c3b33f89bcc336d29594"
 }

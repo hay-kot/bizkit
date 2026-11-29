@@ -948,6 +948,14 @@ expression: tools
               }
             ]
           },
+          "GoalKind": {
+            "description": "What a goal matches.",
+            "enum": [
+              "page",
+              "event"
+            ],
+            "type": "string"
+          },
           "InsightDisplay": {
             "description": "How a saved insight draws its result. `line` draws a series as a line,\nand an events breakdown over time: stacked bars for `total`, a line per\nvalue otherwise. `bar` on a breakdown is the ranked list, as `auto` is.\nThe web draws a choice the result can't show (a line for a people\nbreakdown) as `auto`.",
             "enum": [
@@ -992,7 +1000,9 @@ expression: tools
             "description": "What an insight counts.",
             "enum": [
               "events",
-              "people"
+              "people",
+              "funnel",
+              "retention"
             ],
             "type": "string"
           },
@@ -1004,7 +1014,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/BreakdownBy",
-                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
+                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only;\nabsent for funnels and retention."
                   },
                   {
                     "type": "null"
@@ -1012,14 +1022,14 @@ expression: tools
                 ]
               },
               "event": {
-                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people.",
+                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event. For retention, the event\nthat counts as a return, none meaning any event. Absent for people\nand funnels.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "filters": {
-                "description": "All must match: event properties for events, traits for people.\nAt most 10.",
+                "description": "All must match: event properties for events, traits for people.\nAt most 10. Absent for funnels and retention.",
                 "items": {
                   "$ref": "#/$defs/InsightFilter"
                 },
@@ -1029,7 +1039,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Interval",
-                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Events only,\nand not `per_user`, which has no time."
                   },
                   {
                     "type": "null"
@@ -1044,11 +1054,26 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Measure",
-                    "description": "How events count; default `total`. Absent for people, which count\npeople."
+                    "description": "How events count; default `total`. Events only."
                   },
                   {
                     "type": "null"
                   }
+                ]
+              },
+              "steps": {
+                "description": "Funnels only: 2 to 8 steps, in order. A person enters with their\nfirst step-1 event in the range.",
+                "items": {
+                  "$ref": "#/$defs/Step"
+                },
+                "type": "array"
+              },
+              "window_days": {
+                "description": "Funnels only: days after entry in which the rest must happen, 1 to\n90; default 7.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
                 ]
               }
             },
@@ -1093,6 +1118,25 @@ expression: tools
           "ProjectId": {
             "format": "uuid",
             "type": "string"
+          },
+          "Step": {
+            "additionalProperties": false,
+            "description": "One funnel step.",
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/GoalKind",
+                "description": "A pageview or a custom event."
+              },
+              "match": {
+                "description": "A page path (exact, or a prefix ending in `*`) or an event name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "match"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -1231,7 +1275,7 @@ expression: tools
         "destructiveHint": false,
         "readOnlyHint": true
       },
-      "description": "Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by trait, with filters and an optional breakdown",
+      "description": "Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), people by trait, a funnel of 2 to 8 steps, or weekly retention cohorts",
       "inputSchema": {
         "$defs": {
           "BreakdownBy": {
@@ -1294,6 +1338,14 @@ expression: tools
               }
             ]
           },
+          "GoalKind": {
+            "description": "What a goal matches.",
+            "enum": [
+              "page",
+              "event"
+            ],
+            "type": "string"
+          },
           "InsightFilter": {
             "additionalProperties": false,
             "description": "One condition on an event property, or on a trait for the people kind.",
@@ -1328,7 +1380,9 @@ expression: tools
             "description": "What an insight counts.",
             "enum": [
               "events",
-              "people"
+              "people",
+              "funnel",
+              "retention"
             ],
             "type": "string"
           },
@@ -1340,7 +1394,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/BreakdownBy",
-                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
+                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only;\nabsent for funnels and retention."
                   },
                   {
                     "type": "null"
@@ -1348,14 +1402,14 @@ expression: tools
                 ]
               },
               "event": {
-                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people.",
+                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event. For retention, the event\nthat counts as a return, none meaning any event. Absent for people\nand funnels.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "filters": {
-                "description": "All must match: event properties for events, traits for people.\nAt most 10.",
+                "description": "All must match: event properties for events, traits for people.\nAt most 10. Absent for funnels and retention.",
                 "items": {
                   "$ref": "#/$defs/InsightFilter"
                 },
@@ -1365,7 +1419,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Interval",
-                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Events only,\nand not `per_user`, which has no time."
                   },
                   {
                     "type": "null"
@@ -1380,11 +1434,26 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Measure",
-                    "description": "How events count; default `total`. Absent for people, which count\npeople."
+                    "description": "How events count; default `total`. Events only."
                   },
                   {
                     "type": "null"
                   }
+                ]
+              },
+              "steps": {
+                "description": "Funnels only: 2 to 8 steps, in order. A person enters with their\nfirst step-1 event in the range.",
+                "items": {
+                  "$ref": "#/$defs/Step"
+                },
+                "type": "array"
+              },
+              "window_days": {
+                "description": "Funnels only: days after entry in which the rest must happen, 1 to\n90; default 7.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
                 ]
               }
             },
@@ -1417,6 +1486,25 @@ expression: tools
           "ProjectId": {
             "format": "uuid",
             "type": "string"
+          },
+          "Step": {
+            "additionalProperties": false,
+            "description": "One funnel step.",
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/GoalKind",
+                "description": "A pageview or a custom event."
+              },
+              "match": {
+                "description": "A page path (exact, or a prefix ending in `*`) or an event name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "match"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -1513,6 +1601,14 @@ expression: tools
               }
             ]
           },
+          "GoalKind": {
+            "description": "What a goal matches.",
+            "enum": [
+              "page",
+              "event"
+            ],
+            "type": "string"
+          },
           "InsightDisplay": {
             "description": "How a saved insight draws its result. `line` draws a series as a line,\nand an events breakdown over time: stacked bars for `total`, a line per\nvalue otherwise. `bar` on a breakdown is the ranked list, as `auto` is.\nThe web draws a choice the result can't show (a line for a people\nbreakdown) as `auto`.",
             "enum": [
@@ -1561,7 +1657,9 @@ expression: tools
             "description": "What an insight counts.",
             "enum": [
               "events",
-              "people"
+              "people",
+              "funnel",
+              "retention"
             ],
             "type": "string"
           },
@@ -1573,7 +1671,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/BreakdownBy",
-                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
+                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only;\nabsent for funnels and retention."
                   },
                   {
                     "type": "null"
@@ -1581,14 +1679,14 @@ expression: tools
                 ]
               },
               "event": {
-                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people.",
+                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event. For retention, the event\nthat counts as a return, none meaning any event. Absent for people\nand funnels.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "filters": {
-                "description": "All must match: event properties for events, traits for people.\nAt most 10.",
+                "description": "All must match: event properties for events, traits for people.\nAt most 10. Absent for funnels and retention.",
                 "items": {
                   "$ref": "#/$defs/InsightFilter"
                 },
@@ -1598,7 +1696,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Interval",
-                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                    "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Events only,\nand not `per_user`, which has no time."
                   },
                   {
                     "type": "null"
@@ -1613,11 +1711,26 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/Measure",
-                    "description": "How events count; default `total`. Absent for people, which count\npeople."
+                    "description": "How events count; default `total`. Events only."
                   },
                   {
                     "type": "null"
                   }
+                ]
+              },
+              "steps": {
+                "description": "Funnels only: 2 to 8 steps, in order. A person enters with their\nfirst step-1 event in the range.",
+                "items": {
+                  "$ref": "#/$defs/Step"
+                },
+                "type": "array"
+              },
+              "window_days": {
+                "description": "Funnels only: days after entry in which the rest must happen, 1 to\n90; default 7.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
                 ]
               }
             },
@@ -1658,6 +1771,25 @@ expression: tools
               "lifecycle"
             ],
             "type": "string"
+          },
+          "Step": {
+            "additionalProperties": false,
+            "description": "One funnel step.",
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/GoalKind",
+                "description": "A pageview or a custom event."
+              },
+              "match": {
+                "description": "A page path (exact, or a prefix ending in `*`) or an event name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "match"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": false,

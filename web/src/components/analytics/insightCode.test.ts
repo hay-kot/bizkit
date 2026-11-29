@@ -109,6 +109,114 @@ describe('insight code', () => {
     if (!result.ok) expect(result.error).toMatch(error)
   })
 
+  it('reads funnel and retention queries into the builder', () => {
+    const steps = [
+      { kind: 'page', match: '/' },
+      { kind: 'event', match: 'signup' },
+    ]
+    const funnel = draftOfCode(JSON.stringify({ kind: 'funnel', steps, window_days: 3 }))
+    expect(funnel.ok && funnel.value.kind).toBe('funnel')
+    expect(funnel.ok && funnel.value.funnel).toEqual({ windowDays: 3, steps })
+    const retention = draftOfCode('{"kind": "retention", "event": "login", "filters": []}')
+    expect(retention.ok && retention.value.event).toBe('login')
+    expect(draftOfCode('{"kind": "events", "event": "a", "steps": []}').ok).toBe(true)
+  })
+
+  it('reads null fields on funnels and retention as left out, and refuses an empty event', () => {
+    const steps = [
+      { kind: 'page', match: '/' },
+      { kind: 'event', match: 'signup' },
+    ]
+    const funnel = { kind: 'funnel', steps, event: null, measure: null, breakdown: null }
+    expect(draftOfCode(JSON.stringify(funnel)).ok).toBe(true)
+    expect(draftOfCode('{"kind": "retention", "event": null}').ok).toBe(true)
+    const empty = draftOfCode('{"kind": "retention", "event": ""}')
+    expect(empty.ok).toBe(false)
+    if (!empty.ok) expect(empty.error).toMatch(/leave it out for any event/)
+  })
+
+  it('opens a stored funnel without window_days in the builder', () => {
+    const query = {
+      kind: 'funnel' as const,
+      steps: [
+        { kind: 'page' as const, match: '/' },
+        { kind: 'event' as const, match: 'signup' },
+      ],
+    }
+    const editor = editorOfQuery(query)
+    expect(editor.mode).toBe('builder')
+    expect(editor.draft.funnel.windowDays).toBe(7)
+    expect(canonicalQuery(query)).toBe(canonicalQuery({ ...query, window_days: 7 }))
+  })
+
+  it.each([
+    ['a funnel event', '{"kind": "funnel", "event": "a", "steps": []}', /no "event"/],
+    [
+      'a funnel filter',
+      '{"kind": "funnel", "filters": [{"key": "k", "op": "is_set"}]}',
+      /A funnel has no "filters"/,
+    ],
+    [
+      'a retention breakdown',
+      '{"kind": "retention", "breakdown": {"source": "trait", "key": "a"}}',
+      /no "breakdown"/,
+    ],
+    ['a retention measure', '{"kind": "retention", "measure": "users"}', /no "measure"/],
+    [
+      'steps on events',
+      '{"kind": "events", "event": "a", "steps": [{"kind": "page", "match": "/"}]}',
+      /Only a funnel/,
+    ],
+    ['window_days on retention', '{"kind": "retention", "window_days": 7}', /Only a funnel/],
+    [
+      'a step field',
+      '{"kind": "funnel", "steps": [{"kind": "page", "match": "/", "x": 1}]}',
+      /"x"/,
+    ],
+    [
+      'a step kind',
+      '{"kind": "funnel", "steps": [{"kind": "goal", "match": "/"}]}',
+      /"page" or "event"/,
+    ],
+    ['a fractional window', '{"kind": "funnel", "steps": [], "window_days": 1.5}', /whole number/],
+    [
+      'too many steps',
+      JSON.stringify({ kind: 'funnel', steps: Array(9).fill({ kind: 'page', match: '/' }) }),
+      /at most 8/,
+    ],
+    [
+      'an untrimmed step',
+      '{"kind": "funnel", "steps": [{"kind": "page", "match": " /"}]}',
+      /would change/,
+    ],
+    ['an unknown kind', '{"kind": "paths"}', /must be one of events, people, funnel, retention/],
+  ])('keeps a misplaced field in Code: %s', (_, code, error) => {
+    const result = draftOfCode(code)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toMatch(error)
+  })
+
+  it('names what blocks saving a funnel or retention draft', () => {
+    const funnel = {
+      ...emptyInsight(),
+      kind: 'funnel' as const,
+      funnel: {
+        windowDays: 7,
+        steps: [
+          { kind: 'page' as const, match: '/' },
+          { kind: 'event' as const, match: '' },
+        ],
+      },
+    }
+    expect(saveBlocker({ mode: 'builder', draft: funnel, code: '' })).toBe(
+      'Step 2 needs an event name.',
+    )
+    const retention = { ...emptyInsight(), kind: 'retention' as const, event: 'bad name' }
+    expect(saveBlocker({ mode: 'builder', draft: retention, code: '' })).toBe(
+      'The return event needs a valid name.',
+    )
+  })
+
   it('opens a saved query the builder can show in the builder, else in Code', () => {
     expect(editorOfQuery({ kind: 'events', event: 'signup' }).mode).toBe('builder')
     const odd = { kind: 'people', filters: Array(11).fill({ key: 'k', op: 'is_set' }) }

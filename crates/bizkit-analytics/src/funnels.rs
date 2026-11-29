@@ -19,7 +19,7 @@ use bizkit_core::time::UnixMillis;
 use bizkit_core::validate::{FieldErrors, Validate, check_name};
 use futures::{Stream, TryStreamExt as _};
 use serde::{Deserialize, Serialize};
-use sqlx::SqliteExecutor;
+use sqlx::{SqliteConnection, SqliteExecutor};
 use utoipa::ToSchema;
 
 use crate::api::{Day, FunnelId, GoalKind, PersonId};
@@ -34,7 +34,8 @@ const WRITE: Access = Access::Workspace(AccessScope::new("analytics", Level::Wri
 const TAGS: &[&str] = &["analytics"];
 /// Steps per funnel.
 pub(crate) const STEPS: std::ops::RangeInclusive<usize> = 2..=8;
-const DEFAULT_WINDOW_DAYS: i64 = 7;
+/// Days after entry when a funnel names none.
+pub(crate) const DEFAULT_WINDOW_DAYS: i64 = 7;
 const DAY_MS: i64 = 86_400_000;
 
 pub(crate) fn register(cx: &mut ModuleContext<'_>, files: &Arc<Files>) -> anyhow::Result<()> {
@@ -132,24 +133,31 @@ pub(crate) struct FunnelResults {
     pub(crate) steps: Vec<StepResult>,
 }
 
-fn check_steps(errors: &mut FieldErrors, steps: &[Step]) {
+/// `name` under `at`, or bare when `at` is empty.
+fn key(at: &str, name: &str) -> String {
+    if at.is_empty() { name.to_owned() } else { format!("{at}.{name}") }
+}
+
+/// Adds errors for `steps` under `at` (empty for the funnel ops).
+pub(crate) fn check_steps(errors: &mut FieldErrors, at: &str, steps: &[Step]) {
     if !STEPS.contains(&steps.len()) {
-        errors.add("steps", "must have 2 to 8 steps");
+        errors.add(key(at, "steps"), "must have 2 to 8 steps");
     }
-    for (at, step) in steps.iter().enumerate() {
+    for (n, step) in steps.iter().enumerate() {
         if !step.is_valid() {
             let rule = match step.kind {
                 GoalKind::Page => "must be a path that starts with / and may end with *",
                 GoalKind::Event => names::EVENT_NAME_RULE,
             };
-            errors.add(format!("steps[{at}].match"), rule);
+            errors.add(key(at, &format!("steps[{n}].match")), rule);
         }
     }
 }
 
-fn check_window(errors: &mut FieldErrors, window_days: Option<i64>) {
+/// Adds an error for `window_days` under `at` (empty for the funnel ops).
+pub(crate) fn check_window(errors: &mut FieldErrors, at: &str, window_days: Option<i64>) {
     if window_days.is_some_and(|days| !(1..=90).contains(&days)) {
-        errors.add("window_days", "must be 1 to 90");
+        errors.add(key(at, "window_days"), "must be 1 to 90");
     }
 }
 
@@ -186,8 +194,8 @@ impl Validate for CreateFunnel {
     fn validate(&self) -> Result<(), FieldErrors> {
         let mut errors = FieldErrors::default();
         check_name(&mut errors, "name", &self.name);
-        check_steps(&mut errors, &self.steps);
-        check_window(&mut errors, self.window_days);
+        check_steps(&mut errors, "", &self.steps);
+        check_window(&mut errors, "", self.window_days);
         errors.into_result()
     }
 }
@@ -229,9 +237,9 @@ impl Validate for UpdateFunnel {
             check_name(&mut errors, "name", name);
         }
         if let Some(steps) = &self.steps {
-            check_steps(&mut errors, steps);
+            check_steps(&mut errors, "", steps);
         }
-        check_window(&mut errors, self.window_days);
+        check_window(&mut errors, "", self.window_days);
         errors.into_result()
     }
 }
@@ -324,8 +332,9 @@ pub(crate) async fn save(exec: impl SqliteExecutor<'_>, row: &FunnelRow) -> sqlx
     Ok(())
 }
 
-fn encode_steps(steps: &[Step]) -> Result<String, ApiError> {
-    let stored: Vec<Step> = steps
+/// `steps` with page paths in the form ingest stores.
+fn stored_steps(steps: &[Step]) -> Vec<Step> {
+    steps
         .iter()
         .map(|step| Step {
             kind: step.kind,
@@ -334,8 +343,11 @@ fn encode_steps(steps: &[Step]) -> Result<String, ApiError> {
                 GoalKind::Event => step.matches.clone(),
             },
         })
-        .collect();
-    Ok(serde_json::to_string(&stored).map_err(anyhow::Error::from)?)
+        .collect()
+}
+
+fn encode_steps(steps: &[Step]) -> Result<String, ApiError> {
+    Ok(serde_json::to_string(&stored_steps(steps)).map_err(anyhow::Error::from)?)
 }
 
 // ---------------------------------------------------------------- ops
@@ -488,23 +500,40 @@ impl Operation for FunnelsResults {
         let funnel = to_api(find(db.read(), input.workspace_id, input.funnel_id).await?)?;
         let scope = Scope { workspace_id: input.workspace_id, project_id: funnel.project_id };
         let file = self.0.for_op(cx.platform(), scope).await?;
-        let last = input.to.plus_days(funnel.window_days);
-        let entry_end = input.to.next().start().0;
-        let window = funnel.window_days * DAY_MS;
-        let mut counts = vec![0_i64; funnel.steps.len()];
-        let mut person: Vec<StepEvent> = Vec::new();
-        let mut rows = step_events(file.db.read(), scope, input.from, last, &funnel.steps);
-        while let Some(event) = rows.try_next().await? {
-            if person.last().is_some_and(|previous| previous.person != event.person) {
-                count_person(&mut counts, &funnel.steps, &person, entry_end, window);
-                person.clear();
-            }
-            person.push(event);
-        }
-        count_person(&mut counts, &funnel.steps, &person, entry_end, window);
-        let steps = results(&funnel.steps, &counts);
+        let mut conn = file.db.read().acquire().await?;
+        let entries = (input.from, input.to);
+        let steps =
+            step_results(&mut conn, scope, &funnel.steps, funnel.window_days, entries).await?;
         Ok(FunnelResults { funnel, steps })
     }
+}
+
+/// Step counts for people entering on the `entries` days (from, to), shared by the
+/// results op and funnel insights. Insight steps aren't stored through
+/// [`encode_steps`], so their page paths are normalized here.
+pub(crate) async fn step_results(
+    db: &mut SqliteConnection,
+    scope: Scope,
+    steps: &[Step],
+    window_days: i64,
+    (from, to): (Day, Day),
+) -> sqlx::Result<Vec<StepResult>> {
+    let last = to.plus_days(window_days);
+    let entry_end = to.next().start().0;
+    let window = window_days * DAY_MS;
+    let stored = stored_steps(steps);
+    let mut counts = vec![0_i64; stored.len()];
+    let mut person: Vec<StepEvent> = Vec::new();
+    let mut rows = step_events(&mut *db, scope, from, last, &stored);
+    while let Some(event) = rows.try_next().await? {
+        if person.last().is_some_and(|previous| previous.person != event.person) {
+            count_person(&mut counts, &stored, &person, entry_end, window);
+            person.clear();
+        }
+        person.push(event);
+    }
+    count_person(&mut counts, &stored, &person, entry_end, window);
+    Ok(results(&stored, &counts))
 }
 
 /// Which drop-offs to list.

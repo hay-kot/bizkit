@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { refDebounced } from '@vueuse/core'
 import { Play } from 'lucide-vue-next'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import JsonEditor from '@/components/ui/JsonEditor.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
@@ -15,12 +15,14 @@ import {
   useInsightResult,
 } from '@/queries/analytics'
 
+import IdentityNeeded from './IdentityNeeded.vue'
 import {
   builderOfCode,
   codeOf,
   type EditorMode,
   type InsightEditorState,
   runOfCode,
+  saveBlocker,
 } from './insightCode'
 import InsightControls from './InsightControls.vue'
 import { hasTime, isRunnable, queryOf } from './insightDraft'
@@ -40,9 +42,16 @@ import RangeToolbar from './RangeToolbar.vue'
  * and the Builder or Code switch, the builder or the query JSON, then the
  * result with a picker for how it draws (`display`). The builder runs once
  * typing pauses; Code runs on Run or Cmd/Ctrl+Enter, since half-typed
- * JSON would only fail.
+ * JSON would only fail. `cookieless` adds the notes a cookieless project
+ * needs: funnel steps connect within one UTC day, and retention has no
+ * cohorts without stored IDs.
  */
-const props = defineProps<{ workspaceId: string; projectId: string; today: string }>()
+const props = defineProps<{
+  workspaceId: string
+  projectId: string
+  today: string
+  cookieless?: boolean
+}>()
 const range = defineModel<DateRange>('range', { required: true })
 const editor = defineModel<InsightEditorState>('editor', { required: true })
 const display = defineModel<InsightDisplay>('display', { default: 'auto' })
@@ -126,6 +135,8 @@ const DISPLAY_LABELS: Record<Display, string> = {
   number: 'Number',
   list: 'List',
   time: 'Over time',
+  funnel: 'Funnel',
+  table: 'Table',
 }
 const displays = computed(() =>
   result.data.value
@@ -188,6 +199,20 @@ function onCodeKey(event: KeyboardEvent) {
   }
 }
 
+// Funnels and retention draw one way only, so a display picked for an
+// events query must not be saved with them.
+watch(
+  () => shown.value?.kind,
+  (kind) => {
+    if (kind === 'funnel' || kind === 'retention') display.value = 'auto'
+  },
+)
+
+const noCohorts = computed(() => {
+  const data = result.data.value
+  return props.cookieless && data?.view === 'retention' && data.cohorts.length === 0
+})
+
 const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !== editor.value.code)
 </script>
 
@@ -247,7 +272,7 @@ const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !==
       v-if="editor.mode === 'builder' && !isRunnable(draft)"
       class="py-6 text-center text-sm text-base-content/70"
     >
-      Pick an event to see its numbers.
+      {{ draft.kind === 'events' ? 'Pick an event to see its numbers.' : saveBlocker(editor) }}
     </p>
     <p
       v-else-if="editor.mode === 'code' && !runnable"
@@ -255,15 +280,28 @@ const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !==
     >
       Run the query to see its numbers.
     </p>
-    <!-- In the builder, a draft that hasn't settled yet is a result on its way. -->
-    <InsightResultView
-      v-else
-      :result="result.data.value"
-      :loading="result.isLoading.value || !runnable"
-      :error="result.error.value"
-      :display="display"
-      :previous="previous"
-      :current-traits="usesCurrentTraits(shown)"
+    <IdentityNeeded
+      v-else-if="noCohorts"
+      :workspace-id="workspaceId"
+      :project-id="projectId"
+      what="Retention"
     />
+    <!-- In the builder, a draft that hasn't settled yet is a result on its way. -->
+    <template v-else>
+      <InsightResultView
+        :result="result.data.value"
+        :loading="result.isLoading.value || !runnable"
+        :error="result.error.value"
+        :display="display"
+        :previous="previous"
+        :current-traits="usesCurrentTraits(shown)"
+      />
+      <p
+        v-if="cookieless && !result.error.value && result.data.value?.view === 'funnel'"
+        class="text-sm text-base-content/70"
+      >
+        This project is cookieless, so a visitor's steps only connect within one UTC day.
+      </p>
+    </template>
   </section>
 </template>

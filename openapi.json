@@ -3197,7 +3197,7 @@
         "tags": [
           "analytics"
         ],
-        "summary": "Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by trait, with filters and an optional breakdown",
+        "summary": "Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), people by trait, a funnel of 2 to 8 steps, or weekly retention cohorts",
         "operationId": "analytics.insights.query",
         "parameters": [
           {
@@ -19344,7 +19344,9 @@
         "description": "What an insight counts.",
         "enum": [
           "events",
-          "people"
+          "people",
+          "funnel",
+          "retention"
         ]
       },
       "InsightList": {
@@ -19393,7 +19395,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/BreakdownBy",
-                "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
+                "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only;\nabsent for funnels and retention."
               },
               {
                 "type": "null"
@@ -19405,20 +19407,20 @@
               "string",
               "null"
             ],
-            "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people."
+            "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event. For retention, the event\nthat counts as a return, none meaning any event. Absent for people\nand funnels."
           },
           "filters": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/InsightFilter"
             },
-            "description": "All must match: event properties for events, traits for people.\nAt most 10."
+            "description": "All must match: event properties for events, traits for people.\nAt most 10. Absent for funnels and retention."
           },
           "interval": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Interval",
-                "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Not for `per_user` or people,\nwhich have no time."
+                "description": "What one point covers. Absent picks by the range: one day gives\n`hour`, up to 31 days `day`, up to 180 days `week`, longer `month`.\n`hour` on a range over 7 days falls back to that pick, so a saved\nhourly insight still runs on a longer dashboard range. Events only,\nand not `per_user`, which has no time."
               },
               {
                 "type": "null"
@@ -19433,12 +19435,27 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Measure",
-                "description": "How events count; default `total`. Absent for people, which count\npeople."
+                "description": "How events count; default `total`. Events only."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "description": "Funnels only: 2 to 8 steps, in order. A person enters with their\nfirst step-1 event in the range."
+          },
+          "window_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Funnels only: days after entry in which the rest must happen, 1 to\n90; default 7."
           }
         },
         "additionalProperties": false
@@ -19682,6 +19699,85 @@
                 "type": "string",
                 "enum": [
                   "lifecycle"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A funnel's step counts.",
+            "required": [
+              "steps",
+              "window_days",
+              "view"
+            ],
+            "properties": {
+              "raw_since": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Day",
+                    "description": "Set when the range starts before the oldest raw events."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StepResult"
+                },
+                "description": "One entry per step."
+              },
+              "view": {
+                "type": "string",
+                "enum": [
+                  "funnel"
+                ]
+              },
+              "window_days": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The window used, in days."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Weekly retention cohorts, oldest first.",
+            "required": [
+              "cohorts",
+              "history_since",
+              "view"
+            ],
+            "properties": {
+              "cohorts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Cohort"
+                },
+                "description": "The cohorts."
+              },
+              "history_since": {
+                "$ref": "#/components/schemas/Day",
+                "description": "The oldest raw day: \"first seen\" means no activity since this\nday."
+              },
+              "raw_since": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Day",
+                    "description": "Set when the first cohort week starts before the oldest raw\nevents."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "view": {
+                "type": "string",
+                "enum": [
+                  "retention"
                 ]
               }
             }

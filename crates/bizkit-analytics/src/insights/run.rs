@@ -22,7 +22,8 @@ use super::query::{
     InsightRow, Measure, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
 };
 use crate::api::{Day, Interval};
-use crate::people::monday;
+use crate::funnels;
+use crate::people::{self, monday};
 use crate::report::Scope;
 
 const HOUR_MS: i64 = 3_600_000;
@@ -126,7 +127,45 @@ pub(crate) async fn run(
         (InsightKind::Events, measure, Some(by)) => {
             events_breakdown(db, &ask, range, measure, by).await
         }
+        (InsightKind::Funnel, _, _) => funnel(db, scope, query, range).await,
+        (InsightKind::Retention, _, _) => retention(db, scope, query, range, now).await,
     }
+}
+
+/// A funnel over people entering in the range, as the funnel results op
+/// counts it.
+async fn funnel(
+    db: &mut SqliteConnection,
+    scope: Scope,
+    query: &InsightQuery,
+    range: Range,
+) -> sqlx::Result<InsightResult> {
+    let window_days = query.window_days.unwrap_or(funnels::DEFAULT_WINDOW_DAYS);
+    let entries = (range.from, range.to);
+    let steps = funnels::step_results(db, scope, &query.steps, window_days, entries).await?;
+    Ok(InsightResult::Funnel { steps, window_days, raw_since: range.raw_since() })
+}
+
+/// Retention cohorts, as the retention op builds them. The first cohort
+/// week starts on the Monday on or before `from`, so that Monday decides
+/// `raw_since`.
+async fn retention(
+    db: &mut SqliteConnection,
+    scope: Scope,
+    query: &InsightQuery,
+    range: Range,
+    now: UnixMillis,
+) -> sqlx::Result<InsightResult> {
+    let today = Day::of(now);
+    let cohort_days = (range.from, range.to);
+    let event = query.event.as_deref();
+    let cohorts = people::retention_cohorts(db, scope, event, cohort_days, today).await?;
+    let first_week = monday(range.from);
+    Ok(InsightResult::Retention {
+        cohorts,
+        raw_since: (first_week < range.oldest_raw).then_some(range.oldest_raw),
+        history_since: range.oldest_raw,
+    })
 }
 
 pub(super) fn as_f64(n: i64) -> f64 {

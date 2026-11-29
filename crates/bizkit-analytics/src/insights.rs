@@ -75,8 +75,8 @@ impl Operation for InsightsQuery {
     const PATH: &'static str = "/workspaces/{workspace_id}/analytics/insights/query";
     const ACCESS: Access = READ;
     const SUMMARY: &'static str = "Run an insight query: events by total, users, share of active \
-         users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by \
-         trait, with filters and an optional breakdown";
+         users, per-user count or lifecycle (new, returning, resurrected, dormant), people by \
+         trait, a funnel of 2 to 8 steps, or weekly retention cohorts";
     const TAGS: &'static [&'static str] = TAGS;
 
     async fn call(&self, cx: OpCtx, input: RunInsight) -> Result<InsightResult, ApiError> {

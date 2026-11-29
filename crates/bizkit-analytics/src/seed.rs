@@ -511,8 +511,9 @@ async fn ensure_demo_site(db: &Db, seed: &DemoSeed, project_id: ProjectId) -> an
 }
 
 /// The demo insights: the design's three feature-usage questions, asked
-/// of Tallyho's events and traits, a breakdown and a lifecycle, each with
-/// its tile width (every width) and display.
+/// of Tallyho's events and traits, a breakdown, a lifecycle, the
+/// Onboarding funnel's steps and weekly retention, each with its tile
+/// width (every width) and display.
 fn demo_insights() -> anyhow::Result<Vec<(&'static str, InsightQuery, u8, InsightDisplay)>> {
     let queries = [
         (
@@ -546,6 +547,23 @@ fn demo_insights() -> anyhow::Result<Vec<(&'static str, InsightQuery, u8, Insigh
             json!({"kind": "events", "event": "project_opened", "measure": "lifecycle",
                    "interval": "week"}),
             12,
+            InsightDisplay::Auto,
+        ),
+        (
+            "Onboarding funnel",
+            json!({"kind": "funnel", "window_days": 7, "steps": [
+                { "kind": "event", "match": "signup_completed" },
+                { "kind": "event", "match": "project_created" },
+                { "kind": "event", "match": "invite_sent" },
+                { "kind": "event", "match": "report_viewed" },
+            ]}),
+            6,
+            InsightDisplay::Auto,
+        ),
+        (
+            "Weekly retention",
+            json!({"kind": "retention", "event": "project_opened"}),
+            6,
             InsightDisplay::Auto,
         ),
     ];
@@ -821,7 +839,7 @@ mod tests {
     #[test]
     fn the_demo_insights_are_valid() {
         let insights = demo_insights().unwrap();
-        assert_eq!(insights.len(), 5);
+        assert_eq!(insights.len(), 7);
         for (name, query, _, _) in insights {
             let mut errors = bizkit_core::validate::FieldErrors::default();
             query.check(&mut errors, "query");

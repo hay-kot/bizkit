@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Pencil, Trash2 } from 'lucide-vue-next'
+import { LayoutDashboard, Pencil, Trash2 } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import AddToDashboardPanel from '@/components/analytics/AddToDashboardPanel.vue'
 import AnalyticsShell from '@/components/analytics/AnalyticsShell.vue'
 import FunnelDropoffs from '@/components/analytics/FunnelDropoffs.vue'
 import FunnelForm from '@/components/analytics/FunnelForm.vue'
@@ -22,8 +23,11 @@ import MenuItem from '@/components/ui/MenuItem.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import { useReportRange } from '@/composables/useReportRange'
 import { runAction } from '@/lib/action'
+import { savedPreset } from '@/lib/range'
 import {
+  useCreateInsight,
   useDeleteFunnel,
+  useDeleteInsight,
   useFunnel,
   useFunnelDropoffs,
   useFunnelResults,
@@ -100,6 +104,35 @@ async function onSave() {
   editing.value = false
 }
 
+// A funnel insight copies the steps, so later edits here don't reach the
+// dashboard, and the tile survives deleting the funnel.
+const createInsight = useCreateInsight()
+const deleteInsight = useDeleteInsight()
+const pinning = ref(false)
+async function saveInsight(): Promise<string> {
+  const saved = funnel.value
+  if (!saved) throw new Error('The funnel has not loaded yet.')
+  const insight = await createInsight.mutateAsync({
+    path: { workspace_id: props.workspaceId },
+    body: {
+      project_id: props.projectId,
+      name: saved.name,
+      query: { kind: 'funnel', steps: saved.steps, window_days: saved.window_days },
+      range: savedPreset(range.value.preset) ?? '30d',
+      display: 'auto',
+    },
+  })
+  return insight.id
+}
+async function discardInsight(insightId: string) {
+  await deleteInsight.mutateAsync({
+    path: { workspace_id: props.workspaceId, insight_id: insightId },
+  })
+}
+async function onPinned(boardId: string) {
+  await router.push(`/w/${props.workspaceId}/p/${props.projectId}/analytics/dashboards/${boardId}`)
+}
+
 function onDelete() {
   const name = funnel.value?.name ?? 'this funnel'
   return runAction({
@@ -135,7 +168,17 @@ function onDelete() {
     "
   >
     <template #actions>
-      <DetailActions :actions="[{ label: 'Edit', icon: Pencil, run: openEdit, disabled: !funnel }]">
+      <DetailActions
+        :actions="[
+          {
+            label: 'Add to dashboard',
+            icon: LayoutDashboard,
+            run: () => (pinning = true),
+            disabled: !funnel,
+          },
+          { label: 'Edit', icon: Pencil, run: openEdit, disabled: !funnel },
+        ]"
+      >
         <template #menu>
           <MenuItem danger @select="onDelete">
             <Trash2 class="size-4" aria-hidden="true" />Delete funnel
@@ -180,6 +223,15 @@ function onDelete() {
       >
         <FunnelForm v-model="draft" :workspace-id="workspaceId" :project-id="projectId" />
       </FormPanel>
+      <AddToDashboardPanel
+        v-model:open="pinning"
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :hide="[]"
+        :insight="saveInsight"
+        :discard="discardInsight"
+        @pinned="onPinned"
+      />
     </template>
   </AnalyticsShell>
 </template>

@@ -164,6 +164,23 @@ locals {
         breakdown = { source = "property", key = "plan" }
       }
     }
+    "website/onboarding_funnel" = {
+      project = "website", name = "Onboarding funnel", width = 6, display = "auto"
+      query = {
+        kind        = "funnel"
+        window_days = 7
+        steps = [
+          { kind = "event", match = "signup_completed" },
+          { kind = "event", match = "project_created" },
+          { kind = "event", match = "invite_sent" },
+          { kind = "event", match = "report_viewed" },
+        ]
+      }
+    }
+    "website/weekly_retention" = {
+      project = "website", name = "Weekly retention", width = 6, display = "auto"
+      query   = { kind = "retention", event = "project_opened" }
+    }
     "bizkit/key_holders" = {
       project = "bizkit", name = "API key holders", width = 4, display = "auto"
       query = {
@@ -185,7 +202,7 @@ locals {
   dashboards = {
     website = {
       name  = "API adoption"
-      tiles = ["website/token_holders", "website/share_opening", "website/opened_per_user", "website/signups_by_plan", "website/growth"]
+      tiles = ["website/token_holders", "website/share_opening", "website/opened_per_user", "website/signups_by_plan", "website/growth", "website/onboarding_funnel", "website/weekly_retention"]
     }
     bizkit = {
       name  = "bizkit usage"

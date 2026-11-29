@@ -10,7 +10,9 @@ import TimeSeriesChart from '@/components/ui/TimeSeriesChart.vue'
 import { changeOf } from '@/lib/change'
 import type { InsightDisplay, InsightResult } from '@/queries/analytics'
 
+import FunnelChart from './FunnelChart.vue'
 import { insightView, resolveDisplay } from './insightView'
+import RetentionTable from './RetentionTable.vue'
 
 /**
  * An insight's numbers, drawn by `display` (see `resolveDisplay`): a line
@@ -20,7 +22,8 @@ import { insightView, resolveDisplay } from './insightView'
  * `previous`, the same query's value over the previous period. `compact`
  * is for dashboard tiles: charts grow to fill a tile that a taller
  * neighbour stretches and drop the headline, which the number display
- * carries. `currentTraits` notes that a trait breakdown over time reads
+ * carries. A funnel draws its bars without drop-off links, and retention
+ * its cohort table, which scrolls sideways in a narrow tile. `currentTraits` notes that a trait breakdown over time reads
  * today's traits for past events.
  */
 const props = withDefaults(
@@ -49,6 +52,8 @@ const chart = computed(() =>
     ? view.value?.chart
     : undefined,
 )
+// Cohort weeks still running are the ones `now` falls in, by UTC day.
+const today = computed(() => now.value.toISOString().slice(0, 10))
 const chartKind = computed(() => {
   if (drawn.value === 'bar') return 'bar'
   return drawn.value === 'time' && chart.value?.stacked ? 'stacked' : 'line'
@@ -78,7 +83,7 @@ const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
   <ErrorAlert v-if="error" :error="error" />
   <SkeletonRows v-else-if="loading && !view" :rows="compact ? 3 : 5" />
   <div
-    v-else-if="view && drawn === 'number'"
+    v-else-if="view?.headline && drawn === 'number'"
     class="flex flex-col items-center justify-center gap-2 py-6 text-center"
     :class="{ 'flex-1': compact }"
     :aria-busy="loading"
@@ -108,19 +113,27 @@ const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
     :class="{ 'flex-1': compact }"
     :aria-busy="loading"
   >
-    <div v-if="!compact || !chart" class="flex flex-col gap-1">
+    <div v-if="view.headline && (!compact || !chart)" class="flex flex-col gap-1">
       <p class="text-sm text-base-content/70">{{ view.headline.label }}</p>
       <p class="font-semibold tabular-nums" :class="compact ? 'text-2xl' : 'text-3xl'">
         {{ view.headline.value }}
       </p>
       <p v-if="view.caption" class="text-sm text-base-content/70">{{ view.caption }}</p>
     </div>
+    <p v-else-if="view.caption && !compact" class="text-sm text-base-content/70">
+      {{ view.caption }}
+    </p>
     <p v-if="view.missingBefore" class="text-sm text-warning">
-      Raw events start on {{ view.missingBefore }}, so earlier days have no data. Keep lifetime
-      counts in person traits and ask a People insight.
+      Raw events start on {{ view.missingBefore }}, so earlier days have no data.
+      <template v-if="view.lifetimeHint">
+        Keep lifetime counts in person traits and ask a People insight.
+      </template>
     </p>
     <p v-if="view.historySince && !compact" class="text-xs text-base-content/70">
-      New counts people with no activity since {{ view.historySince }}.
+      <template v-if="view.cohorts">
+        First seen means no activity since {{ view.historySince }}.
+      </template>
+      <template v-else>New counts people with no activity since {{ view.historySince }}.</template>
       <template v-if="view.historyCut">
         Earlier periods are left out, because the period before each one must be in raw history.
       </template>
@@ -137,6 +150,14 @@ const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
     <p v-if="chart && drawn === 'time' && currentTraits" class="text-xs text-base-content/70">
       Uses current trait values.
     </p>
+    <FunnelChart v-if="view.funnel && drawn === 'funnel'" :steps="view.funnel" />
+    <RetentionTable
+      v-if="view.cohorts && drawn === 'table'"
+      :cohorts="view.cohorts"
+      :today="today"
+      :loading="false"
+      :error="undefined"
+    />
     <BarList
       v-if="view.bars && drawn === 'list'"
       :items="view.bars.items"

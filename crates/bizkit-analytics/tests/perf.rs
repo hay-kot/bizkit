@@ -23,6 +23,13 @@ mod perf {
     /// A lifecycle over any event reads every raw event since the oldest
     /// raw day, whatever the range. It isn't a dashboard tile.
     const LIFECYCLE_ANY_BUDGET: Duration = Duration::from_millis(1500);
+    /// Funnels stream every event their steps name and walk people in
+    /// memory: 0.70 s on the existing funnel op at 30 days, 2.04 s at 90.
+    const FUNNEL_BUDGET: Duration = Duration::from_secs(1);
+    const FUNNEL_QUARTER_BUDGET: Duration = Duration::from_secs(3);
+    /// Retention reads every stored-ID event-day in the cohort weeks and
+    /// every person seen before them: 1.07 s and 1.20 s on the existing op.
+    const RETENTION_BUDGET: Duration = Duration::from_millis(1800);
 
     #[tokio::test]
     #[ignore = "slow; run with mise run analytics:perf"]
@@ -109,6 +116,36 @@ mod perf {
         breakdowns(&admin, &base, &project, (&time_of(start), &month, &to)).await;
         let week = time_of(now - 7 * 86_400_000);
         lifecycles(&admin, &base, &project, [&time_of(start), &month, &week, &to]).await;
+        funnels_and_retention(&admin, &base, &project, (&time_of(start), &month, &to)).await;
+    }
+
+    /// Funnel and retention insights, as dashboard tiles run them. A funnel
+    /// streams the events its steps name; retention reads every stored-ID
+    /// event in the cohort weeks, and every one before them.
+    async fn funnels_and_retention(
+        admin: &bizkit_testkit::SpecClient,
+        base: &str,
+        project: &str,
+        (quarter, month, to): (&str, &str, &str),
+    ) {
+        let funnel = json!({"kind": "funnel", "steps": [
+            {"kind": "page", "match": "/p1*"},
+            {"kind": "event", "match": "project_opened"},
+            {"kind": "event", "match": "signup"},
+        ]});
+        let retention = json!({"kind": "retention"});
+        let cases = [
+            ("funnel, 30 days", month, FUNNEL_BUDGET, &funnel),
+            ("funnel, 90 days", quarter, FUNNEL_QUARTER_BUDGET, &funnel),
+            ("retention, 30 days", month, RETENTION_BUDGET, &retention),
+            ("retention, 90 days", quarter, RETENTION_BUDGET, &retention),
+        ];
+        let path = format!("{base}/insights/query");
+        for (label, from, budget, query) in cases {
+            let run = json!({"project_id": project, "from": from, "to": to, "query": query});
+            let result = timed(label, Some(budget), || admin.post(&path, &run)).await;
+            assert_eq!(result["view"], query["kind"], "{label}");
+        }
     }
 
     /// Lifecycle reads all raw history for one event, or for every event.

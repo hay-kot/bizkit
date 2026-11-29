@@ -462,7 +462,7 @@ export const analyticsInsightsCreate = <ThrowOnError extends boolean = false>(op
 });
 
 /**
- * Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by trait, with filters and an optional breakdown
+ * Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), people by trait, a funnel of 2 to 8 steps, or weekly retention cohorts
  */
 export const analyticsInsightsQuery = <ThrowOnError extends boolean = false>(options: Options<AnalyticsInsightsQueryData, ThrowOnError>): RequestResult<AnalyticsInsightsQueryResponses, AnalyticsInsightsQueryErrors, ThrowOnError> => (options.client ?? client).post<AnalyticsInsightsQueryResponses, AnalyticsInsightsQueryErrors, ThrowOnError>({
     security: [{

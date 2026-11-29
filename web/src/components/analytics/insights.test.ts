@@ -6,11 +6,13 @@ import {
   draftFromLink,
   draftOf,
   emptyInsight,
+  funnelProblem,
   isRunnable,
   linkFromExplorer,
   opsForChoice,
   queryOf,
 } from './insightDraft'
+import { formatUtcDay } from '@/lib/format'
 import type { InsightResult } from '@/queries/analytics'
 
 import {
@@ -20,6 +22,109 @@ import {
   storedDisplay,
   usesCurrentTraits,
 } from './insightView'
+
+describe('funnel and retention drafts', () => {
+  const funnel = {
+    ...emptyInsight(),
+    kind: 'funnel' as const,
+    funnel: {
+      windowDays: 14,
+      steps: [
+        { kind: 'page' as const, match: ' /pricing ' },
+        { kind: 'event' as const, match: 'signup' },
+      ],
+    },
+  }
+
+  it('send a funnel its trimmed steps and window, and nothing else', () => {
+    expect(
+      queryOf({ ...funnel, event: 'x', filters: [{ key: 'a', op: 'is_set', value: '' }] }),
+    ).toEqual({
+      kind: 'funnel',
+      steps: [
+        { kind: 'page', match: '/pricing' },
+        { kind: 'event', match: 'signup' },
+      ],
+      window_days: 14,
+    })
+  })
+
+  it('send retention its return event only when one is picked', () => {
+    const retention = { ...emptyInsight(), kind: 'retention' as const }
+    expect(queryOf(retention)).toEqual({ kind: 'retention' })
+    expect(queryOf({ ...retention, event: ' signup ' })).toEqual({
+      kind: 'retention',
+      event: 'signup',
+    })
+  })
+
+  it('run a funnel only with valid steps and window', () => {
+    expect(isRunnable(funnel)).toBe(true)
+    const step = (match: string, kind: 'page' | 'event' = 'page') => ({
+      ...funnel,
+      funnel: { ...funnel.funnel, steps: [{ kind, match }, funnel.funnel.steps[1]!] },
+    })
+    expect(funnelProblem(step('pricing').funnel)).toBe('Step 1 needs a path starting with /.')
+    expect(isRunnable(step('/docs/*'))).toBe(true)
+    expect(funnelProblem(step('has space', 'event').funnel)).toBe('Step 1 needs an event name.')
+    expect(funnelProblem(step('', 'event').funnel)).toBe('Step 1 needs an event name.')
+    expect(funnelProblem({ ...funnel.funnel, steps: funnel.funnel.steps.slice(0, 1) })).toBe(
+      'A funnel needs 2 to 8 steps.',
+    )
+    expect(funnelProblem({ ...funnel.funnel, windowDays: 0 })).toBe(
+      'The window must be 1 to 90 days.',
+    )
+    expect(funnelProblem({ ...funnel.funnel, windowDays: 1.5 })).toBeDefined()
+    // The cap counts the stored, percent-encoded bytes: 200 ü are 1,200.
+    expect(funnelProblem(step(`/${'ü'.repeat(200)}`).funnel)).toBe(
+      'Step 1 has a path that is too long.',
+    )
+    expect(isRunnable(step(`/${'a'.repeat(500)}`))).toBe(true)
+  })
+
+  it('run retention over any event or a valid one', () => {
+    const retention = { ...emptyInsight(), kind: 'retention' as const }
+    expect(isRunnable(retention)).toBe(true)
+    expect(isRunnable({ ...retention, event: 'pageview' })).toBe(true)
+    expect(isRunnable({ ...retention, event: 'bad name' })).toBe(false)
+  })
+
+  it('round-trip saved funnel and retention queries', () => {
+    const query = {
+      kind: 'funnel' as const,
+      steps: [
+        { kind: 'page' as const, match: '/' },
+        { kind: 'event' as const, match: 'signup' },
+      ],
+      window_days: 3,
+    }
+    expect(queryOf(draftOf(query))).toEqual(query)
+    expect(draftOf({ kind: 'funnel', steps: query.steps }).funnel.windowDays).toBe(7)
+    expect(queryOf(draftOf({ kind: 'retention', event: 'login' }))).toEqual({
+      kind: 'retention',
+      event: 'login',
+    })
+  })
+
+  it('keep the event when the kind changes, so it becomes the return event', () => {
+    const draft = { ...emptyInsight(), event: 'login' }
+    expect(queryOf({ ...draft, kind: 'retention' })).toEqual({ kind: 'retention', event: 'login' })
+  })
+
+  it('describe funnels and retention', () => {
+    expect(
+      describeQuery({
+        kind: 'funnel',
+        steps: [
+          { kind: 'page', match: '/' },
+          { kind: 'event', match: 'signup_completed' },
+        ],
+      }),
+    ).toBe('Funnel · Visit / → signup_completed · 7 days')
+    expect(describeQuery({ kind: 'retention' })).toBe('Retention · any event')
+    expect(describeQuery({ kind: 'retention', event: 'signup' })).toBe('Retention · signup')
+  })
+})
 
 describe('insight drafts', () => {
   it('need an event for the events kind', () => {
@@ -314,7 +419,7 @@ describe('insight views', () => {
 
   it('count people against everyone known', () => {
     const view = insightView({ view: 'count', people: 137, known: 1204 }, NOW)
-    expect(view.headline.value).toBe('137')
+    expect(view.headline?.value).toBe('137')
     expect(view.caption).toBe('of 1,204 known')
     expect(view.trendValue).toBeUndefined()
   })
@@ -472,6 +577,70 @@ describe('breakdown over time', () => {
     const view = insightView({ view: 'breakdown', value: 2, active: 4, rows: [] }, NOW)
     expect(view.chart).toBeUndefined()
     expect(view.bars).toBeDefined()
+  })
+})
+
+describe('funnel and retention views', () => {
+  const funnel: InsightResult = {
+    view: 'funnel',
+    window_days: 7,
+    raw_since: '2026-01-05',
+    steps: [
+      { step: { kind: 'page', match: '/' }, people: 1204, from_previous: 1, from_first: 1 },
+      {
+        step: { kind: 'event', match: 'signup' },
+        people: 300,
+        from_previous: 0.25,
+        from_first: 0.25,
+      },
+    ],
+  }
+  const retention: InsightResult = {
+    view: 'retention',
+    history_since: '2025-10-01',
+    cohorts: [{ week: '2026-01-05', people: 4, weeks: [1, 0.5, null] }],
+  }
+
+  it('draw a funnel with no headline, entries in the caption and no lifetime advice', () => {
+    const view = insightView(funnel, NOW)
+    expect(view.headline).toBeUndefined()
+    expect(view.caption).toBe('1,204 entered')
+    expect(view.funnel).toBe(funnel.steps)
+    expect(view.missingBefore).toBe(formatUtcDay('2026-01-05'))
+    expect(view.lifetimeHint).toBeUndefined()
+    expect(view.trendValue).toBeUndefined()
+    expect(insightView({ ...funnel, steps: [] }, NOW).caption).toBeUndefined()
+  })
+
+  it('draw retention cohorts with the history they read', () => {
+    const view = insightView(retention, NOW)
+    expect(view.headline).toBeUndefined()
+    expect(view.caption).toBe('1 cohort')
+    expect(view.cohorts).toBe(retention.cohorts)
+    expect(view.historySince).toBe(formatUtcDay('2025-10-01'))
+    expect(view.missingBefore).toBeUndefined()
+  })
+
+  it('draw each one way only, and store no choice for it', () => {
+    expect(displayOptions(funnel)).toEqual(['funnel'])
+    expect(displayOptions(retention)).toEqual(['table'])
+    expect(resolveDisplay('number', funnel)).toBe('funnel')
+    expect(resolveDisplay('bar', funnel)).toBe('funnel')
+    expect(resolveDisplay('line', retention)).toBe('table')
+    expect(storedDisplay('funnel')).toBe('auto')
+    expect(storedDisplay('table')).toBe('auto')
+  })
+
+  it('keep the lifetime advice for events views', () => {
+    const series: InsightResult = {
+      view: 'series',
+      measure: 'total',
+      interval: 'day',
+      value: 0,
+      points: [],
+      raw_since: '2026-01-05',
+    }
+    expect(insightView(series, NOW).lifetimeHint).toBe(true)
   })
 })
 

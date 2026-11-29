@@ -11,6 +11,7 @@ use bizkit_core::time::UnixMillis;
 use bizkit_core::validate::{FieldErrors, Validate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sqlx::SqliteConnection;
 use utoipa::ToSchema;
 
 use crate::api::{Day, PersonId};
@@ -381,48 +382,64 @@ impl Operation for Retention {
         let platform = cx.platform();
         let (scope, _) = site_scope(platform.db(), input.workspace_id, input.project_id).await?;
         let file = self.0.for_op(platform, scope).await?;
-        let first_week = monday(input.from);
+        let mut conn = file.db.read().acquire().await?;
         let today = Day::of(cx.now());
-        let weeks = i64::try_from(RETENTION_WEEKS).unwrap_or(8);
-        let end = monday(input.to).plus_days(7 * (weeks + 1) - 1).min(today);
-        let (from, to) = (first_week.to_string(), end.to_string());
-        let rows = sqlx::query!(
-            r#"SELECT person AS "person!: String", day AS "day!: String", MAX(? IS NULL OR name = ?) AS "returned!: bool"
-               FROM analytics_events
-               WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ?
-                 AND substr(person, 1, 2) <> 'v:'
-               GROUP BY person, day"#,
-            input.return_event,
-            input.return_event,
-            scope.workspace_id,
-            scope.project_id,
-            from,
-            to,
-        )
-        .fetch_all(file.db.read())
-        .await?;
-        // A person active before the window isn't new in it, though the
-        // window's rows alone would make their first day look like it.
-        let seen_before: HashSet<String> = sqlx::query_scalar!(
-            r#"SELECT DISTINCT person AS "person!: String"
-               FROM analytics_events
-               WHERE workspace_id = ? AND project_id = ? AND day < ?
-                 AND substr(person, 1, 2) <> 'v:'"#,
-            scope.workspace_id,
-            scope.project_id,
-            from,
-        )
-        .fetch_all(file.db.read())
-        .await?
-        .into_iter()
-        .collect();
-        let days: Vec<(String, Day, bool)> = rows
-            .into_iter()
-            .filter(|row| !seen_before.contains(&row.person))
-            .filter_map(|row| Some((row.person, row.day.parse().ok()?, row.returned)))
-            .collect();
-        Ok(RetentionTable { cohorts: cohorts(&days, input.from, input.to, today) })
+        let event = input.return_event.as_deref();
+        let cohorts =
+            retention_cohorts(&mut conn, scope, event, (input.from, input.to), today).await?;
+        Ok(RetentionTable { cohorts })
     }
+}
+
+/// Weekly cohorts of people first seen on the `cohort_days` (from, to), shared by
+/// the retention op and retention insights.
+pub(crate) async fn retention_cohorts(
+    db: &mut SqliteConnection,
+    scope: Scope,
+    return_event: Option<&str>,
+    (from, to): (Day, Day),
+    today: Day,
+) -> sqlx::Result<Vec<Cohort>> {
+    let first_week = monday(from);
+    let weeks = i64::try_from(RETENTION_WEEKS).unwrap_or(8);
+    let end = monday(to).plus_days(7 * (weeks + 1) - 1).min(today);
+    let (first, last) = (first_week.to_string(), end.to_string());
+    let rows = sqlx::query!(
+        r#"SELECT person AS "person!: String", day AS "day!: String", MAX(? IS NULL OR name = ?) AS "returned!: bool"
+           FROM analytics_events
+           WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ?
+             AND substr(person, 1, 2) <> 'v:'
+           GROUP BY person, day"#,
+        return_event,
+        return_event,
+        scope.workspace_id,
+        scope.project_id,
+        first,
+        last,
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    // A person active before the window isn't new in it, though the
+    // window's rows alone would make their first day look like it.
+    let seen_before: HashSet<String> = sqlx::query_scalar!(
+        r#"SELECT DISTINCT person AS "person!: String"
+           FROM analytics_events
+           WHERE workspace_id = ? AND project_id = ? AND day < ?
+             AND substr(person, 1, 2) <> 'v:'"#,
+        scope.workspace_id,
+        scope.project_id,
+        first,
+    )
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect();
+    let days: Vec<(String, Day, bool)> = rows
+        .into_iter()
+        .filter(|row| !seen_before.contains(&row.person))
+        .filter_map(|row| Some((row.person, row.day.parse().ok()?, row.returned)))
+        .collect();
+    Ok(cohorts(&days, from, to, today))
 }
 
 /// The Monday on or before `day`.
