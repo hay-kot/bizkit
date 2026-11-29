@@ -419,27 +419,57 @@ pub(crate) async fn retention_cohorts(
     )
     .fetch_all(&mut *db)
     .await?;
-    // A person active before the window isn't new in it, though the
-    // window's rows alone would make their first day look like it.
-    let seen_before: HashSet<String> = sqlx::query_scalar!(
-        r#"SELECT DISTINCT person AS "person!: String"
-           FROM analytics_events
-           WHERE workspace_id = ? AND project_id = ? AND day < ?
-             AND substr(person, 1, 2) <> 'v:'"#,
-        scope.workspace_id,
-        scope.project_id,
-        first,
-    )
-    .fetch_all(&mut *db)
-    .await?
-    .into_iter()
-    .collect();
-    let days: Vec<(String, Day, bool)> = rows
+    let rows: Vec<(String, Day, bool)> = rows
         .into_iter()
-        .filter(|row| !seen_before.contains(&row.person))
         .filter_map(|row| Some((row.person, row.day.parse().ok()?, row.returned)))
         .collect();
+    let seen_before = seen_before(db, scope, &rows, (from, to), first_week).await?;
+    let days: Vec<(String, Day, bool)> =
+        rows.into_iter().filter(|(person, _, _)| !seen_before.contains(person)).collect();
     Ok(cohorts(&days, from, to, today))
+}
+
+/// The people who could start a cohort (their first day in `rows` is in
+/// `from..=to`) but had an event before `since`, so they aren't new. One
+/// seek each on the person index, rather than a read of all history: a
+/// person's first event is their first row by `ts`, and `day` is always
+/// the UTC day of `ts`, so `ts < since` matches `day < since`.
+async fn seen_before(
+    db: &mut SqliteConnection,
+    scope: Scope,
+    rows: &[(String, Day, bool)],
+    (from, to): (Day, Day),
+    since: Day,
+) -> sqlx::Result<HashSet<String>> {
+    let mut first: HashMap<&str, Day> = HashMap::new();
+    for (person, day, _) in rows {
+        let seen = first.entry(person).or_insert(*day);
+        *seen = (*seen).min(*day);
+    }
+    let candidates: Vec<&str> = first
+        .into_iter()
+        .filter(|(_, day)| (from..=to).contains(day))
+        .map(|(person, _)| person)
+        .collect();
+    if candidates.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let candidates = serde_json::to_string(&candidates).unwrap_or_else(|_| "[]".to_owned());
+    let since = since.start().0;
+    let found = sqlx::query_scalar!(
+        r#"WITH c(person) AS (SELECT CAST(value AS TEXT) FROM json_each(?))
+           SELECT c.person AS "person!: String" FROM c
+           WHERE EXISTS (SELECT 1 FROM analytics_events AS e
+                         WHERE e.project_id = ? AND e.person = c.person AND e.ts < ?
+                           AND e.workspace_id = ?)"#,
+        candidates,
+        scope.project_id,
+        since,
+        scope.workspace_id,
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    Ok(found.into_iter().collect())
 }
 
 /// The Monday on or before `day`.

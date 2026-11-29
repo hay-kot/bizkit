@@ -23,13 +23,6 @@ mod perf {
     /// A lifecycle over any event reads every raw event since the oldest
     /// raw day, whatever the range. It isn't a dashboard tile.
     const LIFECYCLE_ANY_BUDGET: Duration = Duration::from_millis(1500);
-    /// Funnels stream every event their steps name and walk people in
-    /// memory: 0.70 s on the existing funnel op at 30 days, 2.04 s at 90.
-    const FUNNEL_BUDGET: Duration = Duration::from_secs(1);
-    const FUNNEL_QUARTER_BUDGET: Duration = Duration::from_secs(3);
-    /// Retention reads every stored-ID event-day in the cohort weeks and
-    /// every person seen before them: 1.07 s and 1.20 s on the existing op.
-    const RETENTION_BUDGET: Duration = Duration::from_millis(1800);
 
     #[tokio::test]
     #[ignore = "slow; run with mise run analytics:perf"]
@@ -120,8 +113,10 @@ mod perf {
     }
 
     /// Funnel and retention insights, as dashboard tiles run them. A funnel
-    /// streams the events its steps name; retention reads every stored-ID
-    /// event in the cohort weeks, and every one before them.
+    /// streams one row per person with the events that match its steps;
+    /// retention reads every stored-ID
+    /// event-day in the cohort weeks and checks its new people's history
+    /// one seek each.
     async fn funnels_and_retention(
         admin: &bizkit_testkit::SpecClient,
         base: &str,
@@ -135,10 +130,10 @@ mod perf {
         ]});
         let retention = json!({"kind": "retention"});
         let cases = [
-            ("funnel, 30 days", month, FUNNEL_BUDGET, &funnel),
-            ("funnel, 90 days", quarter, FUNNEL_QUARTER_BUDGET, &funnel),
-            ("retention, 30 days", month, RETENTION_BUDGET, &retention),
-            ("retention, 90 days", quarter, RETENTION_BUDGET, &retention),
+            ("funnel, 30 days", month, BUDGET, &funnel),
+            ("funnel, 90 days", quarter, QUARTER_BUDGET, &funnel),
+            ("retention, 30 days", month, BUDGET, &retention),
+            ("retention, 90 days", quarter, QUARTER_BUDGET, &retention),
         ];
         let path = format!("{base}/insights/query");
         for (label, from, budget, query) in cases {
@@ -210,6 +205,10 @@ mod perf {
 
     /// Inserts [`EVENTS`] events over [`DAYS`] days from `start` straight
     /// into the project's file, and marks the site as having events.
+    /// Rows go in by `ts` (column 3), as ingest appends them, so one day's
+    /// rows sit together as they do in a real file. In `i` order each day's
+    /// rows spread over the whole table and every indexed read by day turns
+    /// into a random page read.
     async fn load_events(app: &TestApp, team: &Manifest, start: i64) {
         let ws = team.workspaces["main"].id;
         let project = team.projects["site"].id.to_string();
@@ -234,7 +233,8 @@ mod perf {
                                           'variant', 'v' || ((i / 10) % 14))
                     END,
                     'web'
-             FROM n",
+             FROM n
+             ORDER BY 3",
         )
         .bind(EVENTS)
         .bind(ws.to_string())
