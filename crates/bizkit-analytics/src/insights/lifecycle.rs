@@ -6,9 +6,11 @@
 //! since then. The read stops at that day even when older rows are still
 //! there, so a result doesn't change with when the prune last ran. A bucket
 //! whose previous bucket starts before it can't tell returning from
-//! resurrected, so it is left out. The first bucket counts its whole
-//! calendar period, unlike other measures: a clipped first week would read
-//! people active on its Monday as absent.
+//! resurrected, so it is left out. The first and last buckets count their
+//! whole calendar periods, unlike other measures: a clipped first week
+//! would read people active on its Monday as absent, and a clipped last
+//! week would read people back on its Friday as dormant. `value` counts the
+//! same span, so the headline and the points agree.
 
 use bizkit_core::time::UnixMillis;
 use sqlx::SqliteConnection;
@@ -20,8 +22,8 @@ use crate::api::{Day, Interval};
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 86_400_000;
 
-/// A state's people in one bucket, or (`start` none) the people active on
-/// the range's days.
+/// A state's people in one bucket, or (`start` none) the people active in
+/// the classified buckets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct LifecycleRow {
     pub(super) start: Option<i64>,
@@ -63,7 +65,8 @@ fn classifiable(range: Range) -> (Vec<UnixMillis>, bool) {
 }
 
 /// Zero-filled points for `starts` from the rows. Dormant past the last
-/// start drops out; the bucket holding `now` has no dormant yet.
+/// start drops out; a bucket that hasn't ended at `now` has no dormant yet,
+/// because its people may still come back.
 pub(super) fn lifecycle_points(
     interval: Interval,
     starts: &[UnixMillis],
@@ -78,13 +81,13 @@ pub(super) fn lifecycle_points(
     starts
         .iter()
         .map(|&start| {
-            let open = start <= now && now < shift(interval, start, 1);
+            let ended = shift(interval, start, 1) <= now;
             LifecyclePoint {
                 start,
                 new: count(start, "new"),
                 returning: count(start, "returning"),
                 resurrected: count(start, "resurrected"),
-                dormant: (!open).then(|| count(start, "dormant")),
+                dormant: ended.then(|| count(start, "dormant")),
             }
         })
         .collect()
@@ -100,7 +103,12 @@ pub(super) async fn lifecycle(
 ) -> sqlx::Result<InsightResult> {
     let (starts, dropped) = classifiable(range);
     let first = starts.first().map_or(i64::MAX, |start| start.0);
-    let rows = lifecycle_rows(db, ask, event, range, first).await?;
+    let last_day = starts.last().map_or_else(
+        || ask.to.clone(),
+        |&last| Day::of(UnixMillis(shift(range.interval, last, 1).0 - 1)).to_string(),
+    );
+    let span = Span { first, last_day: &last_day };
+    let rows = lifecycle_rows(db, ask, event, range, span).await?;
     let value = rows.iter().find(|row| row.start.is_none()).map_or(0, |row| row.people);
     Ok(InsightResult::Lifecycle {
         interval: range.interval,
@@ -111,15 +119,23 @@ pub(super) async fn lifecycle(
     })
 }
 
-/// One row per state and bucket from `first` on, then the people active
-/// on the range's days. `b` is materialized because both halves of the
-/// union read it.
+/// The classified buckets: the first one's start and the last one's last
+/// day.
+#[derive(Debug, Clone, Copy)]
+struct Span<'a> {
+    first: i64,
+    last_day: &'a str,
+}
+
+/// One row per state and bucket from `span.first` on, then the people
+/// active in the span. `b` is materialized because both
+/// halves of the union read it.
 async fn lifecycle_rows(
     db: &mut SqliteConnection,
     ask: &Ask<'_>,
     event: Option<&str>,
     range: Range,
-    first: i64,
+    span: Span<'_>,
 ) -> sqlx::Result<Vec<LifecycleRow>> {
     let interval = range.interval.as_str();
     let oldest = range.oldest_raw.to_string();
@@ -129,7 +145,7 @@ async fn lifecycle_rows(
              SELECT CASE ? WHEN 'hour' THEN ts - ts % 3600000 WHEN 'day' THEN ts - ts % 86400000
                   WHEN 'week' THEN ts - (ts - 345600000) % 604800000
                   ELSE unixepoch(ts / 1000, 'unixepoch', 'start of month') * 1000 END AS start,
-                  person, MAX(day >= ?) AS in_range
+                  person
            FROM analytics_events e
            WHERE workspace_id = ? AND project_id = ? AND day >= ? AND day <= ?
              AND (? IS NULL OR name = ?)
@@ -172,19 +188,19 @@ async fn lifecycle_rows(
            SELECT start AS "start?: i64", state AS "state?: String", COUNT(*) AS "people!: i64"
            FROM s WHERE start >= ? GROUP BY 1, 2
            UNION ALL
-           SELECT NULL, NULL, COUNT(DISTINCT person) FROM b WHERE in_range"#,
+           SELECT NULL, NULL, COUNT(DISTINCT person) FROM b WHERE start >= ?"#,
         interval,
-        ask.from,
         ask.scope.workspace_id,
         ask.scope.project_id,
         oldest,
-        ask.to,
+        span.last_day,
         event,
         event,
         ask.filters,
         interval,
         interval,
-        first,
+        span.first,
+        span.first,
     )
     .fetch_all(&mut *db)
     .await
@@ -231,14 +247,14 @@ mod tests {
     }
 
     #[test]
-    fn points_zero_fill_and_leave_the_open_bucket_without_dormant() {
-        let starts = [at("2025-12-29"), at("2026-01-05"), at("2026-01-12")];
+    fn points_zero_fill_and_leave_unended_buckets_without_dormant() {
+        let starts = [at("2025-12-29"), at("2026-01-05"), at("2026-01-12"), at("2026-01-19")];
         let rows = [
             row("2025-12-29", "new", 2),
             row("2026-01-05", "returning", 1),
             row("2026-01-05", "dormant", 1),
             row("2026-01-12", "dormant", 4),
-            row("2026-01-19", "dormant", 9),
+            row("2026-01-26", "dormant", 9),
             LifecycleRow { start: None, state: None, people: 3 },
         ];
         let points = lifecycle_points(Interval::Week, &starts, &rows, at("2026-01-14"));
@@ -261,6 +277,13 @@ mod tests {
                 },
                 LifecyclePoint {
                     start: starts[2],
+                    new: 0,
+                    returning: 0,
+                    resurrected: 0,
+                    dormant: None
+                },
+                LifecyclePoint {
+                    start: starts[3],
                     new: 0,
                     returning: 0,
                     resurrected: 0,

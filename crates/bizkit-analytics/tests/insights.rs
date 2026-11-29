@@ -528,6 +528,21 @@ mod insights {
         assert_eq!(result["raw_since"], Value::Null);
         assert_eq!(result["history_since"], "2025-10-24", "90 days before 2026-01-22");
 
+        let clipped = s.query_range("2026-01-05", "2026-01-14", weekly.clone()).await;
+        assert_eq!(
+            states_of(&clipped["points"]),
+            [[1, 1, 0, 1], [0, 1, 1, 1]],
+            "the week of Jan 12 reads to its Sunday, so ada and bob's Jan 15 counts"
+        );
+        assert_eq!(clipped["value"], 3.0, "value covers the same whole weeks");
+
+        let ahead = s.query_range("2026-01-12", "2026-01-31", weekly.clone()).await;
+        assert_eq!(
+            states_of(&ahead["points"])[1..],
+            [[0, 1, 0, -1], [0, 0, 0, -1]],
+            "weeks that haven't ended have no dormant"
+        );
+
         let mut filtered = weekly.clone();
         filtered["filters"] = json!([{"key": "plan", "op": "is", "value": "free"}]);
         let none = s.query_range(DAY1, to, filtered).await;
