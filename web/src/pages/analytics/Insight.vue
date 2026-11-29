@@ -3,6 +3,7 @@ import { LayoutDashboard, Pencil, Trash2 } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import AddToDashboardPanel from '@/components/analytics/AddToDashboardPanel.vue'
 import AnalyticsShell from '@/components/analytics/AnalyticsShell.vue'
 import {
   canonicalQuery,
@@ -18,18 +19,14 @@ import DetailActions from '@/components/ui/DetailActions.vue'
 import Field from '@/components/ui/Field.vue'
 import FormPanel from '@/components/ui/FormPanel.vue'
 import MenuItem from '@/components/ui/MenuItem.vue'
-import Select from '@/components/ui/Select.vue'
 import { useReportRange } from '@/composables/useReportRange'
 import { runAction } from '@/lib/action'
 import { type DateRange, presetRange, savedPreset } from '@/lib/range'
 import {
   type InsightDisplay,
   type InsightRange,
-  useCreateDashboard,
-  useDashboards,
   useDeleteInsight,
   useInsight,
-  useUpdateDashboard,
   useUpdateInsight,
 } from '@/queries/analytics'
 
@@ -124,54 +121,11 @@ async function onRename() {
   renaming.value = false
 }
 
-const NEW_DASHBOARD = '__new__'
-const dashboards = useDashboards(
-  () => props.workspaceId,
-  () => props.projectId,
-)
 const pinning = ref(false)
-const target = ref(NEW_DASHBOARD)
-const dashboardName = ref('')
-const dashboardOptions = computed(() => [
-  ...(dashboards.data.value?.items ?? [])
-    .filter((board) => !board.tiles.some((tile) => tile.insight_id === props.insightId))
-    .map((board) => ({ value: board.id, label: board.name })),
-  { value: NEW_DASHBOARD, label: 'New dashboard' },
-])
-const createDashboard = useCreateDashboard()
-const updateDashboard = useUpdateDashboard()
-const pinPending = computed(
-  () => createDashboard.isLoading.value || updateDashboard.isLoading.value,
-)
-const pinError = computed(() => createDashboard.error.value ?? updateDashboard.error.value)
 function openPin() {
-  target.value = dashboardOptions.value[0]?.value ?? NEW_DASHBOARD
-  dashboardName.value = ''
-  createDashboard.reset()
-  updateDashboard.reset()
   pinning.value = true
 }
-async function onPin() {
-  const path = { workspace_id: props.workspaceId }
-  let boardId = target.value
-  if (boardId === NEW_DASHBOARD) {
-    const board = await createDashboard.mutateAsync({
-      path,
-      body: {
-        project_id: props.projectId,
-        name: dashboardName.value,
-        tiles: [{ insight_id: props.insightId, width: 6 }],
-      },
-    })
-    boardId = board.id
-  } else {
-    const board = dashboards.data.value?.items.find((b) => b.id === boardId)
-    await updateDashboard.mutateAsync({
-      path: { ...path, dashboard_id: boardId },
-      body: { tiles: [...(board?.tiles ?? []), { insight_id: props.insightId, width: 6 }] },
-    })
-  }
-  pinning.value = false
+async function onPinned(boardId: string) {
   await router.push(`${base.value}/dashboards/${boardId}`)
 }
 
@@ -270,29 +224,14 @@ function onDelete() {
         </Field>
       </FormPanel>
 
-      <FormPanel
-        :open="pinning"
-        variant="dialog"
-        title="Add to dashboard"
-        submit-label="Add to dashboard"
-        :pending="pinPending"
-        :error="pinError"
-        @close="pinning = false"
-        @submit="onPin"
-      >
-        <Field label="Dashboard">
-          <Select v-model="target" :options="dashboardOptions" label="Dashboard" name="dashboard" />
-        </Field>
-        <Field v-if="target === NEW_DASHBOARD" label="New dashboard name">
-          <input
-            v-model="dashboardName"
-            name="dashboard-name"
-            class="input w-full"
-            required
-            maxlength="100"
-          />
-        </Field>
-      </FormPanel>
+      <AddToDashboardPanel
+        v-model:open="pinning"
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :hide="insight?.dashboards.map((d) => d.id) ?? []"
+        :insight="async () => insightId"
+        @pinned="onPinned"
+      />
     </template>
   </AnalyticsShell>
 </template>
