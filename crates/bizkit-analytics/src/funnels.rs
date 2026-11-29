@@ -755,9 +755,36 @@ pub(crate) struct StepEvent {
     pub(crate) path: Option<String>,
 }
 
+/// Page patterns the event query checks in SQL, one exact path or prefix
+/// per slot. Steps are 2 to 8, so 8 slots hold every page step.
+const PATH_SLOTS: usize = 8;
+
+/// The page steps as `(exact, prefix)` pairs for [`step_events`], unused
+/// slots `None`. A wildcard keeps its prefix. With more page steps than
+/// slots the last slot is the empty prefix, which lets every pageview
+/// through: the SQL only narrows the read, and [`Step::matches`] decides.
+fn path_slots(steps: &[Step]) -> [(Option<String>, Option<String>); PATH_SLOTS] {
+    let mut slots: [(Option<String>, Option<String>); PATH_SLOTS] = Default::default();
+    let pages: Vec<&Step> = steps.iter().filter(|step| step.kind == GoalKind::Page).collect();
+    for (slot, step) in slots.iter_mut().zip(&pages) {
+        *slot = match step.matches.strip_suffix('*') {
+            Some(prefix) => (None, Some(prefix.to_owned())),
+            None => (Some(step.matches.clone()), None),
+        };
+    }
+    if pages.len() > PATH_SLOTS
+        && let Some(last) = slots.last_mut()
+    {
+        *last = (None, Some(String::new()));
+    }
+    slots
+}
+
 /// Events from `from` through `to` that could match a step, by person and
 /// time, as a stream: a busy site has too many to hold at once. Only the
 /// names the steps use are read, and pageviews only on the steps' paths.
+/// The paths are bound one per slot, not read from `json_each` per row,
+/// which cost most of a funnel's time.
 fn step_events<'e>(
     exec: impl SqliteExecutor<'e> + 'e,
     scope: Scope,
@@ -772,31 +799,42 @@ fn step_events<'e>(
             GoalKind::Event => step.matches.as_str(),
         })
         .collect();
-    let paths: Vec<&str> = steps
-        .iter()
-        .filter(|step| step.kind == GoalKind::Page)
-        .map(|step| step.matches.as_str())
-        .collect();
     let names = serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_owned());
-    let paths = serde_json::to_string(&paths).unwrap_or_else(|_| "[]".to_owned());
+    let [(x1, p1), (x2, p2), (x3, p3), (x4, p4), (x5, p5), (x6, p6), (x7, p7), (x8, p8)] =
+        path_slots(steps);
     let (from, to) = (from.to_string(), to.to_string());
     sqlx::query_as!(
         StepEvent,
         r#"SELECT e.person, e.ts AS "ts!: i64", e.name, e.path FROM analytics_events AS e
            WHERE e.workspace_id = ? AND e.project_id = ? AND e.day >= ? AND e.day <= ?
              AND e.name IN (SELECT value FROM json_each(?))
-             AND (e.name <> 'pageview' OR EXISTS (
-               SELECT 1 FROM json_each(?) AS step
-               WHERE e.path = step.value
-                  OR (substr(step.value, -1) = '*'
-                      AND substr(e.path, 1, length(step.value) - 1) = substr(step.value, 1, length(step.value) - 1))))
+             AND (e.name <> 'pageview'
+                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1
+                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1
+                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1
+                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1)
            ORDER BY e.person, e.ts, e.id"#,
         scope.workspace_id,
         scope.project_id,
         from,
         to,
         names,
-        paths,
+        x1,
+        p1,
+        x2,
+        p2,
+        x3,
+        p3,
+        x4,
+        p4,
+        x5,
+        p5,
+        x6,
+        p6,
+        x7,
+        p7,
+        x8,
+        p8,
     )
     .fetch(exec)
 }
@@ -897,6 +935,21 @@ mod tests {
 
     fn event(name: &str) -> Step {
         Step { kind: GoalKind::Event, matches: name.to_owned() }
+    }
+
+    #[test]
+    fn page_steps_fill_path_slots() {
+        let owned = |text: &str| Some(text.to_owned());
+        let slots = path_slots(&[page("/"), event("signup"), page("/docs/*"), page("*")]);
+        assert_eq!(slots[0], (owned("/"), None));
+        assert_eq!(slots[1], (None, owned("/docs/")), "a wildcard keeps its prefix");
+        assert_eq!(slots[2], (None, owned("")), "a lone star matches every path");
+        assert_eq!(slots[3], (None, None), "unused slots match nothing");
+
+        let many: Vec<Step> = (0..10).map(|n| page(&format!("/p{n}"))).collect();
+        let slots = path_slots(&many);
+        assert_eq!(slots[6], (owned("/p6"), None));
+        assert_eq!(slots[7], (None, owned("")), "past the slots every pageview gets through");
     }
 
     fn at(person: &str, ts: i64, name: &str, path: Option<&str>) -> StepEvent {

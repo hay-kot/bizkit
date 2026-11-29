@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH c(person) AS (SELECT CAST(value AS TEXT) FROM json_each(?))\n           SELECT c.person AS \"person!: String\" FROM c\n           WHERE EXISTS (SELECT 1 FROM analytics_events AS e\n                         WHERE e.project_id = ? AND e.person = c.person AND e.ts < ?\n                           AND e.workspace_id = ?)",
+  "describe": {
+    "columns": [
+      {
+        "name": "person!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f2dbf08a230f3a65ba2589c7c4532b62e87d55316c987b5cf38a0e58b41e9479"
+}

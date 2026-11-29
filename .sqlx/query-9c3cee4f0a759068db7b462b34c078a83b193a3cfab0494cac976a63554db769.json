@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT e.person, e.ts AS \"ts!: i64\", e.name, e.path FROM analytics_events AS e\n           WHERE e.workspace_id = ? AND e.project_id = ? AND e.day >= ? AND e.day <= ?\n             AND e.name IN (SELECT value FROM json_each(?))\n             AND (e.name <> 'pageview' OR EXISTS (\n               SELECT 1 FROM json_each(?) AS step\n               WHERE e.path = step.value\n                  OR (substr(step.value, -1) = '*'\n                      AND substr(e.path, 1, length(step.value) - 1) = substr(step.value, 1, length(step.value) - 1))))\n           ORDER BY e.person, e.ts, e.id",
+  "query": "SELECT e.person, e.ts AS \"ts!: i64\", e.name, e.path FROM analytics_events AS e\n           WHERE e.workspace_id = ? AND e.project_id = ? AND e.day >= ? AND e.day <= ?\n             AND e.name IN (SELECT value FROM json_each(?))\n             AND (e.name <> 'pageview'\n                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1\n                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1\n                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1\n                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1)\n           ORDER BY e.person, e.ts, e.id",
   "describe": {
     "columns": [
       {
@@ -49,7 +49,7 @@
       }
     ],
     "parameters": {
-      "Right": 6
+      "Right": 21
     },
     "nullable": [
       false,
@@ -58,5 +58,5 @@
       true
     ]
   },
-  "hash": "e5681c21576a0f0b64f1710812996bd06938243a840ec8af85eab5ff47c82ae9"
+  "hash": "9c3cee4f0a759068db7b462b34c078a83b193a3cfab0494cac976a63554db769"
 }
