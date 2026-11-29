@@ -148,7 +148,6 @@ export function queryOf(draft: InsightDraft): InsightQuery {
     measure: draft.measure,
     breakdown,
   }
-  // Lifecycle with no event counts any event.
   if (anyEvent(draft)) delete query.event
   if (draft.interval && hasTime(draft)) query.interval = draft.interval
   return query

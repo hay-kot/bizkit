@@ -39,6 +39,8 @@ export interface InsightView {
   missingBefore?: string
   /** For lifecycle: "new" means no activity since this day. */
   historySince?: string
+  /** Buckets before raw history were left out. */
+  historyCut?: boolean
   /**
    * The number a trend compares with the previous period; none for a
    * count, which ignores the range.
@@ -329,8 +331,8 @@ export function insightView(result: InsightResult, now: number): InsightView {
         headline: headline('Active users', result.value, false),
         caption: `${formatNumber(result.points.reduce((sum, point) => sum + point.new, 0))} new`,
         chart: lifecycleChart(result, now),
-        missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
         historySince: formatUtcDay(result.history_since),
+        historyCut: result.raw_since != null,
         trendValue: result.value,
         trendMode: 'relative',
       }

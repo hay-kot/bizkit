@@ -236,6 +236,28 @@ describe('TimeSeriesChart', () => {
     expect(tooltip).toContain('-3')
   })
 
+  it('keeps square corners on a bar with only negative values', () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: {
+        points: [{ t: '2026-03-09', label: 'Mar 9', values: [0, -5] }],
+        series: [
+          { name: 'New', tone: 'primary' as const },
+          { name: 'Dormant', tone: 'negative' as const },
+        ],
+        kind: 'stacked',
+        partialFrom: 0,
+      },
+    })
+    const paths = wrapper.findAll('path').map((p) => p.attributes('d') ?? '')
+    const bars = paths.filter((d) => d.startsWith('M') && d.endsWith('Z'))
+    expect(bars.length).toBeGreaterThan(0)
+    // A square corner runs its first `V` up to the same y as the curve's control point.
+    for (const d of bars) {
+      const [, v, q] = /V([\d.]+) Q[\d.]+,([\d.]+)/.exec(d) ?? []
+      expect(v).toBe(q)
+    }
+  })
+
   it('stripes the unfinished stacked bar over its own colors', () => {
     const wrapper = mount(TimeSeriesChart, {
       props: { points: stacked, series: plans, kind: 'stacked', partialFrom: 1 },

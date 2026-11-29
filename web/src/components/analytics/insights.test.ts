@@ -351,6 +351,14 @@ describe('lifecycle views', () => {
     ])
     expect(view.chart?.partialFrom).toBe(2)
     expect(view.historySince).toBeTruthy()
+    expect(view.historyCut).toBe(false)
+    expect(view.missingBefore).toBeUndefined()
+    const cut = insightView(
+      { ...lifecycle, raw_since: '2025-10-24' },
+      Date.parse('2026-01-21T00:00:00Z'),
+    )
+    expect(cut.historyCut).toBe(true)
+    expect(cut.missingBefore).toBeUndefined()
   })
 
   it('draw over time or as a number, and keep a saved line', () => {

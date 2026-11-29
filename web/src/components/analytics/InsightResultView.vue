@@ -121,6 +121,9 @@ const icons = { up: ArrowUp, new: ArrowUp, down: ArrowDown, flat: Minus }
     </p>
     <p v-if="view.historySince && !compact" class="text-xs text-base-content/70">
       New counts people with no activity since {{ view.historySince }}.
+      <template v-if="view.historyCut">
+        Earlier periods are left out, because the period before each one must be in raw history.
+      </template>
     </p>
     <TimeSeriesChart
       v-if="chart"

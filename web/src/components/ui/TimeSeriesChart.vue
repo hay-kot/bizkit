@@ -346,7 +346,9 @@ const stacks = computed(() => {
         ),
         class: tones.value[part.seriesIndex]?.dot,
       })),
-      outline: barPath(x(i) - width / 2, top, width, bottom - top, 3),
+      // A bar with nothing above zero has square segments, so its outline
+      // must not round the corners at the zero line.
+      outline: barPath(x(i) - width / 2, top, width, bottom - top, total > 0 ? 3 : 0),
       partial: i >= unfinished,
       badge: total > 0 ? display(total, shown.value[0]?.s) : undefined,
       badgeX: x(i) - BADGE_WIDTH / 2,
