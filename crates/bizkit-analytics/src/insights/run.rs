@@ -19,7 +19,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use super::lifecycle;
 use super::query::{
     BreakdownBy, BreakdownSource, InsightKind, InsightPoint, InsightQuery, InsightResult,
-    InsightRow, Measure, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
+    InsightRow, Measure, Previous, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
 };
 use crate::api::{Day, Interval};
 use crate::funnels;
@@ -56,6 +56,22 @@ impl Range {
         Self { from, to, oldest_raw, interval }
     }
 
+    /// The same number of days, with the same interval, ending the day
+    /// before `end`.
+    fn before(self, end: Day) -> Self {
+        let days = self.from.days_until(self.to) + 1;
+        Self { from: end.plus_days(-days), to: end.previous(), ..self }
+    }
+
+    /// The first bucket's calendar start, on or before `from`.
+    fn first_start(self) -> Day {
+        match self.interval {
+            Interval::Hour | Interval::Day => self.from,
+            Interval::Week => monday(self.from),
+            Interval::Month => self.from.month_start(),
+        }
+    }
+
     pub(super) fn raw_since(self) -> Option<Day> {
         (self.from < self.oldest_raw).then_some(self.oldest_raw)
     }
@@ -63,13 +79,13 @@ impl Range {
     /// Every bucket start in the range: calendar starts, so the first
     /// week or month may start before `from`.
     pub(super) fn starts(self) -> Vec<UnixMillis> {
-        let (first, step): (Day, fn(Day) -> Day) = match self.interval {
-            Interval::Hour | Interval::Day => (self.from, Day::next),
-            Interval::Week => (monday(self.from), |day| day.plus_days(7)),
-            Interval::Month => (self.from.month_start(), |day| day.plus_days(31).month_start()),
+        let step: fn(Day) -> Day = match self.interval {
+            Interval::Hour | Interval::Day => Day::next,
+            Interval::Week => |day| day.plus_days(7),
+            Interval::Month => |day| day.plus_days(31).month_start(),
         };
         let mut starts = Vec::new();
-        let mut day = first;
+        let mut day = self.first_start();
         while day <= self.to {
             if self.interval == Interval::Hour {
                 starts.extend((0..24).map(|hour| UnixMillis(day.start().0 + hour * HOUR_MS)));
@@ -95,9 +111,89 @@ pub(super) struct Ask<'a> {
     pub(super) filters: String,
 }
 
-/// Runs `query` over `range`.
+/// Runs `query` over `range`, and with `compare` the headline of a view
+/// that has a change over the same number of days just before it.
 pub(crate) async fn run(
     pool: &SqlitePool,
+    scope: Scope,
+    (range, compare): (Range, bool),
+    query: &InsightQuery,
+    now: UnixMillis,
+) -> sqlx::Result<InsightResult> {
+    // One read transaction, so every read of a result sees one snapshot,
+    // even while the buffered writer commits: a share per bucket must not
+    // divide people of one snapshot by active people of another, and a
+    // change must not compare two snapshots.
+    let mut tx = pool.begin().await?;
+    let mut result = view(&mut tx, scope, range, query, now).await?;
+    if compare && result.previous_mut().is_some() {
+        // Lifecycle counts whole calendar periods at the ends, so its earlier
+        // range ends before the first one, or both would count that period.
+        let lifecycle = matches!(result, InsightResult::Lifecycle { .. });
+        let earlier = range.before(if lifecycle { range.first_start() } else { range.from });
+        let value = if earlier.raw_since().is_some() {
+            None
+        } else {
+            // A lifecycle range can start inside raw retention and still drop
+            // buckets whose previous bucket doesn't, so its own `raw_since`
+            // decides.
+            let then = view(&mut tx, scope, earlier, query, now).await?;
+            if then.raw_since().is_some() { None } else { then.headline() }
+        };
+        if let Some(slot) = result.previous_mut() {
+            *slot = Some(Previous { from: earlier.from, to: earlier.to, value });
+        }
+    }
+    Ok(result)
+}
+
+impl InsightResult {
+    /// Where a change's previous period goes: none for the views without
+    /// one (people, funnel, retention).
+    const fn previous_mut(&mut self) -> Option<&mut Option<Previous>> {
+        match self {
+            Self::Series { previous, .. }
+            | Self::Breakdown { measure: Some(_), previous, .. }
+            | Self::Distribution { previous, .. }
+            | Self::Lifecycle { previous, .. } => Some(previous),
+            Self::Breakdown { measure: None, .. }
+            | Self::Funnel { .. }
+            | Self::Retention { .. }
+            | Self::Count { .. } => None,
+        }
+    }
+
+    /// Set when the numbers are short, because part of the range is
+    /// before raw retention.
+    const fn raw_since(&self) -> Option<Day> {
+        match self {
+            Self::Series { raw_since, .. }
+            | Self::Breakdown { raw_since, .. }
+            | Self::Distribution { raw_since, .. }
+            | Self::Lifecycle { raw_since, .. }
+            | Self::Funnel { raw_since, .. }
+            | Self::Retention { raw_since, .. } => *raw_since,
+            Self::Count { .. } => None,
+        }
+    }
+
+    /// The number a change compares.
+    fn headline(&self) -> Option<f64> {
+        match self {
+            Self::Series { value, .. }
+            | Self::Breakdown { measure: Some(_), value, .. }
+            | Self::Lifecycle { value, .. } => Some(*value),
+            Self::Distribution { users, .. } => Some(as_f64(*users)),
+            Self::Breakdown { measure: None, .. }
+            | Self::Funnel { .. }
+            | Self::Retention { .. }
+            | Self::Count { .. } => None,
+        }
+    }
+}
+
+async fn view(
+    db: &mut SqliteConnection,
     scope: Scope,
     range: Range,
     query: &InsightQuery,
@@ -110,11 +206,6 @@ pub(crate) async fn run(
         event: query.event.as_deref().unwrap_or_default(),
         filters: encode_filters(&query.filters),
     };
-    // One read transaction, so every read of a result sees one snapshot,
-    // even while the buffered writer commits: a share per bucket must not
-    // divide people of one snapshot by active people of another.
-    let mut tx = pool.begin().await?;
-    let db = &mut *tx;
     match (query.kind, query.measure(), &query.breakdown) {
         (InsightKind::People, _, None) => people_count(db, &ask).await,
         (InsightKind::People, _, Some(by)) => people_breakdown(db, &ask, by).await,
@@ -239,6 +330,7 @@ async fn series(
         active: None,
         points,
         raw_since: range.raw_since(),
+        previous: None,
     })
 }
 
@@ -367,6 +459,7 @@ async fn share_series(
         active: Some(active),
         points,
         raw_since: range.raw_since(),
+        previous: None,
     })
 }
 
@@ -422,6 +515,7 @@ async fn distribution(
         users: rows.iter().map(|row| row.users).sum(),
         buckets,
         raw_since: range.raw_since(),
+        previous: None,
     })
 }
 
@@ -516,6 +610,7 @@ async fn events_breakdown(
         other,
         raw_since: range.raw_since(),
         interval: Some(range.interval),
+        previous: None,
     })
 }
 
@@ -732,6 +827,7 @@ async fn people_breakdown(
         other,
         raw_since: None,
         interval: None,
+        previous: None,
     })
 }
 

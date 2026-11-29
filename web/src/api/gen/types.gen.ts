@@ -1531,6 +1531,7 @@ export type InsightResult = {
      * One point per bucket.
      */
     points: Array<InsightPoint>;
+    previous?: Previous | null;
     raw_since?: Day | null;
     /**
      * The measure over the whole range (a share is people over active
@@ -1547,6 +1548,7 @@ export type InsightResult = {
     interval?: Interval | null;
     measure?: Measure | null;
     other?: InsightRow | null;
+    previous?: Previous | null;
     raw_since?: Day | null;
     /**
      * The top 10 values, largest first.
@@ -1562,6 +1564,7 @@ export type InsightResult = {
      * 1 to 5 times; the last bucket is 5 and more.
      */
     buckets: Array<TimesBucket>;
+    previous?: Previous | null;
     raw_since?: Day | null;
     /**
      * People who did it at least once.
@@ -1583,6 +1586,7 @@ export type InsightResult = {
      * `raw_since` says so.
      */
     points: Array<LifecyclePoint>;
+    previous?: Previous | null;
     raw_since?: Day | null;
     /**
      * People with a stored ID active on the range's days.
@@ -2226,6 +2230,25 @@ export type Preview = {
      * The plain-text part.
      */
     text: string;
+};
+
+/**
+ * The headline number over the period just before the range, for a change.
+ */
+export type Previous = {
+    /**
+     * The first day of the previous period, UTC.
+     */
+    from: Day;
+    /**
+     * Its last day, UTC, inclusive: the day before the range's `from`.
+     */
+    to: Day;
+    /**
+     * The headline number over it; none when the period starts before the
+     * oldest raw events, since a short count would read as a rise.
+     */
+    value?: number | null;
 };
 
 /**
@@ -5156,6 +5179,11 @@ export type AnalyticsInsightsCreateResponse = AnalyticsInsightsCreateResponses[k
 
 export type AnalyticsInsightsQueryData = {
     body: {
+        /**
+         * Also measure the same number of days just before `from`, for a
+         * change: events insights only, as `previous` on the result.
+         */
+        compare?: boolean;
         /**
          * The first day, UTC. People insights ignore the range.
          */

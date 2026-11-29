@@ -419,20 +419,26 @@ export function useRetention(
   )
 }
 
+export interface InsightResultOptions {
+  enabled?: MaybeRefOrGetter<boolean>
+  compare?: MaybeRefOrGetter<boolean>
+}
+
 /** The longest range, in days, that takes hourly points; past it the server picks. */
 export const MAX_HOURLY_DAYS = 7
 
 /**
  * An insight query's numbers. The operation is a POST (the query is a JSON
  * body), so this builds its own cached query instead of a generated one.
- * Idle while `enabled` is false.
+ * Idle while `enabled` is false. With `compare`, an events result also
+ * carries `previous`, the same number over the days just before `range`.
  */
 export function useInsightResult(
   workspaceId: MaybeRefOrGetter<string>,
   projectId: MaybeRefOrGetter<string>,
   range: MaybeRefOrGetter<DayRange>,
   query: MaybeRefOrGetter<InsightQuery>,
-  enabled: MaybeRefOrGetter<boolean> = true,
+  { enabled = true, compare = false }: InsightResultOptions = {},
 ) {
   return useQuery(() => {
     const path = { workspace_id: toValue(workspaceId) }
@@ -442,6 +448,7 @@ export function useInsightResult(
       from,
       to,
       query: toValue(query),
+      compare: toValue(compare),
     }
     return {
       key: [{ _id: 'analyticsInsightsQuery', path, body: JSON.parse(JSON.stringify(body)) }],

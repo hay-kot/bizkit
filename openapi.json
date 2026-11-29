@@ -3222,6 +3222,10 @@
                   "query"
                 ],
                 "properties": {
+                  "compare": {
+                    "type": "boolean",
+                    "description": "Also measure the same number of days just before `from`, for a\nchange: events insights only, as `previous` on the result."
+                  },
                   "from": {
                     "$ref": "#/components/schemas/Day",
                     "description": "The first day, UTC. People insights ignore the range."
@@ -19508,6 +19512,17 @@
                 },
                 "description": "One point per bucket."
               },
+              "previous": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Previous",
+                    "description": "With `compare`: the same measure over the period just before."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "raw_since": {
                 "oneOf": [
                   {
@@ -19582,6 +19597,17 @@
                   }
                 ]
               },
+              "previous": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Previous",
+                    "description": "With `compare`, for events: the same measure over the period\njust before."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "raw_since": {
                 "oneOf": [
                   {
@@ -19628,6 +19654,17 @@
                   "$ref": "#/components/schemas/TimesBucket"
                 },
                 "description": "1 to 5 times; the last bucket is 5 and more."
+              },
+              "previous": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Previous",
+                    "description": "With `compare`: `users` over the period just before."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "raw_since": {
                 "oneOf": [
@@ -19678,6 +19715,17 @@
                   "$ref": "#/components/schemas/LifecyclePoint"
                 },
                 "description": "One point per bucket the raw events can classify. A bucket whose\nprevious bucket starts before raw retention is left out, and\n`raw_since` says so."
+              },
+              "previous": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Previous",
+                    "description": "With `compare`: `value` over the period just before."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "raw_since": {
                 "oneOf": [
@@ -20811,6 +20859,32 @@
           "text": {
             "type": "string",
             "description": "The plain-text part."
+          }
+        }
+      },
+      "Previous": {
+        "type": "object",
+        "description": "The headline number over the period just before the range, for a change.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Day",
+            "description": "The first day of the previous period, UTC."
+          },
+          "to": {
+            "$ref": "#/components/schemas/Day",
+            "description": "Its last day, UTC, inclusive: the day before the range's `from`."
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The headline number over it; none when the period starts before the\noldest raw events, since a short count would read as a rise."
           }
         }
       },

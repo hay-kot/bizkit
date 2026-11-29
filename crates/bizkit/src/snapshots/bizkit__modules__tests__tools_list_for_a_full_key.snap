@@ -1510,6 +1510,10 @@ expression: tools
         "additionalProperties": false,
         "description": "An insight query to run over a range.",
         "properties": {
+          "compare": {
+            "description": "Also measure the same number of days just before `from`, for a\nchange: events insights only, as `previous` on the result.",
+            "type": "boolean"
+          },
           "from": {
             "$ref": "#/$defs/Day",
             "description": "The first day, UTC. People insights ignore the range."

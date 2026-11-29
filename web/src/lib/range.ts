@@ -113,14 +113,6 @@ export function presetRange(preset: RangePreset, today: string): DayRange {
   }
 }
 
-/** The same number of days straight before `range`, for comparison. */
-export function previousPeriod(range: DayRange): DayRange {
-  return {
-    from: addDays(range.from, -rangeLength(range)),
-    to: addDays(range.from, -1),
-  }
-}
-
 /**
  * `range` moved one whole length back (`-1`) or forward (`1`), so the days
  * just before or after it. A move never passes `today`: it stops there and

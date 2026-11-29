@@ -9,12 +9,11 @@ import { type Insight, useInsightResult } from '@/queries/analytics'
 import { describeQuery } from './insightDraft'
 import InsightResultView from './InsightResultView.vue'
 import { usesCurrentTraits } from './insightView'
-import { useInsightTrend } from './insightTrend'
 
 /**
  * One dashboard tile: a saved insight over the dashboard's range, drawn
  * by its display. Each tile loads and fails on its own; a number tile
- * also loads the previous period for its change. The menu opens the
+ * asks for the previous period too, for its change. The menu opens the
  * insight or asks the page to remove the tile (`remove`).
  */
 const props = defineProps<{
@@ -33,13 +32,7 @@ const result = useInsightResult(
   () => props.insight.project_id,
   () => props.range,
   () => props.insight.query,
-)
-const { previous } = useInsightTrend(
-  () => props.workspaceId,
-  () => props.insight.project_id,
-  () => props.range,
-  () => props.insight.query,
-  () => props.insight.display === 'number' && props.insight.query.kind === 'events',
+  { compare: () => props.insight.display === 'number' && props.insight.query.kind === 'events' },
 )
 </script>
 
@@ -59,7 +52,6 @@ const { previous } = useInsightTrend(
       :loading="result.isLoading.value"
       :error="result.error.value"
       :display="insight.display"
-      :previous="previous"
       :current-traits="usesCurrentTraits(insight.query)"
       compact
     />

@@ -18,8 +18,8 @@ import RetentionTable from './RetentionTable.vue'
  * An insight's numbers, drawn by `display` (see `resolveDisplay`): a line
  * or bars over time under the headline, a ranked list, a breakdown's
  * values over time (stacked bars or a line per value, with a legend that
- * hides values), or the number on its own with its change from
- * `previous`, the same query's value over the previous period. `compact`
+ * hides values), or the number on its own with its change from the
+ * previous period, when the result was run with `compare`. `compact`
  * is for dashboard tiles: charts grow to fill a tile that a taller
  * neighbour stretches and drop the headline, which the number display
  * carries. A funnel draws its bars without drop-off links, and retention
@@ -33,10 +33,9 @@ const props = withDefaults(
     error: unknown
     compact?: boolean
     display?: InsightDisplay
-    previous?: number
     currentTraits?: boolean
   }>(),
-  { compact: false, display: 'auto', previous: undefined, currentTraits: false },
+  { compact: false, display: 'auto', currentTraits: false },
 )
 
 // A minute is fine enough to move the open bucket on without a reload.
@@ -60,8 +59,9 @@ const chartKind = computed(() => {
 })
 const change = computed(() => {
   const value = view.value?.trendValue
-  if (value === undefined || props.previous === undefined) return undefined
-  return changeOf(value, props.previous, view.value?.trendMode)
+  const previous = view.value?.previousValue
+  if (value === undefined || previous === undefined) return undefined
+  return changeOf(value, previous, view.value?.trendMode)
 })
 const trendText = computed(() => {
   const c = change.value

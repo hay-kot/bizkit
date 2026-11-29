@@ -109,6 +109,16 @@ mod insights {
                 .json()
         }
 
+        async fn compared(&self, from: &str, to: &str, query: Value) -> Value {
+            let body = json!({"project_id": self.project(), "from": from, "to": to,
+                              "query": query, "compare": true});
+            self.member
+                .post(&self.path("insights/query"), &body)
+                .await
+                .expect(StatusCode::OK)
+                .json()
+        }
+
         async fn value(&self, query: Value) -> f64 {
             self.query(query).await["value"].as_f64().unwrap()
         }
@@ -341,6 +351,97 @@ mod insights {
         assert_eq!(hourly["interval"], "hour");
         let pro = points_of(&hourly, &json!("pro"));
         assert_eq!((pro.len(), pro[0]), (24, 1.0));
+    }
+
+    #[tokio::test]
+    async fn compare_measures_the_days_just_before() {
+        let s = setup().await;
+        two_days(&s).await;
+        let pick = |extra: Value| {
+            let mut query = json!({"kind": "events", "event": "pick"});
+            query.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            query
+        };
+        let previous = |value: f64| json!({"from": DAY1, "to": DAY1, "value": value});
+
+        let total = s.compared(DAY2, DAY2, pick(json!({}))).await;
+        assert_eq!(total["value"], 2.0);
+        assert_eq!(total["previous"], previous(3.0));
+
+        let by_plan = pick(json!({"breakdown": {"source": "property", "key": "plan"}}));
+        let breakdown = s.compared(DAY2, DAY2, by_plan).await;
+        assert_eq!(breakdown["previous"], previous(3.0));
+
+        let per_user = s.compared(DAY2, DAY2, pick(json!({"measure": "per_user"}))).await;
+        assert_eq!(per_user["users"], 2, "ada and cy");
+        assert_eq!(per_user["previous"], previous(2.0), "ada and bob");
+
+        let lifecycle = s.compared(DAY2, DAY2, pick(json!({"measure": "lifecycle"}))).await;
+        assert_eq!(lifecycle["previous"], previous(2.0));
+
+        let plain = s.query_range(DAY2, DAY2, pick(json!({}))).await;
+        assert!(plain.get("previous").is_none(), "only when asked: {plain}");
+    }
+
+    #[tokio::test]
+    async fn compare_skips_views_without_a_change() {
+        let s = setup().await;
+        two_days(&s).await;
+        let queries = [
+            json!({"kind": "people"}),
+            json!({"kind": "people", "breakdown": {"source": "trait", "key": "plan"}}),
+            json!({"kind": "funnel", "steps": [{"kind": "event", "match": "pick"}, {"kind": "page", "match": "/"}]}),
+            json!({"kind": "retention"}),
+        ];
+        for query in queries {
+            let result = s.compared(DAY2, DAY2, query).await;
+            assert!(result.get("previous").is_none(), "{result}");
+        }
+    }
+
+    #[tokio::test]
+    async fn compare_before_raw_retention_has_no_value() {
+        let s = setup().await;
+        two_days(&s).await;
+        let query = json!({"kind": "events", "event": "pick"});
+        let result = s.compared("2025-11-01", DAY2, query).await;
+        assert_eq!(result["value"], 5.0);
+        assert_eq!(
+            result["previous"],
+            json!({"from": "2025-08-30", "to": "2025-10-31", "value": null}),
+            "the 63 days before start before 2025-10-04"
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_compare_needs_whole_raw_buckets() {
+        let s = setup().await;
+        two_days(&s).await;
+        let lifecycle = json!({"kind": "events", "event": "pick", "measure": "lifecycle",
+                               "interval": "day"});
+        let series = json!({"kind": "events", "event": "pick", "interval": "day"});
+        // The 45 days before start on the oldest raw day, 2025-10-04, so the
+        // earlier lifecycle can't classify its first day.
+        let cut = s.compared("2025-11-18", DAY1, lifecycle).await;
+        assert_eq!(
+            cut["previous"],
+            json!({"from": "2025-10-04", "to": "2025-11-17", "value": null})
+        );
+        let counted = s.compared("2025-11-18", DAY1, series).await;
+        assert_eq!(counted["previous"]["value"], 0.0, "a series needs only its own days");
+    }
+
+    #[tokio::test]
+    async fn lifecycle_compare_ends_before_the_first_week() {
+        let s = setup().await;
+        two_days(&s).await;
+        let weekly = json!({"kind": "events", "event": "pick", "measure": "lifecycle",
+                            "interval": "week"});
+        // Thursday 2026-01-01 starts in the week of Monday 2025-12-29.
+        let result = s.compared(DAY1, DAY2, weekly).await;
+        assert_eq!(result["previous"]["from"], "2025-12-27");
+        assert_eq!(result["previous"]["to"], "2025-12-28", "the Sunday before");
+        assert_eq!(result["previous"]["value"], 0.0, "nobody is counted twice");
     }
 
     /// Ada and Bob pick on Thursday 2026-01-01, Ada on Monday 2026-01-05

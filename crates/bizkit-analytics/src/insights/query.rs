@@ -400,6 +400,19 @@ pub(crate) struct TimesBucket {
     pub(crate) users: i64,
 }
 
+/// The headline number over the period just before the range, for a change.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
+pub(crate) struct Previous {
+    /// The first day of the previous period, UTC.
+    pub(crate) from: Day,
+    /// Its last day, UTC, inclusive: the day before the range's `from`.
+    pub(crate) to: Day,
+    /// The headline number over it; none when the period starts before the
+    /// oldest raw events, since a short count would read as a rise.
+    #[serde(default)]
+    pub(crate) value: Option<f64>,
+}
+
 /// An insight's numbers, shaped by how they are best shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "view", rename_all = "snake_case")]
@@ -422,6 +435,9 @@ pub(crate) enum InsightResult {
         /// before this one have no data.
         #[serde(default)]
         raw_since: Option<Day>,
+        /// With `compare`: the same measure over the period just before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<Previous>,
     },
     /// The measure split by one property or trait.
     Breakdown {
@@ -446,6 +462,10 @@ pub(crate) enum InsightResult {
         /// What one row point covers; none for people, which have no time.
         #[serde(default)]
         interval: Option<Interval>,
+        /// With `compare`, for events: the same measure over the period
+        /// just before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<Previous>,
     },
     /// People with a stored ID by how many times they did the event.
     Distribution {
@@ -456,6 +476,9 @@ pub(crate) enum InsightResult {
         /// As for `series`.
         #[serde(default)]
         raw_since: Option<Day>,
+        /// With `compare`: `users` over the period just before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<Previous>,
     },
     /// People per bucket by lifecycle state.
     Lifecycle {
@@ -473,6 +496,9 @@ pub(crate) enum InsightResult {
         raw_since: Option<Day>,
         /// The oldest raw day: "new" means no activity since this day.
         history_since: Day,
+        /// With `compare`: `value` over the period just before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<Previous>,
     },
     /// A funnel's step counts.
     Funnel {

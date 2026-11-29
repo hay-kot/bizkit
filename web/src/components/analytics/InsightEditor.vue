@@ -27,7 +27,6 @@ import {
 import InsightControls from './InsightControls.vue'
 import { hasTime, isRunnable, queryOf } from './insightDraft'
 import InsightResultView from './InsightResultView.vue'
-import { useInsightTrend } from './insightTrend'
 import {
   type Display,
   displayOptions,
@@ -121,12 +120,18 @@ const shown = computed(() =>
 const runnable = computed(() =>
   editor.value.mode === 'code' ? ran.value !== undefined : isRunnable(settledDraft.value),
 )
+// The change under a number compares the query on screen. It follows the
+// stored display, not the drawn one: the drawn one comes from the result,
+// so it would change the query it comes from.
 const result = useInsightResult(
   () => props.workspaceId,
   () => props.projectId,
   range,
   () => shown.value ?? { kind: 'people' },
-  runnable,
+  {
+    enabled: runnable,
+    compare: () => display.value === 'number' && shown.value?.kind === 'events',
+  },
 )
 
 const DISPLAY_LABELS: Record<Display, string> = {
@@ -148,14 +153,6 @@ const drawn = computed({
     result.data.value ? resolveDisplay(display.value, result.data.value) : 'line',
   set: (picked: Display) => (display.value = storedDisplay(picked)),
 })
-// The change shown under a number compares the query on screen, not the saved one.
-const { previous } = useInsightTrend(
-  () => props.workspaceId,
-  () => props.projectId,
-  range,
-  () => shown.value ?? { kind: 'people' },
-  () => runnable.value && drawn.value === 'number' && shown.value?.kind === 'events',
-)
 
 function toCode() {
   const text = codeOf(editor.value.draft)
@@ -293,7 +290,6 @@ const stale = computed(() => editor.value.mode === 'code' && ran.value?.code !==
         :loading="result.isLoading.value || !runnable"
         :error="result.error.value"
         :display="display"
-        :previous="previous"
         :current-traits="usesCurrentTraits(shown)"
       />
       <p
