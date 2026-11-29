@@ -118,36 +118,39 @@ async function onSave() {
         ]"
       />
     </template>
-    <p v-if="target?.data.value" class="text-sm text-base-content/70">
-      Saving adds it to {{ target.data.value.name }} and takes you back there.
-    </p>
-    <p v-else-if="target?.error.value" class="text-sm text-warning">
-      The dashboard this came from was not found. Saving keeps the insight on its own.
-    </p>
-    <p v-if="!savedPreset(range.preset)" class="text-sm text-base-content/70">
-      This range isn't saved. A saved insight opens on the last 30 days.
-    </p>
-    <InsightEditor
-      v-model:range="range"
-      v-model:editor="editor"
-      v-model:display="display"
-      :workspace-id="workspaceId"
-      :project-id="projectId"
-      :today="today"
-    />
-    <FormPanel
-      :open="naming"
-      variant="dialog"
-      title="Save insight"
-      submit-label="Save insight"
-      :pending="create.isLoading.value || updateDashboard.isLoading.value"
-      :error="create.error.value"
-      @close="naming = false"
-      @submit="onSave"
-    >
-      <Field label="Name">
-        <input v-model="name" name="insight-name" class="input w-full" required maxlength="100" />
-      </Field>
-    </FormPanel>
+    <template #default="{ site }">
+      <p v-if="target?.data.value" class="text-sm text-base-content/70">
+        Saving adds it to {{ target.data.value.name }} and takes you back there.
+      </p>
+      <p v-else-if="target?.error.value" class="text-sm text-warning">
+        The dashboard this came from was not found. Saving keeps the insight on its own.
+      </p>
+      <p v-if="!savedPreset(range.preset)" class="text-sm text-base-content/70">
+        This range isn't saved. A saved insight opens on the last 30 days.
+      </p>
+      <InsightEditor
+        v-model:range="range"
+        v-model:editor="editor"
+        v-model:display="display"
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :today="today"
+        :cookieless="site.identity_mode === 'cookieless'"
+      />
+      <FormPanel
+        :open="naming"
+        variant="dialog"
+        title="Save insight"
+        submit-label="Save insight"
+        :pending="create.isLoading.value || updateDashboard.isLoading.value"
+        :error="create.error.value"
+        @close="naming = false"
+        @submit="onSave"
+      >
+        <Field label="Name">
+          <input v-model="name" name="insight-name" class="input w-full" required maxlength="100" />
+        </Field>
+      </FormPanel>
+    </template>
   </AnalyticsShell>
 </template>

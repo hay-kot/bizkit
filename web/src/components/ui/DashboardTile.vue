@@ -35,7 +35,7 @@ const slots = useSlots()
 
 <template>
   <section
-    class="flex h-full flex-col rounded-box border border-base-300 bg-base-100"
+    class="flex h-full min-w-0 flex-col rounded-box border border-base-300 bg-base-100"
     :aria-labelledby="headingId"
   >
     <div v-if="editing" class="flex items-center gap-2 border-b border-base-300 px-2 py-1.5">
@@ -91,6 +91,6 @@ const slots = useSlots()
         </ActionsMenu>
       </div>
     </header>
-    <div class="flex flex-1 flex-col p-4"><slot /></div>
+    <div class="flex min-w-0 flex-1 flex-col p-4"><slot /></div>
   </section>
 </template>

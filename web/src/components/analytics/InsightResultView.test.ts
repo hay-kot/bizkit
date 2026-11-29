@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import type { InsightResult } from '@/queries/analytics'
@@ -25,10 +25,53 @@ interface ViewProps {
 }
 
 function mountView(props: ViewProps) {
-  return mount(InsightResultView, { props: { loading: false, error: null, ...props } })
+  return mount(InsightResultView, {
+    props: { loading: false, error: null, ...props },
+    global: { stubs: { RouterLink: RouterLinkStub } },
+  })
+}
+
+const funnel: InsightResult = {
+  view: 'funnel',
+  window_days: 7,
+  steps: [
+    { step: { kind: 'page', match: '/' }, people: 40, from_previous: 1, from_first: 1 },
+    { step: { kind: 'event', match: 'signup' }, people: 10, from_previous: 0.25, from_first: 0.25 },
+  ],
+}
+
+const retention: InsightResult = {
+  view: 'retention',
+  history_since: '2025-10-01',
+  raw_since: '2025-10-01',
+  cohorts: [{ week: '2025-12-29', people: 4, weeks: [1, 0.5, 0.25] }],
 }
 
 describe('InsightResultView', () => {
+  it('draws a funnel without drop-off links, whatever display was saved', () => {
+    const wrapper = mountView({ result: funnel, display: 'number' })
+    expect(wrapper.text()).toContain('40 entered')
+    expect(wrapper.find('[data-part="chip"]').exists()).toBe(true)
+    expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(0)
+    expect(wrapper.find('a').exists()).toBe(false)
+  })
+
+  it('draws retention as the cohort table with the mean row and its history note', () => {
+    const wrapper = mountView({ result: retention })
+    expect(wrapper.text()).toContain('All cohorts')
+    expect(wrapper.text()).toContain('First seen means no activity since')
+    expect(wrapper.text()).toContain('so earlier days have no data.')
+    expect(wrapper.text()).not.toContain('People insight')
+  })
+
+  it('leaves the caption and notes out of a compact tile', () => {
+    const wrapper = mountView({ result: funnel, compact: true })
+    expect(wrapper.text()).not.toContain('40 entered')
+    const table = mountView({ result: retention, compact: true })
+    expect(table.text()).toContain('All cohorts')
+    expect(table.text()).not.toContain('First seen means')
+  })
+
   it('draws a series as a line under its headline', () => {
     const wrapper = mountView({ result: series })
     expect(wrapper.text()).toContain('101')

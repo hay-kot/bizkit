@@ -9,11 +9,13 @@ import {
   formatUtcMonth,
 } from '@/lib/format'
 import type {
+  Cohort,
   InsightDisplay,
   InsightQuery,
   InsightResult,
   Interval,
   Measure,
+  StepResult,
 } from '@/queries/analytics'
 
 /** The headline number, formatted. */
@@ -22,9 +24,10 @@ export interface InsightHeadline {
   value: string
 }
 
-/** What an insight result shows: a number, then a chart or a ranked list. */
+/** What an insight result shows: a number, then a chart, a ranked list, a funnel or cohorts. */
 export interface InsightView {
-  headline: InsightHeadline
+  /** None for funnels and retention: the chart and the All cohorts row carry the totals. */
+  headline?: InsightHeadline
   /** A sentence under the number, such as "of 1,204 known". */
   caption?: string
   chart?: {
@@ -35,9 +38,16 @@ export interface InsightView {
     stacked?: boolean
   }
   bars?: { items: BarListItem[]; valueLabel: string }
+  funnel?: StepResult[]
+  cohorts?: Cohort[]
   /** Set when the range starts before raw retention. */
   missingBefore?: string
-  /** For lifecycle: "new" means no activity since this day. */
+  /**
+   * Whether `missingBefore` can point at People insights: only events
+   * views count what traits could keep.
+   */
+  lifetimeHint?: boolean
+  /** For lifecycle and retention: "new" or "first seen" means no activity since this day. */
   historySince?: string
   /** Buckets before raw history were left out. */
   historyCut?: boolean
@@ -54,7 +64,7 @@ export interface InsightView {
  * How a result draws. `list` is the ranked `BarList`, which the API stores
  * as `bar`; `time` is a breakdown's values over time, stored as `line`.
  */
-export type Display = 'line' | 'bar' | 'number' | 'list' | 'time'
+export type Display = 'line' | 'bar' | 'number' | 'list' | 'time' | 'funnel' | 'table'
 
 /** The displays a result can draw, its default first. */
 export function displayOptions(result: InsightResult): Display[] {
@@ -70,6 +80,10 @@ export function displayOptions(result: InsightResult): Display[] {
       return ['time', 'number']
     case 'count':
       return ['number']
+    case 'funnel':
+      return ['funnel']
+    case 'retention':
+      return ['table']
   }
 }
 
@@ -97,6 +111,8 @@ export function usesCurrentTraits(query: InsightQuery | undefined): boolean {
 export function storedDisplay(display: Display): InsightDisplay {
   if (display === 'list') return 'bar'
   if (display === 'time') return 'line'
+  // Each draws one way only, so there is no choice to keep.
+  if (display === 'funnel' || display === 'table') return 'auto'
   return display
 }
 
@@ -277,6 +293,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
           partialFrom: started.partialFrom,
         },
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
+        lifetimeHint: true,
         trendValue: result.value,
         trendMode: share ? 'points' : 'relative',
       }
@@ -306,6 +323,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
           }),
         },
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
+        lifetimeHint: true,
         trendValue: result.value,
         trendMode: share ? 'points' : 'relative',
       }
@@ -323,6 +341,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
           })),
         },
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
+        lifetimeHint: true,
         trendValue: result.users,
         trendMode: 'relative',
       }
@@ -342,5 +361,24 @@ export function insightView(result: InsightResult, now: number): InsightView {
         caption: `of ${formatNumber(result.known)} known`,
         trendMode: 'relative',
       }
+    case 'funnel': {
+      const entered = result.steps[0]?.people ?? 0
+      return {
+        caption: entered ? `${formatNumber(entered)} entered` : undefined,
+        funnel: result.steps,
+        missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
+        trendMode: 'relative',
+      }
+    }
+    case 'retention': {
+      const n = result.cohorts.length
+      return {
+        caption: `${formatNumber(n)} ${n === 1 ? 'cohort' : 'cohorts'}`,
+        cohorts: result.cohorts,
+        missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
+        historySince: formatUtcDay(result.history_since),
+        trendMode: 'relative',
+      }
+    }
   }
 }

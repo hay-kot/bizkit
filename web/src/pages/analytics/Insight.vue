@@ -236,60 +236,63 @@ function onDelete() {
         </template>
       </DetailActions>
     </template>
-    <ErrorAlert v-if="insightError" :error="insightError" />
-    <p v-if="!savedPreset(range.preset)" class="text-sm text-base-content/70">
-      This range isn't saved. The insight opens on its saved range.
-    </p>
-    <!-- Save submits this form from the header. The editor stays outside it,
-         so Enter in a builder field never saves. -->
-    <form id="insight-form" class="hidden" @submit.prevent="onSave" />
-    <InsightEditor
-      v-if="insight"
-      v-model:range="range"
-      v-model:editor="editor"
-      v-model:display="display"
-      :workspace-id="workspaceId"
-      :project-id="projectId"
-      :today="today"
-    />
+    <template #default="{ site }">
+      <ErrorAlert v-if="insightError" :error="insightError" />
+      <p v-if="!savedPreset(range.preset)" class="text-sm text-base-content/70">
+        This range isn't saved. The insight opens on its saved range.
+      </p>
+      <!-- Save submits this form from the header. The editor stays outside it,
+           so Enter in a builder field never saves. -->
+      <form id="insight-form" class="hidden" @submit.prevent="onSave" />
+      <InsightEditor
+        v-if="insight"
+        v-model:range="range"
+        v-model:editor="editor"
+        v-model:display="display"
+        :workspace-id="workspaceId"
+        :project-id="projectId"
+        :today="today"
+        :cookieless="site.identity_mode === 'cookieless'"
+      />
 
-    <FormPanel
-      :open="renaming"
-      variant="dialog"
-      title="Rename insight"
-      submit-label="Rename"
-      :pending="update.isLoading.value"
-      :error="update.error.value"
-      @close="renaming = false"
-      @submit="onRename"
-    >
-      <Field label="Name">
-        <input v-model="name" name="insight-name" class="input w-full" required maxlength="100" />
-      </Field>
-    </FormPanel>
+      <FormPanel
+        :open="renaming"
+        variant="dialog"
+        title="Rename insight"
+        submit-label="Rename"
+        :pending="update.isLoading.value"
+        :error="update.error.value"
+        @close="renaming = false"
+        @submit="onRename"
+      >
+        <Field label="Name">
+          <input v-model="name" name="insight-name" class="input w-full" required maxlength="100" />
+        </Field>
+      </FormPanel>
 
-    <FormPanel
-      :open="pinning"
-      variant="dialog"
-      title="Add to dashboard"
-      submit-label="Add to dashboard"
-      :pending="pinPending"
-      :error="pinError"
-      @close="pinning = false"
-      @submit="onPin"
-    >
-      <Field label="Dashboard">
-        <Select v-model="target" :options="dashboardOptions" label="Dashboard" name="dashboard" />
-      </Field>
-      <Field v-if="target === NEW_DASHBOARD" label="New dashboard name">
-        <input
-          v-model="dashboardName"
-          name="dashboard-name"
-          class="input w-full"
-          required
-          maxlength="100"
-        />
-      </Field>
-    </FormPanel>
+      <FormPanel
+        :open="pinning"
+        variant="dialog"
+        title="Add to dashboard"
+        submit-label="Add to dashboard"
+        :pending="pinPending"
+        :error="pinError"
+        @close="pinning = false"
+        @submit="onPin"
+      >
+        <Field label="Dashboard">
+          <Select v-model="target" :options="dashboardOptions" label="Dashboard" name="dashboard" />
+        </Field>
+        <Field v-if="target === NEW_DASHBOARD" label="New dashboard name">
+          <input
+            v-model="dashboardName"
+            name="dashboard-name"
+            class="input w-full"
+            required
+            maxlength="100"
+          />
+        </Field>
+      </FormPanel>
+    </template>
   </AnalyticsShell>
 </template>

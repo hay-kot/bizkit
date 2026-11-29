@@ -12,6 +12,7 @@ import {
   opsForChoice,
   queryOf,
 } from './insightDraft'
+import { formatUtcDay } from '@/lib/format'
 import type { InsightResult } from '@/queries/analytics'
 
 import {
@@ -413,7 +414,7 @@ describe('insight views', () => {
 
   it('count people against everyone known', () => {
     const view = insightView({ view: 'count', people: 137, known: 1204 }, NOW)
-    expect(view.headline.value).toBe('137')
+    expect(view.headline?.value).toBe('137')
     expect(view.caption).toBe('of 1,204 known')
     expect(view.trendValue).toBeUndefined()
   })
@@ -571,6 +572,70 @@ describe('breakdown over time', () => {
     const view = insightView({ view: 'breakdown', value: 2, active: 4, rows: [] }, NOW)
     expect(view.chart).toBeUndefined()
     expect(view.bars).toBeDefined()
+  })
+})
+
+describe('funnel and retention views', () => {
+  const funnel: InsightResult = {
+    view: 'funnel',
+    window_days: 7,
+    raw_since: '2026-01-05',
+    steps: [
+      { step: { kind: 'page', match: '/' }, people: 1204, from_previous: 1, from_first: 1 },
+      {
+        step: { kind: 'event', match: 'signup' },
+        people: 300,
+        from_previous: 0.25,
+        from_first: 0.25,
+      },
+    ],
+  }
+  const retention: InsightResult = {
+    view: 'retention',
+    history_since: '2025-10-01',
+    cohorts: [{ week: '2026-01-05', people: 4, weeks: [1, 0.5, null] }],
+  }
+
+  it('draw a funnel with no headline, entries in the caption and no lifetime advice', () => {
+    const view = insightView(funnel, NOW)
+    expect(view.headline).toBeUndefined()
+    expect(view.caption).toBe('1,204 entered')
+    expect(view.funnel).toBe(funnel.steps)
+    expect(view.missingBefore).toBe(formatUtcDay('2026-01-05'))
+    expect(view.lifetimeHint).toBeUndefined()
+    expect(view.trendValue).toBeUndefined()
+    expect(insightView({ ...funnel, steps: [] }, NOW).caption).toBeUndefined()
+  })
+
+  it('draw retention cohorts with the history they read', () => {
+    const view = insightView(retention, NOW)
+    expect(view.headline).toBeUndefined()
+    expect(view.caption).toBe('1 cohort')
+    expect(view.cohorts).toBe(retention.cohorts)
+    expect(view.historySince).toBe(formatUtcDay('2025-10-01'))
+    expect(view.missingBefore).toBeUndefined()
+  })
+
+  it('draw each one way only, and store no choice for it', () => {
+    expect(displayOptions(funnel)).toEqual(['funnel'])
+    expect(displayOptions(retention)).toEqual(['table'])
+    expect(resolveDisplay('number', funnel)).toBe('funnel')
+    expect(resolveDisplay('bar', funnel)).toBe('funnel')
+    expect(resolveDisplay('line', retention)).toBe('table')
+    expect(storedDisplay('funnel')).toBe('auto')
+    expect(storedDisplay('table')).toBe('auto')
+  })
+
+  it('keep the lifetime advice for events views', () => {
+    const series: InsightResult = {
+      view: 'series',
+      measure: 'total',
+      interval: 'day',
+      value: 0,
+      points: [],
+      raw_since: '2026-01-05',
+    }
+    expect(insightView(series, NOW).lifetimeHint).toBe(true)
   })
 })
 
