@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use bizkit_core::time::UnixMillis;
 use sqlx::{SqliteConnection, SqlitePool};
 
+use super::lifecycle;
 use super::query::{
     BreakdownBy, BreakdownSource, InsightKind, InsightPoint, InsightQuery, InsightResult,
     InsightRow, Measure, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
@@ -54,13 +55,13 @@ impl Range {
         Self { from, to, oldest_raw, interval }
     }
 
-    fn raw_since(self) -> Option<Day> {
+    pub(super) fn raw_since(self) -> Option<Day> {
         (self.from < self.oldest_raw).then_some(self.oldest_raw)
     }
 
     /// Every bucket start in the range: calendar starts, so the first
     /// week or month may start before `from`.
-    fn starts(self) -> Vec<UnixMillis> {
+    pub(super) fn starts(self) -> Vec<UnixMillis> {
         let (first, step): (Day, fn(Day) -> Day) = match self.interval {
             Interval::Hour | Interval::Day => (self.from, Day::next),
             Interval::Week => (monday(self.from), |day| day.plus_days(7)),
@@ -85,12 +86,12 @@ impl Range {
 }
 
 /// One events query's bound values.
-struct Ask<'a> {
-    scope: Scope,
-    from: String,
-    to: String,
-    event: &'a str,
-    filters: String,
+pub(super) struct Ask<'a> {
+    pub(super) scope: Scope,
+    pub(super) from: String,
+    pub(super) to: String,
+    pub(super) event: &'a str,
+    pub(super) filters: String,
 }
 
 /// Runs `query` over `range`.
@@ -99,6 +100,7 @@ pub(crate) async fn run(
     scope: Scope,
     range: Range,
     query: &InsightQuery,
+    now: UnixMillis,
 ) -> sqlx::Result<InsightResult> {
     let ask = Ask {
         scope,
@@ -116,6 +118,9 @@ pub(crate) async fn run(
         (InsightKind::People, _, None) => people_count(db, &ask).await,
         (InsightKind::People, _, Some(by)) => people_breakdown(db, &ask, by).await,
         (InsightKind::Events, Measure::PerUser, _) => distribution(db, &ask, range).await,
+        (InsightKind::Events, Measure::Lifecycle, _) => {
+            lifecycle::lifecycle(db, &ask, query.event.as_deref(), range, now).await
+        }
         (InsightKind::Events, Measure::Share, None) => share_series(db, &ask, range).await,
         (InsightKind::Events, measure, None) => series(db, &ask, range, measure).await,
         (InsightKind::Events, measure, Some(by)) => {
@@ -124,7 +129,7 @@ pub(crate) async fn run(
     }
 }
 
-fn as_f64(n: i64) -> f64 {
+pub(super) fn as_f64(n: i64) -> f64 {
     f64::from(i32::try_from(n).unwrap_or(i32::MAX))
 }
 
@@ -497,7 +502,8 @@ fn measure_of(measure: Measure, group: &Grouped, active: Option<i64>) -> f64 {
     match measure {
         Measure::Total => as_f64(group.count),
         Measure::Share => ratio(group.users, active.unwrap_or(0)),
-        Measure::Users | Measure::PerUser => as_f64(group.users),
+        // Lifecycle has no breakdown; users is the nearest count.
+        Measure::Users | Measure::PerUser | Measure::Lifecycle => as_f64(group.users),
     }
 }
 

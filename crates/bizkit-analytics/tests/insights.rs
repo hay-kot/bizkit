@@ -449,6 +449,146 @@ mod insights {
         }
     }
 
+    /// Four Thursdays a week apart, from 2026-01-01 (week of Dec 29):
+    /// ada every week; bob in weeks 1 and 3; cy only in week 2, plus an
+    /// `open` in week 3; a cookieless visitor every week. The clock ends in
+    /// week 4 (Jan 22), which is open.
+    async fn lifecycle_weeks(s: &Setup) {
+        let pick = |user: &str| json!({"name": "pick", "user_id": user, "props": {"plan": "pro"}});
+        let weeks = [
+            json!([pick("ada"), pick("bob")]),
+            json!([pick("ada"), pick("cy")]),
+            json!([pick("ada"), pick("bob"), {"name": "open", "user_id": "cy"}]),
+            json!([pick("ada")]),
+        ];
+        let pool = project_pool(s.app.data_dir(), s.team.projects["site"].id).await.unwrap();
+        for (n, events) in weeks.into_iter().enumerate() {
+            if n > 0 {
+                // Keeps the member's session, which lasts 30 days from its last use.
+                s.query(json!({"kind": "people"})).await;
+                s.app.clock.advance(Duration::from_hours(24 * 7));
+            }
+            s.ingest(events).await;
+            let now = s.app.app().platform().now().0;
+            let day = time_of(now);
+            sqlx::query(
+                "INSERT INTO analytics_events (workspace_id, project_id, ts, day, name, visitor, person, props, source)
+                 VALUES (?, ?, ?, ?, 'pick', 7, ?, NULL, 'web')",
+            )
+            .bind(s.team.workspaces["main"].id.to_string())
+            .bind(s.project())
+            .bind(now)
+            .bind(&day)
+            .bind(format!("v:{day}:7"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+
+    fn time_of(millis: i64) -> String {
+        let at = time::OffsetDateTime::from_unix_timestamp(millis / 1000).unwrap();
+        format!("{:04}-{:02}-{:02}", at.year(), u8::from(at.month()), at.day())
+    }
+
+    /// Each point as `[new, returning, resurrected, dormant]`, dormant -1
+    /// when there is none.
+    fn states_of(points: &Value) -> Vec<[i64; 4]> {
+        points
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let n = |key: &str| p[key].as_i64().unwrap_or(-1);
+                [n("new"), n("returning"), n("resurrected"), n("dormant")]
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn lifecycle_counts_people_by_state() {
+        let s = setup().await;
+        lifecycle_weeks(&s).await;
+        let to = "2026-01-22";
+        let weekly =
+            json!({"kind": "events", "event": "pick", "measure": "lifecycle", "interval": "week"});
+        let result = s.query_range(DAY1, to, weekly.clone()).await;
+        assert_eq!(result["view"], "lifecycle");
+        assert_eq!(result["interval"], "week");
+        assert_eq!(
+            starts_of(&result["points"]),
+            ["2025-12-29", "2026-01-05", "2026-01-12", "2026-01-19"]
+        );
+        assert_eq!(
+            states_of(&result["points"]),
+            [[2, 0, 0, 0], [1, 1, 0, 1], [0, 1, 1, 1], [0, 1, 0, -1]],
+            "bob goes dormant then comes back; cy goes dormant; the open week has no dormant"
+        );
+        assert_eq!(result["value"], 3.0, "the cookieless visitor never counts");
+        assert_eq!(result["raw_since"], Value::Null);
+        assert_eq!(result["history_since"], "2025-10-24", "90 days before 2026-01-22");
+
+        let mut filtered = weekly.clone();
+        filtered["filters"] = json!([{"key": "plan", "op": "is", "value": "free"}]);
+        let none = s.query_range(DAY1, to, filtered).await;
+        assert_eq!(states_of(&none["points"])[0], [0, 0, 0, 0]);
+
+        let any = s
+            .query_range(
+                DAY1,
+                to,
+                json!({"kind": "events", "measure": "lifecycle", "interval": "week"}),
+            )
+            .await;
+        assert_eq!(
+            states_of(&any["points"])[2],
+            [0, 2, 1, 0],
+            "with any event, cy's open in week 3 keeps cy returning"
+        );
+
+        let mut monthly = weekly.clone();
+        monthly["interval"] = json!("month");
+        let monthly = s.query_range(DAY1, to, monthly).await;
+        assert_eq!(starts_of(&monthly["points"]), ["2026-01-01"]);
+        assert_eq!(states_of(&monthly["points"]), [[3, 0, 0, -1]]);
+
+        let mut daily = weekly;
+        daily["interval"] = json!("day");
+        let daily = s.query_range("2026-01-08", "2026-01-09", daily).await;
+        assert_eq!(
+            states_of(&daily["points"]),
+            [[1, 0, 1, 0], [0, 0, 0, 2]],
+            "ada and cy on Jan 8, gone on Jan 9"
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_leaves_out_buckets_before_raw_history() {
+        let s = setup().await;
+        lifecycle_weeks(&s).await;
+        let result = s
+            .query_range(
+                "2025-10-25",
+                "2026-01-22",
+                json!({"kind": "events", "measure": "lifecycle"}),
+            )
+            .await;
+        assert_eq!(result["interval"], "week", "90 days");
+        assert_eq!(starts_of(&result["points"])[0], "2025-11-03");
+        assert_eq!(result["raw_since"], "2025-10-24");
+
+        for query in [
+            json!({"kind": "events", "measure": "lifecycle", "breakdown": {"source": "property", "key": "plan"}}),
+            json!({"kind": "events", "measure": "total"}),
+        ] {
+            let body = json!({"project_id": s.project(), "from": DAY1, "to": DAY1, "query": query});
+            s.member
+                .post(&s.path("insights/query"), &body)
+                .await
+                .expect(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+
     #[tokio::test]
     async fn people_count_by_trait() {
         let s = setup().await;

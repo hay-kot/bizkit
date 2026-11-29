@@ -1,6 +1,7 @@
 //! Insights: one typed query over a project's events or people, saved
 //! insights that keep one, and dashboards that line them up.
 
+mod lifecycle;
 mod query;
 mod run;
 mod saved;
@@ -74,7 +75,8 @@ impl Operation for InsightsQuery {
     const PATH: &'static str = "/workspaces/{workspace_id}/analytics/insights/query";
     const ACCESS: Access = READ;
     const SUMMARY: &'static str = "Run an insight query: events by total, users, share of active \
-         users or per-user count, or people by trait, with filters and an optional breakdown";
+         users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by \
+         trait, with filters and an optional breakdown";
     const TAGS: &'static [&'static str] = TAGS;
 
     async fn call(&self, cx: OpCtx, input: RunInsight) -> Result<InsightResult, ApiError> {
@@ -83,6 +85,6 @@ impl Operation for InsightsQuery {
         let file = self.files.for_op(platform, scope).await?;
         let oldest_raw = Day::of(cx.now()).plus_days(-i64::from(self.retention_days));
         let range = run::Range::new(input.from, input.to, oldest_raw, input.query.interval);
-        Ok(run::run(file.db.read(), scope, range, &input.query).await?)
+        Ok(run::run(file.db.read(), scope, range, &input.query, cx.now()).await?)
     }
 }

@@ -537,7 +537,7 @@ export const analyticsInsightsCreateMutation = (options?: Partial<Options<Analyt
 });
 
 /**
- * Run an insight query: events by total, users, share of active users or per-user count, or people by trait, with filters and an optional breakdown
+ * Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by trait, with filters and an optional breakdown
  */
 export const analyticsInsightsQueryMutation = (options?: Partial<Options<AnalyticsInsightsQueryData>>): UseMutationOptions<AnalyticsInsightsQueryResponse, Options<AnalyticsInsightsQueryData>, AnalyticsInsightsQueryError> => ({
     mutation: async (vars) => {
