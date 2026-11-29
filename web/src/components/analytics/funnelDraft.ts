@@ -10,6 +10,32 @@ export interface FunnelDraft {
 export const MIN_STEPS = 2
 export const MAX_STEPS = 8
 
+/** A funnel's window and steps, without a name: what a funnel insight holds. */
+export type FunnelSteps = Omit<FunnelDraft, 'name'>
+
+const EVENT_NAME = /^[A-Za-z0-9_.:-]{1,64}$/
+
+/** True when `name` passes the server's event name rule. */
+export function isEventName(name: string): boolean {
+  return EVENT_NAME.test(name)
+}
+
+/**
+ * What is wrong with a step, as the server would say it, or undefined. A
+ * page step is a path starting with / (a trailing * makes it a prefix).
+ */
+export function stepProblem(step: { kind: GoalKind; match: string }): string | undefined {
+  const match = step.match.trim()
+  if (step.kind === 'event') return isEventName(match) ? undefined : 'needs an event name'
+  const path = match.endsWith('*') ? match.slice(0, -1) : match
+  return path.startsWith('/') && !/[*?#\s]/.test(path) ? undefined : 'needs a path starting with /'
+}
+
+/** True when a window is a whole number of days the server takes. */
+export function isWindow(days: unknown): days is number {
+  return typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 90
+}
+
 /** A blank draft with two steps to fill in. */
 export function emptyFunnel(): FunnelDraft {
   return {

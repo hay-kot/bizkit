@@ -15,6 +15,8 @@ import {
   useSchemaKeys,
 } from '@/queries/analytics'
 
+import type { FunnelSteps } from './funnelDraft'
+import FunnelStepsEditor from './FunnelStepsEditor.vue'
 import InsightFilterForm from './InsightFilterForm.vue'
 import {
   breakdownChoice,
@@ -24,6 +26,7 @@ import {
   emptyFilter,
   type FilterDraft,
   type InsightDraft,
+  KINDS,
   MAX_FILTERS,
   MEASURES,
 } from './insightDraft'
@@ -34,11 +37,6 @@ import {
  */
 const props = defineProps<{ workspaceId: string; projectId: string; range: DayRange }>()
 const draft = defineModel<InsightDraft>({ required: true })
-
-const KINDS: { value: InsightKind; label: string }[] = [
-  { value: 'events', label: 'Events' },
-  { value: 'people', label: 'People' },
-]
 
 function update(patch: Partial<InsightDraft>) {
   draft.value = { ...draft.value, ...patch }
@@ -58,6 +56,12 @@ const event = computed({
   get: () => draft.value.event,
   set: (value: string) => update({ event: value }),
 })
+const funnel = computed({
+  get: () => draft.value.funnel,
+  set: (value: FunnelSteps) => update({ funnel: value }),
+})
+/** Events and people take filters and a breakdown; funnels and retention don't. */
+const takesFilters = computed(() => draft.value.kind === 'events' || draft.value.kind === 'people')
 const measure = computed({
   get: () => draft.value.measure,
   set: (value: Measure) => update({ measure: value }),
@@ -72,7 +76,9 @@ const events = useSchemaEvents(
 const ANY_EVENT = ''
 const eventChoices = computed((): ComboOption[] => {
   const options: ComboOption[] = eventOptions(events.data.value?.items ?? [])
-  if (draft.value.measure === 'lifecycle') options.unshift({ value: ANY_EVENT, label: 'Any event' })
+  if (draft.value.measure === 'lifecycle' || draft.value.kind === 'retention') {
+    options.unshift({ value: ANY_EVENT, label: 'Any event' })
+  }
   const current = draft.value.event
   // A linked or saved event that the range never saw still shows as picked.
   if (current && !options.some((o) => o.value === current)) {
@@ -160,13 +166,41 @@ const chip =
     aria-label="Query builder"
   >
     <div :class="row">
-      <span :class="label">Count</span>
+      <span :class="label">Type</span>
       <div class="flex flex-col gap-1.5">
-        <div><SegmentedControl v-model="kind" :options="KINDS" label="Count" /></div>
+        <div><SegmentedControl v-model="kind" :options="KINDS" label="Type" /></div>
         <p v-if="draft.kind === 'people'" :class="hint">
           People counts everyone known now, whatever the range. Send traits with identify.
         </p>
+        <p v-else-if="draft.kind === 'funnel'" :class="hint">
+          People enter with their first step-1 event in the range; each later step must follow
+          within the window.
+        </p>
+        <p v-else-if="draft.kind === 'retention'" :class="hint">
+          Weekly cohorts of people with a stored ID first seen in the range, and the share who came
+          back each week after.
+        </p>
       </div>
+    </div>
+
+    <div v-if="draft.kind === 'funnel'" :class="row">
+      <span :class="label">Funnel</span>
+      <div class="flex min-w-0 flex-1 flex-col gap-3">
+        <FunnelStepsEditor v-model="funnel" :workspace-id="workspaceId" :project-id="projectId" />
+      </div>
+    </div>
+
+    <div v-if="draft.kind === 'retention'" :class="row">
+      <span :class="label">Return event</span>
+      <Combobox
+        v-model="event"
+        :options="eventChoices"
+        label="Return event"
+        name="insight-return-event"
+        placeholder="Any event"
+        size="toolbar"
+        class="w-full sm:w-72"
+      />
     </div>
 
     <template v-if="draft.kind === 'events'">
@@ -210,7 +244,7 @@ const chip =
       </div>
     </template>
 
-    <div :class="row">
+    <div v-if="takesFilters" :class="row">
       <span :class="label">Filters</span>
       <div class="flex min-w-0 flex-col gap-1.5">
         <ul class="flex flex-wrap items-center gap-2" aria-label="Filters">
@@ -295,7 +329,7 @@ const chip =
       </div>
     </div>
 
-    <div :class="row">
+    <div v-if="takesFilters" :class="row">
       <span :class="label">Breakdown</span>
       <Combobox
         v-if="canBreakDown"

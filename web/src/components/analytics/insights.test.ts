@@ -6,6 +6,7 @@ import {
   draftFromLink,
   draftOf,
   emptyInsight,
+  funnelProblem,
   isRunnable,
   linkFromExplorer,
   opsForChoice,
@@ -20,6 +21,104 @@ import {
   storedDisplay,
   usesCurrentTraits,
 } from './insightView'
+
+describe('funnel and retention drafts', () => {
+  const funnel = {
+    ...emptyInsight(),
+    kind: 'funnel' as const,
+    funnel: {
+      windowDays: 14,
+      steps: [
+        { kind: 'page' as const, match: ' /pricing ' },
+        { kind: 'event' as const, match: 'signup' },
+      ],
+    },
+  }
+
+  it('send a funnel its trimmed steps and window, and nothing else', () => {
+    expect(
+      queryOf({ ...funnel, event: 'x', filters: [{ key: 'a', op: 'is_set', value: '' }] }),
+    ).toEqual({
+      kind: 'funnel',
+      steps: [
+        { kind: 'page', match: '/pricing' },
+        { kind: 'event', match: 'signup' },
+      ],
+      window_days: 14,
+    })
+  })
+
+  it('send retention its return event only when one is picked', () => {
+    const retention = { ...emptyInsight(), kind: 'retention' as const }
+    expect(queryOf(retention)).toEqual({ kind: 'retention' })
+    expect(queryOf({ ...retention, event: ' signup ' })).toEqual({
+      kind: 'retention',
+      event: 'signup',
+    })
+  })
+
+  it('run a funnel only with valid steps and window', () => {
+    expect(isRunnable(funnel)).toBe(true)
+    const step = (match: string, kind: 'page' | 'event' = 'page') => ({
+      ...funnel,
+      funnel: { ...funnel.funnel, steps: [{ kind, match }, funnel.funnel.steps[1]!] },
+    })
+    expect(funnelProblem(step('pricing').funnel)).toBe('Step 1 needs a path starting with /.')
+    expect(isRunnable(step('/docs/*'))).toBe(true)
+    expect(funnelProblem(step('has space', 'event').funnel)).toBe('Step 1 needs an event name.')
+    expect(funnelProblem(step('', 'event').funnel)).toBe('Step 1 needs an event name.')
+    expect(funnelProblem({ ...funnel.funnel, steps: funnel.funnel.steps.slice(0, 1) })).toBe(
+      'A funnel needs 2 to 8 steps.',
+    )
+    expect(funnelProblem({ ...funnel.funnel, windowDays: 0 })).toBe(
+      'The window must be 1 to 90 days.',
+    )
+    expect(funnelProblem({ ...funnel.funnel, windowDays: 1.5 })).toBeDefined()
+  })
+
+  it('run retention over any event or a valid one', () => {
+    const retention = { ...emptyInsight(), kind: 'retention' as const }
+    expect(isRunnable(retention)).toBe(true)
+    expect(isRunnable({ ...retention, event: 'pageview' })).toBe(true)
+    expect(isRunnable({ ...retention, event: 'bad name' })).toBe(false)
+  })
+
+  it('round-trip saved funnel and retention queries', () => {
+    const query = {
+      kind: 'funnel' as const,
+      steps: [
+        { kind: 'page' as const, match: '/' },
+        { kind: 'event' as const, match: 'signup' },
+      ],
+      window_days: 3,
+    }
+    expect(queryOf(draftOf(query))).toEqual(query)
+    expect(draftOf({ kind: 'funnel', steps: query.steps }).funnel.windowDays).toBe(7)
+    expect(queryOf(draftOf({ kind: 'retention', event: 'login' }))).toEqual({
+      kind: 'retention',
+      event: 'login',
+    })
+  })
+
+  it('keep the event when the kind changes, so it becomes the return event', () => {
+    const draft = { ...emptyInsight(), event: 'login' }
+    expect(queryOf({ ...draft, kind: 'retention' })).toEqual({ kind: 'retention', event: 'login' })
+  })
+
+  it('describe funnels and retention', () => {
+    expect(
+      describeQuery({
+        kind: 'funnel',
+        steps: [
+          { kind: 'page', match: '/' },
+          { kind: 'event', match: 'signup_completed' },
+        ],
+      }),
+    ).toBe('Funnel · Visit / → signup_completed · 7 days')
+    expect(describeQuery({ kind: 'retention' })).toBe('Retention · any event')
+    expect(describeQuery({ kind: 'retention', event: 'signup' })).toBe('Retention · signup')
+  })
+})
 
 describe('insight drafts', () => {
   it('need an event for the events kind', () => {

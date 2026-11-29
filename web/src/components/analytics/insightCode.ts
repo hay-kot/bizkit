@@ -1,10 +1,13 @@
 import type { InsightQuery } from '@/queries/analytics'
 
+import { MAX_STEPS } from './funnelDraft'
 import {
   draftOf,
   emptyInsight,
+  funnelProblem,
   type InsightDraft,
   isRunnable,
+  KINDS,
   MAX_FILTERS,
   MEASURES,
   queryOf,
@@ -25,7 +28,24 @@ export interface InsightEditorState {
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: string }
 
-const QUERY_KEYS = new Set(['kind', 'event', 'filters', 'measure', 'breakdown', 'interval'])
+const QUERY_KEYS = new Set([
+  'kind',
+  'event',
+  'filters',
+  'measure',
+  'breakdown',
+  'interval',
+  'steps',
+  'window_days',
+])
+const STEP_KEYS = new Set(['kind', 'match'])
+/** The server reads null and an empty list as a field left out. */
+function isPresent(field: unknown): boolean {
+  return field != null && !(Array.isArray(field) && field.length === 0)
+}
+
+/** Fields only events and people insights take. */
+const EVENTS_ONLY = ['measure', 'filters', 'breakdown', 'interval'] as const
 const INTERVALS = ['hour', 'day', 'week', 'month']
 const FILTER_KEYS = new Set(['key', 'op', 'value'])
 const BREAKDOWN_KEYS = new Set(['source', 'key'])
@@ -73,7 +93,38 @@ export function draftOfValue(value: unknown): Outcome<InsightDraft> {
   const extra = unknownKey(value, QUERY_KEYS)
   if (extra) return fail(`The builder has no field "${extra}".`)
   const { kind, event, measure, filters = [], breakdown = null, interval } = value
-  if (kind !== 'events' && kind !== 'people') return fail('"kind" must be "events" or "people".')
+  if (!KINDS.some((k) => k.value === kind)) {
+    return fail(`"kind" must be one of ${KINDS.map((k) => k.value).join(', ')}.`)
+  }
+  if (kind === 'funnel' || kind === 'retention') {
+    const what = kind === 'funnel' ? 'A funnel' : 'A retention insight'
+    const extra = EVENTS_ONLY.find((key) => isPresent(value[key]))
+    if (extra) return fail(`${what} has no "${extra}".`)
+    if (kind === 'retention' && (isPresent(value.steps) || value.window_days != null)) {
+      return fail('Only a funnel has "steps" and "window_days".')
+    }
+  } else if (isPresent(value.steps) || value.window_days != null) {
+    return fail('Only a funnel has "steps" and "window_days".')
+  }
+  if (kind === 'funnel') {
+    if (event != null) return fail('A funnel has no "event": its steps name the events.')
+    const steps = value.steps ?? []
+    if (!Array.isArray(steps)) return fail('"steps" must be a list.')
+    if (steps.length > MAX_STEPS) return fail(`A funnel has at most ${MAX_STEPS} steps.`)
+    for (const [n, step] of steps.entries()) {
+      const at = `Step ${n + 1}`
+      if (!isObject(step)) return fail(`${at} must be an object.`)
+      const field = unknownKey(step, STEP_KEYS)
+      if (field) return fail(`${at} has a field the builder doesn't know: "${field}".`)
+      if (step.kind !== 'page' && step.kind !== 'event') {
+        return fail(`${at} needs a "kind" of "page" or "event".`)
+      }
+      if (typeof step.match !== 'string') return fail(`${at} needs a text "match".`)
+    }
+    if (value.window_days != null && !Number.isInteger(value.window_days)) {
+      return fail('"window_days" must be a whole number.')
+    }
+  }
   if (kind === 'people' && event != null) return fail('A people insight has no "event".')
   if (kind === 'people' && measure != null) return fail('A people insight has no "measure".')
   if (event != null && typeof event !== 'string') return fail('"event" must be text.')
@@ -199,7 +250,15 @@ export function saveBlocker(editor: InsightEditorState): string | undefined {
   if (editor.mode === 'code') {
     return parseCode(editor.code).ok ? undefined : 'Fix the query JSON first.'
   }
-  return isRunnable(editor.draft) ? undefined : 'Pick an event first.'
+  if (isRunnable(editor.draft)) return undefined
+  switch (editor.draft.kind) {
+    case 'funnel':
+      return funnelProblem(editor.draft.funnel)
+    case 'retention':
+      return 'The return event needs a valid name.'
+    default:
+      return 'Pick an event first.'
+  }
 }
 
 function sortedKeys(value: unknown): unknown {
@@ -245,9 +304,16 @@ export function canonicalQuery(query: unknown): string {
   if (query.kind === 'events') {
     normal.event = query.event ?? ''
     normal.measure = query.measure ?? 'total'
+  } else if (query.kind === 'funnel') {
+    normal.steps = query.steps ?? []
+    normal.window_days = query.window_days ?? 7
+  } else if (query.kind === 'retention') {
+    if (!query.event) delete normal.event
   } else {
     if (query.event === null) delete normal.event
     if (query.measure === null) delete normal.measure
   }
+  if (query.kind !== 'funnel' && !isPresent(query.steps)) delete normal.steps
+  if (query.kind !== 'funnel' && query.window_days === null) delete normal.window_days
   return JSON.stringify(sortedKeys(normal))
 }

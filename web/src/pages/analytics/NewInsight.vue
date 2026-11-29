@@ -16,6 +16,7 @@ import { rangeToQuery, savedPreset } from '@/lib/range'
 import { toast } from '@/lib/toast'
 import {
   type InsightDisplay,
+  type InsightKind,
   useCreateInsight,
   useDashboard,
   useUpdateDashboard,
@@ -36,10 +37,16 @@ const updateDashboard = useUpdateDashboard()
 const naming = ref(false)
 const name = ref('')
 
+const DEFAULT_NAMES: Partial<Record<InsightKind, string>> = {
+  people: 'People',
+  funnel: 'Funnel',
+  retention: 'Retention',
+}
+
 function openSave() {
   const query = currentQuery(editor.value)
   if (!query.ok) return
-  name.value = query.value.kind === 'people' ? 'People' : (query.value.event ?? '')
+  name.value = DEFAULT_NAMES[query.value.kind] ?? query.value.event ?? ''
   create.reset()
   naming.value = true
 }
@@ -97,7 +104,7 @@ async function onSave() {
     :project-name="projectName"
     gate="events"
     title="New insight"
-    description="Count events or people, filter them, and split them by a property or trait."
+    description="Count events or people, follow a funnel, or watch who comes back."
   >
     <template #actions>
       <DetailActions

@@ -8,6 +8,17 @@ import type {
   Measure,
 } from '@/queries/analytics'
 
+import {
+  type FunnelSteps,
+  describeStep,
+  emptyFunnel,
+  isEventName,
+  isWindow,
+  MAX_STEPS,
+  MIN_STEPS,
+  stepProblem,
+} from './funnelDraft'
+
 /** One filter row as the builder edits it: the value is always text. */
 export interface FilterDraft {
   key: string
@@ -25,6 +36,21 @@ export interface InsightDraft {
   breakdownKey: string
   /** What one point covers; empty lets the server pick by the range. */
   interval: Interval | ''
+  /** A funnel's window and steps; kept while another kind is picked. */
+  funnel: FunnelSteps
+}
+
+export const KINDS: { value: InsightKind; label: string }[] = [
+  { value: 'events', label: 'Events' },
+  { value: 'people', label: 'People' },
+  { value: 'funnel', label: 'Funnel' },
+  { value: 'retention', label: 'Retention' },
+]
+
+/** A new funnel draft's window and first two steps. */
+function emptySteps(): FunnelSteps {
+  const { windowDays, steps } = emptyFunnel()
+  return { windowDays, steps }
 }
 
 /** The most filters a query takes; the server refuses more. */
@@ -94,6 +120,7 @@ export function emptyInsight(): InsightDraft {
     breakdownSource: '',
     breakdownKey: '',
     interval: '',
+    funnel: emptySteps(),
   }
 }
 
@@ -134,6 +161,17 @@ export function isComplete(draft: FilterDraft): boolean {
 
 /** The query the draft asks, ready for `insights.query` or saving. */
 export function queryOf(draft: InsightDraft): InsightQuery {
+  if (draft.kind === 'funnel') {
+    return {
+      kind: 'funnel',
+      steps: draft.funnel.steps.map((step) => ({ kind: step.kind, match: step.match.trim() })),
+      window_days: draft.funnel.windowDays,
+    }
+  }
+  if (draft.kind === 'retention') {
+    const event = draft.event.trim()
+    return event ? { kind: 'retention', event } : { kind: 'retention' }
+  }
   const filters = draft.filters.filter(isComplete).map(filterOf)
   const key = draft.breakdownKey.trim()
   const breakdown =
@@ -179,9 +217,41 @@ export function breakdownOfChoice(
   return { breakdownSource: kind === 'people' ? 'trait' : 'property', breakdownKey: value.trim() }
 }
 
-/** True when the draft can run: an events insight needs an event name, except lifecycle. */
+/**
+ * What keeps a funnel draft from running, or undefined: the step count, the
+ * first bad step, or the window. The Builder runs as you type, so a half
+ * typed step waits here instead of reaching the server.
+ */
+export function funnelProblem(funnel: FunnelSteps): string | undefined {
+  const { steps, windowDays } = funnel
+  if (steps.length < MIN_STEPS || steps.length > MAX_STEPS) {
+    return `A funnel needs ${MIN_STEPS} to ${MAX_STEPS} steps.`
+  }
+  for (const [i, step] of steps.entries()) {
+    const problem = stepProblem(step)
+    if (problem) return `Step ${i + 1} ${problem}.`
+  }
+  return isWindow(windowDays) ? undefined : 'The window must be 1 to 90 days.'
+}
+
+/**
+ * True when the draft can run: an events insight needs an event name,
+ * except lifecycle; a funnel needs valid steps; retention's return event
+ * is optional but must be a valid name.
+ */
 export function isRunnable(draft: InsightDraft): boolean {
-  return draft.kind === 'people' || draft.measure === 'lifecycle' || draft.event.trim() !== ''
+  switch (draft.kind) {
+    case 'people':
+      return true
+    case 'funnel':
+      return funnelProblem(draft.funnel) === undefined
+    case 'retention': {
+      const event = draft.event.trim()
+      return event === '' || event === 'pageview' || isEventName(event)
+    }
+    case 'events':
+      return draft.measure === 'lifecycle' || draft.event.trim() !== ''
+  }
 }
 
 /** True when the draft is a lifecycle over any event. */
@@ -208,6 +278,13 @@ export function draftOf(query: InsightQuery): InsightDraft {
     breakdownSource: query.breakdown?.source ?? '',
     breakdownKey: query.breakdown?.key ?? '',
     interval: query.interval ?? '',
+    funnel:
+      query.kind === 'funnel'
+        ? {
+            windowDays: query.window_days ?? 7,
+            steps: (query.steps ?? []).map((step) => ({ ...step })),
+          }
+        : emptySteps(),
   }
 }
 
@@ -247,6 +324,11 @@ const MEASURE_WORDS: Record<Measure, string> = {
 
 /** A short line that says what an insight counts, for lists. */
 export function describeQuery(query: InsightQuery): string {
+  if (query.kind === 'funnel') {
+    const steps = (query.steps ?? []).map(describeStep).join(' → ')
+    return `Funnel · ${steps} · ${query.window_days ?? 7} days`
+  }
+  if (query.kind === 'retention') return `Retention · ${query.event || 'any event'}`
   const head =
     query.kind === 'people'
       ? 'People'
