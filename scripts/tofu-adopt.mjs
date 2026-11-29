@@ -97,6 +97,7 @@ const analytics = {
       share_opening: 'Share opening projects',
       opened_per_user: 'Projects opened per user',
       signups_by_plan: 'Signups by plan',
+      growth: 'Weekly growth',
     },
     dashboard: 'API adoption',
   },
