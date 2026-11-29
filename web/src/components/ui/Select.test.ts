@@ -37,6 +37,29 @@ describe('Select', () => {
     wrapper.unmount()
   })
 
+  it('stays open through a scroll that leaves its trigger in place', async () => {
+    const wrapper = mount(Select, {
+      props: { options, label: 'Role', modelValue: 'admin' },
+      attachTo: document.body,
+    })
+    const button = wrapper.get('[role="combobox"]')
+    let top = 100
+    vi.spyOn(button.element, 'getBoundingClientRect').mockImplementation(
+      () => ({ top, left: 20, bottom: top + 36, right: 220, width: 200, height: 36 }) as DOMRect,
+    )
+    await button.trigger('click')
+    // The scroll that brought the trigger into view, dispatched after the click.
+    document.dispatchEvent(new Event('scroll'))
+    await wrapper.vm.$nextTick()
+    expect(button.attributes('aria-expanded')).toBe('true')
+
+    top = 60
+    document.dispatchEvent(new Event('scroll'))
+    await wrapper.vm.$nextTick()
+    expect(button.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
   it('keeps the list inside the viewport near the right edge', async () => {
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(375)
     vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
