@@ -27,6 +27,24 @@ describe('insight drafts', () => {
     expect(isRunnable(draft)).toBe(false)
     expect(isRunnable({ ...draft, kind: 'people' })).toBe(true)
     expect(isRunnable({ ...draft, event: 'signup' })).toBe(true)
+    expect(isRunnable({ ...draft, measure: 'lifecycle' })).toBe(true)
+  })
+
+  it('leave the event out of a lifecycle over any event, and its breakdown', () => {
+    const draft = {
+      ...emptyInsight(),
+      measure: 'lifecycle' as const,
+      breakdownSource: 'property' as const,
+      breakdownKey: 'plan',
+    }
+    expect(queryOf(draft)).toEqual({
+      kind: 'events',
+      filters: [],
+      measure: 'lifecycle',
+      breakdown: null,
+    })
+    expect(queryOf({ ...draft, event: 'signup' }).event).toBe('signup')
+    expect(describeQuery(queryOf(draft))).toBe('Lifecycle · any event')
   })
 
   it('send an interval only for results with time', () => {
@@ -299,6 +317,47 @@ describe('insight views', () => {
     expect(view.headline.value).toBe('137')
     expect(view.caption).toBe('of 1,204 known')
     expect(view.trendValue).toBeUndefined()
+  })
+})
+
+describe('lifecycle views', () => {
+  const lifecycle: InsightResult = {
+    view: 'lifecycle',
+    interval: 'week',
+    value: 3,
+    points: [
+      { start: '2026-01-05T00:00:00Z', new: 2, returning: 0, resurrected: 0, dormant: 0 },
+      { start: '2026-01-12T00:00:00Z', new: 1, returning: 1, resurrected: 1, dormant: 1 },
+      { start: '2026-01-19T00:00:00Z', new: 0, returning: 2, resurrected: 0, dormant: null },
+    ],
+    history_since: '2025-10-24',
+  }
+
+  it('stack the states with dormant below zero and none on the open week', () => {
+    const view = insightView(lifecycle, Date.parse('2026-01-21T00:00:00Z'))
+    expect(view.headline).toEqual({ label: 'Active users', value: '3' })
+    expect(view.caption).toBe('3 new')
+    expect(view.chart?.stacked).toBe(true)
+    expect(view.chart?.series.map((s) => [s.name, s.tone])).toEqual([
+      ['New', 'primary'],
+      ['Returning', 'primary'],
+      ['Resurrected', 'primary'],
+      ['Dormant', 'negative'],
+    ])
+    expect(view.chart?.points.map((p) => p.values)).toEqual([
+      [2, 0, 0, 0],
+      [1, 1, 1, -1],
+      [0, 2, 0, 0],
+    ])
+    expect(view.chart?.partialFrom).toBe(2)
+    expect(view.historySince).toBeTruthy()
+  })
+
+  it('draw over time or as a number, and keep a saved line', () => {
+    expect(displayOptions(lifecycle)).toEqual(['time', 'number'])
+    expect(resolveDisplay('line', lifecycle)).toBe('time')
+    expect(resolveDisplay('bar', lifecycle)).toBe('time')
+    expect(resolveDisplay('number', lifecycle)).toBe('number')
   })
 })
 

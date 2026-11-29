@@ -36,6 +36,19 @@ describe('insight code', () => {
     expect(people.ok).toBe(false)
   })
 
+  it('reads a lifecycle over any event, and leaves a lifecycle breakdown in Code', () => {
+    const draft = { ...emptyInsight(), measure: 'lifecycle' as const }
+    expect(JSON.parse(codeOf(draft))).not.toHaveProperty('event')
+    expect(draftOfCode('{"kind": "events", "measure": "lifecycle"}')).toEqual({
+      ok: true,
+      value: draft,
+    })
+    const split = draftOfCode(
+      '{"kind": "events", "measure": "lifecycle", "breakdown": {"source": "trait", "key": "plan"}}',
+    )
+    expect(split).toEqual({ ok: false, error: 'A lifecycle insight has no breakdown.' })
+  })
+
   it('reads saved queries with defaults left out', () => {
     expect(draftOfCode('{"kind": "events", "event": "signup"}')).toEqual({
       ok: true,

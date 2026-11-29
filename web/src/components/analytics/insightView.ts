@@ -37,6 +37,8 @@ export interface InsightView {
   bars?: { items: BarListItem[]; valueLabel: string }
   /** Set when the range starts before raw retention. */
   missingBefore?: string
+  /** For lifecycle: "new" means no activity since this day. */
+  historySince?: string
   /**
    * The number a trend compares with the previous period; none for a
    * count, which ignores the range.
@@ -62,6 +64,8 @@ export function displayOptions(result: InsightResult): Display[] {
       return result.interval ? ['list', 'time', 'number'] : ['list', 'number']
     case 'distribution':
       return ['list', 'number']
+    case 'lifecycle':
+      return ['time', 'number']
     case 'count':
       return ['number']
   }
@@ -71,7 +75,7 @@ function wantedDisplay(saved: InsightDisplay, view: InsightResult['view']): Disp
   if (saved === 'auto') return undefined
   if (view === 'series') return saved
   if (saved === 'bar') return 'list'
-  if (saved === 'line' && view === 'breakdown') return 'time'
+  if (saved === 'line' && (view === 'breakdown' || view === 'lifecycle')) return 'time'
   return saved
 }
 
@@ -99,6 +103,7 @@ const MEASURE_LABELS: Record<Measure, string> = {
   users: 'Users',
   share: 'Share of active users',
   per_user: 'Users',
+  lifecycle: 'Active users',
 }
 
 const NOT_SET = '(not set)'
@@ -162,6 +167,31 @@ function startedBuckets(
 }
 
 type BreakdownResult = Extract<InsightResult, { view: 'breakdown' }>
+type LifecycleResult = Extract<InsightResult, { view: 'lifecycle' }>
+
+const LIFECYCLE_SERIES: ChartSeries[] = [
+  { key: 'new', name: 'New', tone: 'primary' },
+  { key: 'returning', name: 'Returning', tone: 'primary' },
+  { key: 'resurrected', name: 'Resurrected', tone: 'primary' },
+  { key: 'dormant', name: 'Dormant', tone: 'negative' },
+]
+
+/** Lifecycle states as stacked bars, dormant below zero. The open bucket has no dormant yet. */
+function lifecycleChart(result: LifecycleResult, now: number): InsightView['chart'] {
+  const starts = result.points.map((point) => point.start)
+  const { kept, partialFrom } = startedBuckets(starts, result.interval, now)
+  const style = labelStyle(result.interval, starts)
+  return {
+    series: LIFECYCLE_SERIES,
+    points: result.points.slice(0, kept).map((point) => ({
+      t: point.start,
+      label: pointLabel(point.start, style),
+      values: [point.new, point.returning, point.resurrected, point.dormant ? -point.dormant : 0],
+    })),
+    partialFrom,
+    stacked: true,
+  }
+}
 
 /** A breakdown's values over time: a series per row, then Other. */
 function breakdownChart(result: BreakdownResult, now: number): InsightView['chart'] {
@@ -292,6 +322,16 @@ export function insightView(result: InsightResult, now: number): InsightView {
         },
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
         trendValue: result.users,
+        trendMode: 'relative',
+      }
+    case 'lifecycle':
+      return {
+        headline: headline('Active users', result.value, false),
+        caption: `${formatNumber(result.points.reduce((sum, point) => sum + point.new, 0))} new`,
+        chart: lifecycleChart(result, now),
+        missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
+        historySince: formatUtcDay(result.history_since),
+        trendValue: result.value,
         trendMode: 'relative',
       }
     case 'count':
