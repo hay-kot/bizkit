@@ -116,6 +116,7 @@ pub(super) async fn lifecycle(
         points: lifecycle_points(range.interval, &starts, &rows, now),
         raw_since: (dropped || range.raw_since().is_some()).then_some(range.oldest_raw),
         history_since: range.oldest_raw,
+        previous: None,
     })
 }
 

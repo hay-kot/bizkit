@@ -6,7 +6,6 @@ import {
   addDays,
   msToNextUtcDay,
   presetRange,
-  previousPeriod,
   rangeFromQuery,
   rangeLength,
   rangeToQuery,
@@ -48,22 +47,6 @@ describe('range', () => {
     expect(rangeLength({ from: '2026-03-09', to: '2026-03-15' })).toBe(7)
     expect(rangeLength({ from: today, to: today })).toBe(1)
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
-  })
-
-  it('gives the previous period of the same length', () => {
-    expect(previousPeriod({ from: '2026-03-09', to: '2026-03-15' })).toEqual({
-      from: '2026-03-02',
-      to: '2026-03-08',
-    })
-    expect(previousPeriod({ from: today, to: today })).toEqual({
-      from: '2026-03-14',
-      to: '2026-03-14',
-    })
-    // This month so far (15 days) compares with the 15 days before it, not all of February.
-    expect(previousPeriod(presetRange('month', today))).toEqual({
-      from: '2026-02-14',
-      to: '2026-02-28',
-    })
   })
 
   it('reads ranges back from the URL query', () => {

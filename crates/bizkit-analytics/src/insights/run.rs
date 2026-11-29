@@ -19,7 +19,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use super::lifecycle;
 use super::query::{
     BreakdownBy, BreakdownSource, InsightKind, InsightPoint, InsightQuery, InsightResult,
-    InsightRow, Measure, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
+    InsightRow, Measure, Previous, TIMES_CAP, TOP_VALUES, TimesBucket, encode_filters,
 };
 use crate::api::{Day, Interval};
 use crate::funnels;
@@ -54,6 +54,13 @@ impl Range {
             _ => Interval::Month,
         });
         Self { from, to, oldest_raw, interval }
+    }
+
+    /// The same number of days just before this range, with the same
+    /// interval.
+    pub(super) fn previous(self) -> Self {
+        let days = self.from.days_until(self.to) + 1;
+        Self { from: self.from.plus_days(-days), to: self.from.previous(), ..self }
     }
 
     pub(super) fn raw_since(self) -> Option<Day> {
@@ -95,9 +102,68 @@ pub(super) struct Ask<'a> {
     pub(super) filters: String,
 }
 
-/// Runs `query` over `range`.
+/// Runs `query` over `range`, and with `compare` the headline of a view
+/// that has a change over the same number of days just before it.
 pub(crate) async fn run(
     pool: &SqlitePool,
+    scope: Scope,
+    (range, compare): (Range, bool),
+    query: &InsightQuery,
+    now: UnixMillis,
+) -> sqlx::Result<InsightResult> {
+    // One read transaction, so every read of a result sees one snapshot,
+    // even while the buffered writer commits: a share per bucket must not
+    // divide people of one snapshot by active people of another, and a
+    // change must not compare two snapshots.
+    let mut tx = pool.begin().await?;
+    let mut result = view(&mut tx, scope, range, query, now).await?;
+    if compare && result.previous_mut().is_some() {
+        let earlier = range.previous();
+        let value = if earlier.raw_since().is_some() {
+            None
+        } else {
+            view(&mut tx, scope, earlier, query, now).await?.headline()
+        };
+        if let Some(slot) = result.previous_mut() {
+            *slot = Some(Previous { from: earlier.from, to: earlier.to, value });
+        }
+    }
+    Ok(result)
+}
+
+impl InsightResult {
+    /// Where a change's previous period goes: none for the views without
+    /// one (people, funnel, retention).
+    const fn previous_mut(&mut self) -> Option<&mut Option<Previous>> {
+        match self {
+            Self::Series { previous, .. }
+            | Self::Breakdown { measure: Some(_), previous, .. }
+            | Self::Distribution { previous, .. }
+            | Self::Lifecycle { previous, .. } => Some(previous),
+            Self::Breakdown { measure: None, .. }
+            | Self::Funnel { .. }
+            | Self::Retention { .. }
+            | Self::Count { .. } => None,
+        }
+    }
+
+    /// The number a change compares.
+    fn headline(&self) -> Option<f64> {
+        match self {
+            Self::Series { value, .. }
+            | Self::Breakdown { measure: Some(_), value, .. }
+            | Self::Lifecycle { value, .. } => Some(*value),
+            Self::Distribution { users, .. } => Some(as_f64(*users)),
+            Self::Breakdown { measure: None, .. }
+            | Self::Funnel { .. }
+            | Self::Retention { .. }
+            | Self::Count { .. } => None,
+        }
+    }
+}
+
+async fn view(
+    db: &mut SqliteConnection,
     scope: Scope,
     range: Range,
     query: &InsightQuery,
@@ -110,11 +176,6 @@ pub(crate) async fn run(
         event: query.event.as_deref().unwrap_or_default(),
         filters: encode_filters(&query.filters),
     };
-    // One read transaction, so every read of a result sees one snapshot,
-    // even while the buffered writer commits: a share per bucket must not
-    // divide people of one snapshot by active people of another.
-    let mut tx = pool.begin().await?;
-    let db = &mut *tx;
     match (query.kind, query.measure(), &query.breakdown) {
         (InsightKind::People, _, None) => people_count(db, &ask).await,
         (InsightKind::People, _, Some(by)) => people_breakdown(db, &ask, by).await,
@@ -239,6 +300,7 @@ async fn series(
         active: None,
         points,
         raw_since: range.raw_since(),
+        previous: None,
     })
 }
 
@@ -367,6 +429,7 @@ async fn share_series(
         active: Some(active),
         points,
         raw_since: range.raw_since(),
+        previous: None,
     })
 }
 
@@ -422,6 +485,7 @@ async fn distribution(
         users: rows.iter().map(|row| row.users).sum(),
         buckets,
         raw_since: range.raw_since(),
+        previous: None,
     })
 }
 
@@ -516,6 +580,7 @@ async fn events_breakdown(
         other,
         raw_since: range.raw_since(),
         interval: Some(range.interval),
+        previous: None,
     })
 }
 
@@ -732,6 +797,7 @@ async fn people_breakdown(
         other,
         raw_since: None,
         interval: None,
+        previous: None,
     })
 }
 

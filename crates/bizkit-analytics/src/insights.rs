@@ -51,6 +51,10 @@ pub(crate) struct RunInsight {
     to: Day,
     /// What to count.
     query: InsightQuery,
+    /// Also measure the same number of days just before `from`, for a
+    /// change: events insights only, as `previous` on the result.
+    #[serde(default)]
+    compare: bool,
 }
 
 impl Validate for RunInsight {
@@ -85,6 +89,6 @@ impl Operation for InsightsQuery {
         let file = self.files.for_op(platform, scope).await?;
         let oldest_raw = Day::of(cx.now()).plus_days(-i64::from(self.retention_days));
         let range = run::Range::new(input.from, input.to, oldest_raw, input.query.interval);
-        Ok(run::run(file.db.read(), scope, range, &input.query, cx.now()).await?)
+        Ok(run::run(file.db.read(), scope, (range, input.compare), &input.query, cx.now()).await?)
     }
 }

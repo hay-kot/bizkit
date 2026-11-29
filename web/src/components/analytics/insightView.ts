@@ -56,6 +56,12 @@ export interface InsightView {
    * count, which ignores the range.
    */
   trendValue?: number
+  /**
+   * `trendValue` over the period just before, from a query run with
+   * `compare`; none when it wasn't asked for or the period starts before
+   * raw retention.
+   */
+  previousValue?: number
   /** Shares change in percentage points, everything else relative. */
   trendMode: 'relative' | 'points'
 }
@@ -295,6 +301,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
         lifetimeHint: true,
         trendValue: result.value,
+        previousValue: result.previous?.value ?? undefined,
         trendMode: share ? 'points' : 'relative',
       }
     }
@@ -325,6 +332,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
         lifetimeHint: true,
         trendValue: result.value,
+        previousValue: result.previous?.value ?? undefined,
         trendMode: share ? 'points' : 'relative',
       }
     }
@@ -343,6 +351,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
         missingBefore: result.raw_since ? formatUtcDay(result.raw_since) : undefined,
         lifetimeHint: true,
         trendValue: result.users,
+        previousValue: result.previous?.value ?? undefined,
         trendMode: 'relative',
       }
     case 'lifecycle':
@@ -353,6 +362,7 @@ export function insightView(result: InsightResult, now: number): InsightView {
         historySince: formatUtcDay(result.history_since),
         historyCut: result.raw_since != null,
         trendValue: result.value,
+        previousValue: result.previous?.value ?? undefined,
         trendMode: 'relative',
       }
     case 'count':

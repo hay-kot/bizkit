@@ -20,8 +20,11 @@ interface ViewProps {
   result: InsightResult
   compact?: boolean
   display?: 'auto' | 'line' | 'bar' | 'number'
-  previous?: number
   currentTraits?: boolean
+}
+
+function compared(result: InsightResult, value: number | null): InsightResult {
+  return { ...result, previous: { from: '2025-12-30', to: '2025-12-31', value } } as InsightResult
 }
 
 function mountView(props: ViewProps) {
@@ -85,7 +88,7 @@ describe('InsightResultView', () => {
   })
 
   it('shows the number with its change from the previous period', () => {
-    const wrapper = mountView({ result: series, display: 'number', previous: 125 })
+    const wrapper = mountView({ result: compared(series, 125), display: 'number' })
     expect(wrapper.find('svg[role="img"]').exists()).toBe(false)
     const trend = wrapper.get('[data-trend]')
     expect(trend.classes()).toContain('text-error')
@@ -94,18 +97,24 @@ describe('InsightResultView', () => {
   })
 
   it('says new when the previous period had none', () => {
-    const wrapper = mountView({ result: series, display: 'number', previous: 0 })
+    const wrapper = mountView({ result: compared(series, 0), display: 'number' })
     expect(wrapper.get('[data-trend]').text()).toContain('New this period')
   })
 
   it('compares a share in points', () => {
     const share: InsightResult = { ...series, measure: 'share', value: 0.25, active: 40 }
-    const wrapper = mountView({ result: share, display: 'number', previous: 0.2 })
+    const wrapper = mountView({ result: compared(share, 0.2), display: 'number' })
     expect(wrapper.get('[data-trend]').text()).toContain('Up 5 pts from the previous period')
   })
 
   it('shows the number alone without a previous value', () => {
     const wrapper = mountView({ result: series, display: 'number' })
+    expect(wrapper.text()).toContain('101')
+    expect(wrapper.find('[data-trend]').exists()).toBe(false)
+  })
+
+  it('shows no change when the previous period starts before raw retention', () => {
+    const wrapper = mountView({ result: compared(series, null), display: 'number' })
     expect(wrapper.text()).toContain('101')
     expect(wrapper.find('[data-trend]').exists()).toBe(false)
   })
