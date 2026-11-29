@@ -70,6 +70,9 @@ impl Step {
         }
     }
 
+    /// Whether an event matches: the rule [`slots`] puts into SQL, kept
+    /// here as the tests' reference.
+    #[cfg(test)]
     fn matches(&self, name: &str, path: Option<&str>) -> bool {
         match self.kind {
             GoalKind::Event => name == self.matches,
@@ -523,16 +526,12 @@ pub(crate) async fn step_results(
     let window = window_days * DAY_MS;
     let stored = stored_steps(steps);
     let mut counts = vec![0_i64; stored.len()];
-    let mut person: Vec<StepEvent> = Vec::new();
-    let mut rows = step_events(&mut *db, scope, from, last, &stored);
-    while let Some(event) = rows.try_next().await? {
-        if person.last().is_some_and(|previous| previous.person != event.person) {
-            count_person(&mut counts, &stored, &person, entry_end, window);
-            person.clear();
-        }
-        person.push(event);
+    let mut events: Vec<StepEvent> = Vec::new();
+    let mut rows = step_people(&mut *db, scope, from, last, &stored);
+    while let Some(row) = rows.try_next().await? {
+        parse_events(&row.events, &mut events);
+        count_person(&mut counts, &events, entry_end, window);
     }
-    count_person(&mut counts, &stored, &person, entry_end, window);
     Ok(results(&stored, &counts))
 }
 
@@ -632,28 +631,23 @@ impl Operation for FunnelsDropoffs {
         let limit = usize::try_from(input.limit.unwrap_or(DEFAULT_DROPOFFS)).unwrap_or(usize::MAX);
         let mut total = 0;
         let mut kept: BinaryHeap<Reverse<Kept>> = BinaryHeap::new();
-        let mut keep = |events: &[StepEvent]| {
-            let Some(walk) = walk(&funnel.steps, events, entry_end, window) else { return };
+        let mut keep = |person: String, events: &[StepEvent]| {
+            let Some(walk) = walk(steps, events, entry_end, window) else { return };
             if walk.reached != step - 1 {
                 return;
             }
             total += 1;
-            let person = events.first().map_or_else(String::new, |e| e.person.clone());
             kept.push(Reverse((walk.entered_at, person, walk.last_step_at, walk.deadline)));
             if kept.len() > limit {
                 kept.pop();
             }
         };
-        let mut person: Vec<StepEvent> = Vec::new();
-        let mut rows = step_events(file.db.read(), scope, input.from, last, &funnel.steps);
-        while let Some(event) = rows.try_next().await? {
-            if person.last().is_some_and(|previous| previous.person != event.person) {
-                keep(&person);
-                person.clear();
-            }
-            person.push(event);
+        let mut events: Vec<StepEvent> = Vec::new();
+        let mut rows = step_people(file.db.read(), scope, input.from, last, &funnel.steps);
+        while let Some(row) = rows.try_next().await? {
+            parse_events(&row.events, &mut events);
+            keep(row.person, &events);
         }
-        keep(&person);
         drop(rows);
         // Ascending `Reverse` is descending entry time.
         let kept: Vec<Kept> = kept.into_sorted_vec().into_iter().map(|Reverse(k)| k).collect();
@@ -746,52 +740,62 @@ async fn dropoff_events(
     Ok(items)
 }
 
-/// An event that matches at least one step.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One person's event that matches at least one step: bit `k` of `mask`
+/// is set when it matches step `k`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct StepEvent {
-    pub(crate) person: String,
     pub(crate) ts: i64,
-    pub(crate) name: String,
-    pub(crate) path: Option<String>,
+    pub(crate) mask: u32,
 }
 
-/// Page patterns the event query checks in SQL, one exact path or prefix
-/// per slot. Steps are 2 to 8, so 8 slots hold every page step.
-const PATH_SLOTS: usize = 8;
+/// One person's step events as `ts:mask` pairs, comma-separated, oldest
+/// first.
+struct PersonEvents {
+    person: String,
+    events: String,
+}
 
-/// The page steps as `(exact, prefix)` pairs for [`step_events`], unused
-/// slots `None`. A wildcard keeps its prefix. With more page steps than
-/// slots the last slot is the empty prefix, which lets every pageview
-/// through: the SQL only narrows the read, and [`Step::matches`] decides.
-fn path_slots(steps: &[Step]) -> [(Option<String>, Option<String>); PATH_SLOTS] {
-    let mut slots: [(Option<String>, Option<String>); PATH_SLOTS] = Default::default();
-    let pages: Vec<&Step> = steps.iter().filter(|step| step.kind == GoalKind::Page).collect();
-    for (slot, step) in slots.iter_mut().zip(&pages) {
-        *slot = match step.matches.strip_suffix('*') {
-            Some(prefix) => (None, Some(prefix.to_owned())),
-            None => (Some(step.matches.clone()), None),
+/// The step slots [`step_people`] binds. Steps are 2 to 8.
+const SLOTS: usize = 8;
+const _: () = assert!(*STEPS.end() <= SLOTS, "every step needs a slot in step_people");
+
+/// What one step matches, as [`step_people`] binds it: an event name, or
+/// for a page an exact path or a prefix (a wildcard without its `*`).
+/// Unused slots are all `None` and match nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Slot {
+    event: Option<String>,
+    exact: Option<String>,
+    prefix: Option<String>,
+}
+
+fn slots(steps: &[Step]) -> [Slot; SLOTS] {
+    let mut slots: [Slot; SLOTS] = Default::default();
+    for (slot, step) in slots.iter_mut().zip(steps) {
+        *slot = match (step.kind, step.matches.strip_suffix('*')) {
+            (GoalKind::Event, _) => Slot { event: Some(step.matches.clone()), ..Slot::default() },
+            (GoalKind::Page, Some(prefix)) => {
+                Slot { prefix: Some(prefix.to_owned()), ..Slot::default() }
+            }
+            (GoalKind::Page, None) => Slot { exact: Some(step.matches.clone()), ..Slot::default() },
         };
-    }
-    if pages.len() > PATH_SLOTS
-        && let Some(last) = slots.last_mut()
-    {
-        *last = (None, Some(String::new()));
     }
     slots
 }
 
-/// Events from `from` through `to` that could match a step, by person and
-/// time, as a stream: a busy site has too many to hold at once. Only the
-/// names the steps use are read, and pageviews only on the steps' paths.
-/// The paths are bound one per slot, not read from `json_each` per row,
-/// which cost most of a funnel's time.
-fn step_events<'e>(
+/// Every person with an event from `from` through `to` that matches a step,
+/// with those events, as a stream: a busy site has too many people to hold
+/// at once, so only one person's events are in memory. SQL matches the
+/// steps (see [`Slot`]) and orders each person's events, so the rows carry
+/// one string per person rather than one row per event: moving rows
+/// through sqlx cost most of a funnel's time.
+fn step_people<'e>(
     exec: impl SqliteExecutor<'e> + 'e,
     scope: Scope,
     from: Day,
     to: Day,
     steps: &[Step],
-) -> impl Stream<Item = sqlx::Result<StepEvent>> + 'e {
+) -> impl Stream<Item = sqlx::Result<PersonEvents>> + 'e {
     let names: Vec<&str> = steps
         .iter()
         .map(|step| match step.kind {
@@ -800,54 +804,76 @@ fn step_events<'e>(
         })
         .collect();
     let names = serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_owned());
-    let [(x1, p1), (x2, p2), (x3, p3), (x4, p4), (x5, p5), (x6, p6), (x7, p7), (x8, p8)] =
-        path_slots(steps);
+    let [s1, s2, s3, s4, s5, s6, s7, s8] = slots(steps);
     let (from, to) = (from.to_string(), to.to_string());
     sqlx::query_as!(
-        StepEvent,
-        r#"SELECT e.person, e.ts AS "ts!: i64", e.name, e.path FROM analytics_events AS e
-           WHERE e.workspace_id = ? AND e.project_id = ? AND e.day >= ? AND e.day <= ?
-             AND e.name IN (SELECT value FROM json_each(?))
-             AND (e.name <> 'pageview'
-                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1
-                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1
-                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1
-                  OR e.path = ? OR instr(e.path, ?) = 1 OR e.path = ? OR instr(e.path, ?) = 1)
-           ORDER BY e.person, e.ts, e.id"#,
+        PersonEvents,
+        r#"SELECT person AS "person!: String",
+                  group_concat(ts || ':' || mask, ',' ORDER BY ts, id) AS "events!: String"
+           FROM (
+             SELECT e.person, e.ts, e.id,
+               (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 1 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 2 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 4 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 8 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 16 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 32 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 64 ELSE 0 END)
+               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 128 ELSE 0 END)
+                 AS mask
+             FROM analytics_events AS e
+             WHERE e.workspace_id = ? AND e.project_id = ? AND e.day >= ? AND e.day <= ?
+               AND e.name IN (SELECT value FROM json_each(?))
+           )
+           WHERE mask <> 0
+           GROUP BY person"#,
+        s1.event,
+        s1.exact,
+        s1.prefix,
+        s2.event,
+        s2.exact,
+        s2.prefix,
+        s3.event,
+        s3.exact,
+        s3.prefix,
+        s4.event,
+        s4.exact,
+        s4.prefix,
+        s5.event,
+        s5.exact,
+        s5.prefix,
+        s6.event,
+        s6.exact,
+        s6.prefix,
+        s7.event,
+        s7.exact,
+        s7.prefix,
+        s8.event,
+        s8.exact,
+        s8.prefix,
         scope.workspace_id,
         scope.project_id,
         from,
         to,
         names,
-        x1,
-        p1,
-        x2,
-        p2,
-        x3,
-        p3,
-        x4,
-        p4,
-        x5,
-        p5,
-        x6,
-        p6,
-        x7,
-        p7,
-        x8,
-        p8,
     )
     .fetch(exec)
 }
 
+/// Reads [`PersonEvents::events`] into `out`, replacing what it held. SQL
+/// writes the text, so a pair that doesn't parse can't happen and is
+/// skipped.
+fn parse_events(text: &str, out: &mut Vec<StepEvent>) {
+    out.clear();
+    out.extend(text.split(',').filter_map(|pair| {
+        let (ts, mask) = pair.split_once(':')?;
+        Some(StepEvent { ts: ts.parse().ok()?, mask: mask.parse().ok()? })
+    }));
+}
+
 /// Adds one person's events, sorted by time, to the step counts.
-fn count_person(
-    counts: &mut [i64],
-    steps: &[Step],
-    events: &[StepEvent],
-    entry_end: i64,
-    window: i64,
-) {
-    let reached = walk(steps, events, entry_end, window).map_or(0, |walk| walk.reached);
+fn count_person(counts: &mut [i64], events: &[StepEvent], entry_end: i64, window: i64) {
+    let reached = walk(counts.len(), events, entry_end, window).map_or(0, |walk| walk.reached);
     for count in counts.iter_mut().take(reached) {
         *count += 1;
     }
@@ -868,22 +894,26 @@ struct Walk {
 
 /// Walks one person's events, sorted by time, through the steps. `None`
 /// when they never entered before `entry_end`.
-fn walk(steps: &[Step], events: &[StepEvent], entry_end: i64, window: i64) -> Option<Walk> {
-    let first = steps.first()?;
-    let entry = events
-        .iter()
-        .position(|e| e.ts < entry_end && first.matches(&e.name, e.path.as_deref()))?;
+fn walk(steps: usize, events: &[StepEvent], entry_end: i64, window: i64) -> Option<Walk> {
+    let matches = |event: &StepEvent, step: usize| {
+        u32::try_from(step).ok().and_then(|bit| 1_u32.checked_shl(bit)).unwrap_or(0) & event.mask
+            != 0
+    };
+    if steps == 0 {
+        return None;
+    }
+    let entry = events.iter().position(|e| e.ts < entry_end && matches(e, 0))?;
     let entered_at = events.get(entry)?.ts;
     let deadline = entered_at.saturating_add(window);
     let mut walk = Walk { reached: 1, entered_at, last_step_at: entered_at, deadline };
     let mut after = entry;
-    for step in steps.iter().skip(1) {
+    for step in 1..steps {
         let next = events
             .iter()
             .enumerate()
             .skip(after + 1)
             .take_while(|(_, e)| e.ts <= deadline)
-            .find(|(_, e)| step.matches(&e.name, e.path.as_deref()));
+            .find(|(_, e)| matches(e, step));
         let Some((at, event)) = next else { break };
         walk.reached += 1;
         walk.last_step_at = event.ts;
@@ -921,12 +951,35 @@ mod tests {
 
     /// How many people reached each step. `events` are sorted by person and
     /// time; people enter on their first step-1 event before `entry_end`.
-    fn reached(steps: &[Step], events: &[StepEvent], entry_end: i64, window: i64) -> Vec<i64> {
+    fn reached(steps: &[Step], events: &[Seen], entry_end: i64, window: i64) -> Vec<i64> {
         let mut counts = vec![0_i64; steps.len()];
         for person in events.chunk_by(|a, b| a.person == b.person) {
-            count_person(&mut counts, steps, person, entry_end, window);
+            count_person(&mut counts, &hits(steps, person), entry_end, window);
         }
         counts
+    }
+
+    /// An event as the tests write it.
+    struct Seen {
+        person: String,
+        ts: i64,
+        name: String,
+        path: Option<String>,
+    }
+
+    /// `events` with their step masks, as `step_people` reads them.
+    fn hits(steps: &[Step], events: &[Seen]) -> Vec<StepEvent> {
+        events
+            .iter()
+            .map(|e| StepEvent {
+                ts: e.ts,
+                mask: (0..steps.len())
+                    .filter(|&k| steps[k].matches(&e.name, e.path.as_deref()))
+                    .map(|k| 1 << k)
+                    .sum(),
+            })
+            .filter(|e| e.mask != 0)
+            .collect()
     }
 
     fn page(path: &str) -> Step {
@@ -938,27 +991,32 @@ mod tests {
     }
 
     #[test]
-    fn page_steps_fill_path_slots() {
+    fn steps_fill_slots() {
         let owned = |text: &str| Some(text.to_owned());
-        let slots = path_slots(&[page("/"), event("signup"), page("/docs/*"), page("*")]);
-        assert_eq!(slots[0], (owned("/"), None));
-        assert_eq!(slots[1], (None, owned("/docs/")), "a wildcard keeps its prefix");
-        assert_eq!(slots[2], (None, owned("")), "a lone star matches every path");
-        assert_eq!(slots[3], (None, None), "unused slots match nothing");
-
-        let many: Vec<Step> = (0..10).map(|n| page(&format!("/p{n}"))).collect();
-        let slots = path_slots(&many);
-        assert_eq!(slots[6], (owned("/p6"), None));
-        assert_eq!(slots[7], (None, owned("")), "past the slots every pageview gets through");
+        let slots = slots(&[page("/"), event("signup"), page("/docs/*"), page("*")]);
+        assert_eq!(slots[0], Slot { exact: owned("/"), ..Slot::default() });
+        assert_eq!(slots[1], Slot { event: owned("signup"), ..Slot::default() });
+        assert_eq!(slots[2], Slot { prefix: owned("/docs/"), ..Slot::default() }, "a wildcard");
+        assert_eq!(slots[3], Slot { prefix: owned(""), ..Slot::default() }, "every path");
+        assert_eq!(slots[4], Slot::default(), "unused slots match nothing");
     }
 
-    fn at(person: &str, ts: i64, name: &str, path: Option<&str>) -> StepEvent {
-        StepEvent {
-            person: person.to_owned(),
-            ts,
-            name: name.to_owned(),
-            path: path.map(str::to_owned),
-        }
+    #[test]
+    fn person_events_parse_in_order() {
+        let mut out = vec![StepEvent { ts: 9, mask: 9 }];
+        parse_events("5:1,7:3,9:4", &mut out);
+        assert_eq!(
+            out,
+            [
+                StepEvent { ts: 5, mask: 1 },
+                StepEvent { ts: 7, mask: 3 },
+                StepEvent { ts: 9, mask: 4 }
+            ]
+        );
+    }
+
+    fn at(person: &str, ts: i64, name: &str, path: Option<&str>) -> Seen {
+        Seen { person: person.to_owned(), ts, name: name.to_owned(), path: path.map(str::to_owned) }
     }
 
     #[test]
@@ -991,14 +1049,18 @@ mod tests {
             at("a", 7, "pageview", Some("/pricing")),
             at("a", 9, "signup_started", None),
         ];
-        let walked = walk(&steps, &events, 100, 50);
+        let walked = walk(steps.len(), &hits(&steps, &events), 100, 50);
         assert_eq!(
             walked,
             Some(Walk { reached: 2, entered_at: 5, last_step_at: 9, deadline: 55 }),
             "a drop before step 3 is reached == 2"
         );
-        assert_eq!(walk(&steps, &events, 5, 50), None, "entered at or after entry_end");
-        assert_eq!(walk(&steps, &events[2..], 100, 50), None, "never entered");
+        assert_eq!(
+            walk(steps.len(), &hits(&steps, &events), 5, 50),
+            None,
+            "entered at or after entry_end"
+        );
+        assert_eq!(walk(steps.len(), &hits(&steps, &events[2..]), 100, 50), None, "never entered");
     }
 
     #[test]

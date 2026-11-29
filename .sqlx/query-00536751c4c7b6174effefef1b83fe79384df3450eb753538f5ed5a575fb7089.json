@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT person AS \"person!: String\",\n                  group_concat(ts || ':' || mask, ',' ORDER BY ts, id) AS \"events!: String\"\n           FROM (\n             SELECT e.person, e.ts, e.id,\n               (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 1 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 2 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 4 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 8 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 16 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 32 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 64 ELSE 0 END)\n               | (CASE WHEN e.name = ? OR (e.name = 'pageview' AND (e.path = ? OR instr(e.path, ?) = 1)) THEN 128 ELSE 0 END)\n                 AS mask\n             FROM analytics_events AS e\n             WHERE e.workspace_id = ? AND e.project_id = ? AND e.day >= ? AND e.day <= ?\n               AND e.name IN (SELECT value FROM json_each(?))\n           )\n           WHERE mask <> 0\n           GROUP BY person",
+  "describe": {
+    "columns": [
+      {
+        "name": "person!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analytics_events",
+            "name": "person"
+          }
+        }
+      },
+      {
+        "name": "events!: String",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 29
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "00536751c4c7b6174effefef1b83fe79384df3450eb753538f5ed5a575fb7089"
+}
