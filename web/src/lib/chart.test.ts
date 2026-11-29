@@ -4,6 +4,7 @@ import {
   barPath,
   type Coord,
   monotoneSegments,
+  niceRange,
   niceTicks,
   openFrom,
   pathBetween,
@@ -20,6 +21,16 @@ describe('niceTicks', () => {
     [0.4, [0, 0.2, 0.4]],
   ])('max %d gives %j', (max, ticks) => {
     expect(niceTicks(max).map((t) => Number(t.toFixed(6)))).toEqual(ticks)
+  })
+})
+
+describe('niceRange', () => {
+  it.each([
+    [0, 7, [0, 5, 10]],
+    [-12, 30, [-20, -10, 0, 10, 20, 30]],
+    [-5, 0, [-6, -4, -2, 0]],
+  ])('%d to %d gives %j', (min, max, ticks) => {
+    expect(niceRange(min, max)).toEqual(ticks)
   })
 })
 
