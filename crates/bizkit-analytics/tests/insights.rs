@@ -413,6 +413,37 @@ mod insights {
         );
     }
 
+    #[tokio::test]
+    async fn lifecycle_compare_needs_whole_raw_buckets() {
+        let s = setup().await;
+        two_days(&s).await;
+        let lifecycle = json!({"kind": "events", "event": "pick", "measure": "lifecycle",
+                               "interval": "day"});
+        let series = json!({"kind": "events", "event": "pick", "interval": "day"});
+        // The 45 days before start on the oldest raw day, 2025-10-04, so the
+        // earlier lifecycle can't classify its first day.
+        let cut = s.compared("2025-11-18", DAY1, lifecycle).await;
+        assert_eq!(
+            cut["previous"],
+            json!({"from": "2025-10-04", "to": "2025-11-17", "value": null})
+        );
+        let counted = s.compared("2025-11-18", DAY1, series).await;
+        assert_eq!(counted["previous"]["value"], 0.0, "a series needs only its own days");
+    }
+
+    #[tokio::test]
+    async fn lifecycle_compare_ends_before_the_first_week() {
+        let s = setup().await;
+        two_days(&s).await;
+        let weekly = json!({"kind": "events", "event": "pick", "measure": "lifecycle",
+                            "interval": "week"});
+        // Thursday 2026-01-01 starts in the week of Monday 2025-12-29.
+        let result = s.compared(DAY1, DAY2, weekly).await;
+        assert_eq!(result["previous"]["from"], "2025-12-27");
+        assert_eq!(result["previous"]["to"], "2025-12-28", "the Sunday before");
+        assert_eq!(result["previous"]["value"], 0.0, "nobody is counted twice");
+    }
+
     /// Ada and Bob pick on Thursday 2026-01-01, Ada on Monday 2026-01-05
     /// and Bob on Sunday 2026-02-01.
     async fn weeks_apart(s: &Setup) {

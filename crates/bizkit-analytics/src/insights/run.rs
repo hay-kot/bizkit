@@ -56,11 +56,20 @@ impl Range {
         Self { from, to, oldest_raw, interval }
     }
 
-    /// The same number of days just before this range, with the same
-    /// interval.
-    pub(super) fn previous(self) -> Self {
+    /// The same number of days, with the same interval, ending the day
+    /// before `end`.
+    fn before(self, end: Day) -> Self {
         let days = self.from.days_until(self.to) + 1;
-        Self { from: self.from.plus_days(-days), to: self.from.previous(), ..self }
+        Self { from: end.plus_days(-days), to: end.previous(), ..self }
+    }
+
+    /// The first bucket's calendar start, on or before `from`.
+    fn first_start(self) -> Day {
+        match self.interval {
+            Interval::Hour | Interval::Day => self.from,
+            Interval::Week => monday(self.from),
+            Interval::Month => self.from.month_start(),
+        }
     }
 
     pub(super) fn raw_since(self) -> Option<Day> {
@@ -70,13 +79,13 @@ impl Range {
     /// Every bucket start in the range: calendar starts, so the first
     /// week or month may start before `from`.
     pub(super) fn starts(self) -> Vec<UnixMillis> {
-        let (first, step): (Day, fn(Day) -> Day) = match self.interval {
-            Interval::Hour | Interval::Day => (self.from, Day::next),
-            Interval::Week => (monday(self.from), |day| day.plus_days(7)),
-            Interval::Month => (self.from.month_start(), |day| day.plus_days(31).month_start()),
+        let step: fn(Day) -> Day = match self.interval {
+            Interval::Hour | Interval::Day => Day::next,
+            Interval::Week => |day| day.plus_days(7),
+            Interval::Month => |day| day.plus_days(31).month_start(),
         };
         let mut starts = Vec::new();
-        let mut day = first;
+        let mut day = self.first_start();
         while day <= self.to {
             if self.interval == Interval::Hour {
                 starts.extend((0..24).map(|hour| UnixMillis(day.start().0 + hour * HOUR_MS)));
@@ -118,11 +127,18 @@ pub(crate) async fn run(
     let mut tx = pool.begin().await?;
     let mut result = view(&mut tx, scope, range, query, now).await?;
     if compare && result.previous_mut().is_some() {
-        let earlier = range.previous();
+        // Lifecycle counts whole calendar periods at the ends, so its earlier
+        // range ends before the first one, or both would count that period.
+        let lifecycle = matches!(result, InsightResult::Lifecycle { .. });
+        let earlier = range.before(if lifecycle { range.first_start() } else { range.from });
         let value = if earlier.raw_since().is_some() {
             None
         } else {
-            view(&mut tx, scope, earlier, query, now).await?.headline()
+            // A lifecycle range can start inside raw retention and still drop
+            // buckets whose previous bucket doesn't, so its own `raw_since`
+            // decides.
+            let then = view(&mut tx, scope, earlier, query, now).await?;
+            if then.raw_since().is_some() { None } else { then.headline() }
         };
         if let Some(slot) = result.previous_mut() {
             *slot = Some(Previous { from: earlier.from, to: earlier.to, value });
@@ -144,6 +160,20 @@ impl InsightResult {
             | Self::Funnel { .. }
             | Self::Retention { .. }
             | Self::Count { .. } => None,
+        }
+    }
+
+    /// Set when the numbers are short, because part of the range is
+    /// before raw retention.
+    const fn raw_since(&self) -> Option<Day> {
+        match self {
+            Self::Series { raw_since, .. }
+            | Self::Breakdown { raw_since, .. }
+            | Self::Distribution { raw_since, .. }
+            | Self::Lifecycle { raw_since, .. }
+            | Self::Funnel { raw_since, .. }
+            | Self::Retention { raw_since, .. } => *raw_since,
+            Self::Count { .. } => None,
         }
     }
 
