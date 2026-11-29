@@ -17,9 +17,13 @@ const FLOATING = '[data-floating]'
  * marked `data-floating`) always opens downward with its height capped to
  * the room below, because opening upward would cover the fields above it.
  *
- * Scrolling anything but the list (or another floating surface) closes it,
- * because the coordinates would go stale; `onClose` runs then, so a caller
- * with more state than `open` can reset it too. With `follow`, and for lists
+ * A scroll that moves the trigger closes it, because the coordinates would
+ * go stale; `onClose` runs then, so a caller with more state than `open` can
+ * reset it too. Scrolls that leave the trigger where the list was placed
+ * don't count: the browser dispatches a scroll on the next frame, so a click
+ * that scrolls its trigger into view opens the list before its own scroll
+ * event arrives, and that list is already placed after the scroll. Callers
+ * call `update` as the list opens, which records where it was placed. With `follow`, and for lists
  * inside a floating surface, a scroll moves it with its trigger instead:
  * phones scroll the page when the keyboard opens, and that must not close a
  * form the user is typing in.
@@ -35,6 +39,16 @@ export function useFloatingList(
   const viewport = useWindowSize({ includeScrollbar: false })
   const { width: listWidth } = useElementSize(list, undefined, { box: 'border-box' })
   const nested = () => Boolean(trigger.value?.parentElement?.closest(FLOATING))
+  let placedAt: { top: number; left: number } | undefined
+  function update() {
+    anchor.update()
+    const rect = trigger.value?.getBoundingClientRect()
+    placedAt = rect && { top: rect.top, left: rect.left }
+  }
+  const moved = () => {
+    const rect = trigger.value?.getBoundingClientRect()
+    return !rect || !placedAt || rect.top !== placedAt.top || rect.left !== placedAt.left
+  }
   const position = computed(() => {
     const below = viewport.height.value - anchor.bottom.value
     const inside = nested()
@@ -62,10 +76,10 @@ export function useFloatingList(
       // A list inside a popover scrolls without moving the popover's anchor.
       if (event.target instanceof Element && event.target.closest(FLOATING)) return
       // A frame later, so a popover this list sits in has moved first.
-      if (follow || nested()) requestAnimationFrame(() => anchor.update())
-      else onClose()
+      if (follow || nested()) requestAnimationFrame(update)
+      else if (moved()) onClose()
     },
     { capture: true, passive: true },
   )
-  return { position, update: anchor.update }
+  return { position, update }
 }

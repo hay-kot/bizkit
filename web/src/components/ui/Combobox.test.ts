@@ -145,7 +145,12 @@ describe('Combobox', () => {
 
   it('drops typed text when a scroll closes the list', async () => {
     const { wrapper, input } = setup({ allowCustom: true, modelValue: 'signup' })
+    let top = 100
+    vi.spyOn(input.element, 'getBoundingClientRect').mockImplementation(
+      () => ({ top, left: 20, bottom: top + 36, right: 220, width: 200, height: 36 }) as DOMRect,
+    )
     await input.setValue('half')
+    top = 60
     window.dispatchEvent(new Event('scroll'))
     await flushPromises()
     expect(input.attributes('aria-expanded')).toBe('false')
