@@ -127,6 +127,7 @@ export function draftOfValue(value: unknown): Outcome<InsightDraft> {
       return fail('A people insight breaks down by trait only.')
     }
     if (measure === 'per_user') return fail('A per-user distribution has no breakdown.')
+    if (measure === 'lifecycle') return fail('A lifecycle insight has no breakdown.')
   }
 
   const draft = draftOf(value as unknown as InsightQuery)

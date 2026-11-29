@@ -152,6 +152,10 @@ locals {
       project = "website", name = "Projects opened per user", width = 6, display = "auto"
       query   = { kind = "events", event = "project_opened", measure = "per_user" }
     }
+    "website/growth" = {
+      project = "website", name = "Weekly growth", width = 12, display = "auto"
+      query   = { kind = "events", event = "project_opened", measure = "lifecycle", interval = "week" }
+    }
     "website/signups_by_plan" = {
       project = "website", name = "Signups by plan", width = 6, display = "line"
       query = {
@@ -181,7 +185,7 @@ locals {
   dashboards = {
     website = {
       name  = "API adoption"
-      tiles = ["website/token_holders", "website/share_opening", "website/opened_per_user", "website/signups_by_plan"]
+      tiles = ["website/token_holders", "website/share_opening", "website/opened_per_user", "website/signups_by_plan", "website/growth"]
     }
     bizkit = {
       name  = "bizkit usage"

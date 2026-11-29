@@ -6,7 +6,7 @@ import {
   barPath,
   type Coord,
   monotoneSegments,
-  niceTicks,
+  niceRange,
   pathBetween,
   spreadIndexes,
 } from '@/lib/chart'
@@ -28,9 +28,10 @@ export interface ChartSeries {
   /**
    * `primary` is a solid line in the next chart color, with an area when it
    * is the only one; `muted` a faint dashed line; `other` and `unset` are
-   * solid grays for a breakdown's "Other" and "(not set)".
+   * solid grays for a breakdown's "Other" and "(not set)". `negative` is
+   * the error color, for a stacked series of values below zero.
    */
-  tone: 'primary' | 'muted' | 'other' | 'unset'
+  tone: 'primary' | 'muted' | 'other' | 'unset' | 'negative'
   /** Written after each value in the tooltip, badges and table, such as `%`. */
   unit?: string
 }
@@ -112,7 +113,13 @@ const PALETTE = [
   },
 ] as const
 type Tone = { line: string; dot: string; swatch: string; key: string }
-const GRAYS: Record<'muted' | 'other' | 'unset', Tone> = {
+const FIXED: Record<'muted' | 'other' | 'unset' | 'negative', Tone> = {
+  negative: {
+    line: 'stroke-error',
+    dot: 'fill-error',
+    swatch: 'bg-error',
+    key: 'border-error',
+  },
   muted: {
     line: 'stroke-base-content/40',
     dot: 'fill-base-content/40',
@@ -136,7 +143,7 @@ const GRAYS: Record<'muted' | 'other' | 'unset', Tone> = {
 const tones = computed((): Tone[] => {
   let next = 0
   return props.series.map((s) =>
-    s.tone === 'primary' ? (PALETTE[next++ % PALETTE.length] ?? PALETTE[0]) : GRAYS[s.tone],
+    s.tone === 'primary' ? (PALETTE[next++ % PALETTE.length] ?? PALETTE[0]) : FIXED[s.tone],
   )
 })
 
@@ -195,20 +202,29 @@ const width = computed(() => measured.value || 600)
 const drawHeight = computed(() => (props.fill && measuredHeight.value) || props.height)
 const plotWidth = computed(() => Math.max(1, width.value - PAD.left - PAD.right))
 const plotHeight = computed(() => Math.max(1, drawHeight.value - padTop.value - PAD.bottom))
-const baseline = computed(() => padTop.value + plotHeight.value)
+const plotBottom = computed(() => padTop.value + plotHeight.value)
 const band = computed(() => plotWidth.value / Math.max(1, props.points.length))
 
-/** A point's drawn values: each shown series, or their sum when stacked. */
+/**
+ * A point's drawn values: each shown series, or when stacked the sums of
+ * its values above zero and below it.
+ */
 function heights(p: ChartPoint): number[] {
   const values = shown.value.map(({ i }) => p.values[i] ?? 0)
-  return props.kind === 'stacked' ? [values.reduce((sum, v) => sum + v, 0)] : values
+  if (props.kind !== 'stacked') return values
+  const sum = (keep: (v: number) => boolean) =>
+    values.filter(keep).reduce((total, v) => total + v, 0)
+  return [sum((v) => v > 0), sum((v) => v < 0)]
 }
 
 const ticks = computed(() => {
-  const max = Math.max(0, ...props.points.flatMap(heights))
-  return max > 0 ? niceTicks(max) : [0]
+  const all = props.points.flatMap(heights)
+  const max = Math.max(0, ...all)
+  const min = Math.min(0, ...all)
+  return max > 0 || min < 0 ? niceRange(min, max) : [0]
 })
-const top = computed(() => ticks.value[ticks.value.length - 1] || 1)
+const lowest = computed(() => ticks.value[0] ?? 0)
+const span = computed(() => (ticks.value[ticks.value.length - 1] ?? 0) - lowest.value || 1)
 
 /** A point's x: spread edge to edge for lines, the band's middle for bars. */
 function x(index: number): number {
@@ -219,8 +235,11 @@ function x(index: number): number {
 }
 
 function y(value: number): number {
-  return baseline.value - (value / top.value) * plotHeight.value
+  return plotBottom.value - ((value - lowest.value) / span.value) * plotHeight.value
 }
+
+/** The zero line: the plot's bottom unless values go below zero. */
+const baseline = computed(() => y(0))
 
 /** The index the dotted part starts from, or the last index when nothing is unfinished. */
 const split = computed(() => {
@@ -285,22 +304,35 @@ const bars = computed(() => {
   })
 })
 
-/** Each bar's segments, from the baseline up in series order. */
+/**
+ * Each bar's segments in series order: values above zero stack up from the
+ * zero line, values below it stack down. Only the top segment is rounded.
+ */
 const stacks = computed(() => {
   if (props.kind !== 'stacked') return []
   const width = band.value * 0.7
   const unfinished = props.partialFrom ?? props.points.length
   return props.points.map((p, i) => {
+    let above = 0
     let below = 0
     const parts = shown.value.flatMap(({ i: seriesIndex }) => {
       const value = p.values[seriesIndex] ?? 0
-      if (!(value > 0)) return []
-      const bottom = y(below)
-      below += value
-      return [{ seriesIndex, top: y(below), bottom }]
+      if (value > 0) {
+        const from = above
+        above += value
+        return [{ seriesIndex, top: y(above), bottom: y(from), up: true }]
+      }
+      if (value < 0) {
+        const from = below
+        below += value
+        return [{ seriesIndex, top: y(from), bottom: y(below), up: false }]
+      }
+      return []
     })
-    const total = below
+    const roundAt = parts.findLastIndex((part) => part.up)
+    const total = above
     const top = y(total)
+    const bottom = y(below)
     return {
       key: p.t,
       segments: parts.map((part, n) => ({
@@ -310,11 +342,13 @@ const stacks = computed(() => {
           part.top,
           width,
           part.bottom - part.top,
-          n === parts.length - 1 ? 3 : 0,
+          n === roundAt ? 3 : 0,
         ),
         class: tones.value[part.seriesIndex]?.dot,
       })),
-      outline: barPath(x(i) - width / 2, top, width, baseline.value - top, 3),
+      // A bar with nothing above zero has square segments, so its outline
+      // must not round the corners at the zero line.
+      outline: barPath(x(i) - width / 2, top, width, bottom - top, total > 0 ? 3 : 0),
       partial: i >= unfinished,
       badge: total > 0 ? display(total, shown.value[0]?.s) : undefined,
       badgeX: x(i) - BADGE_WIDTH / 2,
@@ -375,7 +409,7 @@ const tooltipRows = computed(() => {
   const total =
     props.kind === 'stacked'
       ? display(
-          all.reduce((sum, row) => sum + row.value, 0),
+          all.reduce((sum, row) => sum + Math.max(0, row.value), 0),
           all[0]?.s,
         )
       : undefined
@@ -622,7 +656,7 @@ const summary = computed(() => {
                 :x1="x(active)"
                 :x2="x(active)"
                 :y1="padTop"
-                :y2="baseline"
+                :y2="plotBottom"
                 class="stroke-base-content/30"
               />
               <circle

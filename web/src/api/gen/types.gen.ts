@@ -1476,8 +1476,8 @@ export type InsightPoint = {
 export type InsightQuery = {
     breakdown?: BreakdownBy | null;
     /**
-     * The event name (`pageview` included). Required for events; absent
-     * for people.
+     * The event name (`pageview` included). Required for events, except
+     * `lifecycle`, where none means any event; absent for people.
      */
     event?: string | null;
     /**
@@ -1556,6 +1556,27 @@ export type InsightResult = {
      */
     users: number;
     view: 'distribution';
+} | {
+    /**
+     * The oldest raw day: "new" means no activity since this day.
+     */
+    history_since: Day;
+    /**
+     * What one point covers.
+     */
+    interval: Interval;
+    /**
+     * One point per bucket the raw events can classify. A bucket whose
+     * previous bucket starts before raw retention is left out, and
+     * `raw_since` says so.
+     */
+    points: Array<LifecyclePoint>;
+    raw_since?: Day | null;
+    /**
+     * People with a stored ID active on the range's days.
+     */
+    value: number;
+    view: 'lifecycle';
 } | {
     /**
      * Everyone known in the project.
@@ -1637,6 +1658,33 @@ export type InvitationList = {
      * Newest first.
      */
     items: Array<Invitation>;
+};
+
+/**
+ * One bucket's lifecycle counts of people with a stored ID.
+ */
+export type LifecyclePoint = {
+    /**
+     * Active in the bucket before, not this one; a count, drawn below
+     * zero. None for the bucket still open, where people may yet come back.
+     */
+    dormant?: number | null;
+    /**
+     * Active for the first time since raw history starts.
+     */
+    new: number;
+    /**
+     * Active in this bucket, not the one before, but earlier.
+     */
+    resurrected: number;
+    /**
+     * Active in this bucket and the one before.
+     */
+    returning: number;
+    /**
+     * When the bucket starts.
+     */
+    start: Timestamp;
 };
 
 export type ListId = string;
@@ -1928,7 +1976,7 @@ export type Me = {
 /**
  * How an events insight counts.
  */
-export type Measure = 'total' | 'users' | 'share' | 'per_user';
+export type Measure = 'total' | 'users' | 'share' | 'per_user' | 'lifecycle';
 
 /**
  * A workspace member.

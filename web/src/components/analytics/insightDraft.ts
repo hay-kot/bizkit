@@ -43,6 +43,11 @@ export const MEASURES: { value: Measure; label: string; description: string }[] 
     label: 'Times per user',
     description: 'People with a stored ID by how many times they did it',
   },
+  {
+    value: 'lifecycle',
+    label: 'Lifecycle',
+    description: 'New, returning, resurrected and dormant people with a stored ID',
+  },
 ]
 
 export const FILTER_OPS: { value: FilterOp; label: string; short: string }[] = [
@@ -132,7 +137,7 @@ export function queryOf(draft: InsightDraft): InsightQuery {
   const filters = draft.filters.filter(isComplete).map(filterOf)
   const key = draft.breakdownKey.trim()
   const breakdown =
-    draft.breakdownSource && key && !(draft.kind === 'events' && draft.measure === 'per_user')
+    draft.breakdownSource && key && !(draft.kind === 'events' && !canSplit(draft.measure))
       ? { source: draft.kind === 'people' ? ('trait' as const) : draft.breakdownSource, key }
       : null
   if (draft.kind === 'people') return { kind: 'people', filters, breakdown }
@@ -143,6 +148,7 @@ export function queryOf(draft: InsightDraft): InsightQuery {
     measure: draft.measure,
     breakdown,
   }
+  if (anyEvent(draft)) delete query.event
   if (draft.interval && hasTime(draft)) query.interval = draft.interval
   return query
 }
@@ -173,9 +179,19 @@ export function breakdownOfChoice(
   return { breakdownSource: kind === 'people' ? 'trait' : 'property', breakdownKey: value.trim() }
 }
 
-/** True when the draft can run: an events insight needs an event name. */
+/** True when the draft can run: an events insight needs an event name, except lifecycle. */
 export function isRunnable(draft: InsightDraft): boolean {
-  return draft.kind === 'people' || draft.event.trim() !== ''
+  return draft.kind === 'people' || draft.measure === 'lifecycle' || draft.event.trim() !== ''
+}
+
+/** True when the draft is a lifecycle over any event. */
+export function anyEvent(draft: Pick<InsightDraft, 'kind' | 'measure' | 'event'>): boolean {
+  return draft.kind === 'events' && draft.measure === 'lifecycle' && draft.event === ''
+}
+
+/** True when an events measure takes a breakdown; per-user and lifecycle have their own split. */
+export function canSplit(measure: Measure): boolean {
+  return measure !== 'per_user' && measure !== 'lifecycle'
 }
 
 /** A saved query back in the builder. */
@@ -226,6 +242,7 @@ const MEASURE_WORDS: Record<Measure, string> = {
   users: 'Users',
   share: 'Share of active users',
   per_user: 'Times per user',
+  lifecycle: 'Lifecycle',
 }
 
 /** A short line that says what an insight counts, for lists. */
@@ -233,7 +250,7 @@ export function describeQuery(query: InsightQuery): string {
   const head =
     query.kind === 'people'
       ? 'People'
-      : `${MEASURE_WORDS[query.measure ?? 'total']} · ${query.event ?? ''}`
+      : `${MEASURE_WORDS[query.measure ?? 'total']} · ${query.event || 'any event'}`
   const filters = (query.filters ?? []).length
   const parts = [head]
   if (filters) parts.push(filters === 1 ? '1 filter' : `${filters} filters`)

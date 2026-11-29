@@ -511,8 +511,8 @@ async fn ensure_demo_site(db: &Db, seed: &DemoSeed, project_id: ProjectId) -> an
 }
 
 /// The demo insights: the design's three feature-usage questions, asked
-/// of Tallyho's events and traits, plus a breakdown, each with its tile
-/// width (every width but the full row) and display.
+/// of Tallyho's events and traits, a breakdown and a lifecycle, each with
+/// its tile width (every width) and display.
 fn demo_insights() -> anyhow::Result<Vec<(&'static str, InsightQuery, u8, InsightDisplay)>> {
     let queries = [
         (
@@ -540,6 +540,13 @@ fn demo_insights() -> anyhow::Result<Vec<(&'static str, InsightQuery, u8, Insigh
                    "breakdown": {"source": "property", "key": "plan"}}),
             6,
             InsightDisplay::Line,
+        ),
+        (
+            "Weekly growth",
+            json!({"kind": "events", "event": "project_opened", "measure": "lifecycle",
+                   "interval": "week"}),
+            12,
+            InsightDisplay::Auto,
         ),
     ];
     queries
@@ -814,7 +821,7 @@ mod tests {
     #[test]
     fn the_demo_insights_are_valid() {
         let insights = demo_insights().unwrap();
-        assert_eq!(insights.len(), 4);
+        assert_eq!(insights.len(), 5);
         for (name, query, _, _) in insights {
             let mut errors = bizkit_core::validate::FieldErrors::default();
             query.check(&mut errors, "query");

@@ -1004,7 +1004,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/BreakdownBy",
-                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user`; people break down by trait only."
+                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
                   },
                   {
                     "type": "null"
@@ -1012,7 +1012,7 @@ expression: tools
                 ]
               },
               "event": {
-                "description": "The event name (`pageview` included). Required for events; absent\nfor people.",
+                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people.",
                 "type": [
                   "string",
                   "null"
@@ -1085,7 +1085,8 @@ expression: tools
               "total",
               "users",
               "share",
-              "per_user"
+              "per_user",
+              "lifecycle"
             ],
             "type": "string"
           },
@@ -1230,7 +1231,7 @@ expression: tools
         "destructiveHint": false,
         "readOnlyHint": true
       },
-      "description": "Run an insight query: events by total, users, share of active users or per-user count, or people by trait, with filters and an optional breakdown",
+      "description": "Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by trait, with filters and an optional breakdown",
       "inputSchema": {
         "$defs": {
           "BreakdownBy": {
@@ -1339,7 +1340,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/BreakdownBy",
-                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user`; people break down by trait only."
+                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
                   },
                   {
                     "type": "null"
@@ -1347,7 +1348,7 @@ expression: tools
                 ]
               },
               "event": {
-                "description": "The event name (`pageview` included). Required for events; absent\nfor people.",
+                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people.",
                 "type": [
                   "string",
                   "null"
@@ -1408,7 +1409,8 @@ expression: tools
               "total",
               "users",
               "share",
-              "per_user"
+              "per_user",
+              "lifecycle"
             ],
             "type": "string"
           },
@@ -1571,7 +1573,7 @@ expression: tools
                 "oneOf": [
                   {
                     "$ref": "#/$defs/BreakdownBy",
-                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user`; people break down by trait only."
+                    "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
                   },
                   {
                     "type": "null"
@@ -1579,7 +1581,7 @@ expression: tools
                 ]
               },
               "event": {
-                "description": "The event name (`pageview` included). Required for events; absent\nfor people.",
+                "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people.",
                 "type": [
                   "string",
                   "null"
@@ -1652,7 +1654,8 @@ expression: tools
               "total",
               "users",
               "share",
-              "per_user"
+              "per_user",
+              "lifecycle"
             ],
             "type": "string"
           }

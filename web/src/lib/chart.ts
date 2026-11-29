@@ -17,6 +17,19 @@ export function niceTicks(max: number, count = 4): number[] {
   return ticks
 }
 
+/**
+ * Ticks from `min` (zero or below) to `max` (zero or above) with one step,
+ * taken from the larger side, so zero is always a tick.
+ */
+export function niceRange(min: number, max: number, count = 4): number[] {
+  if (!(min < 0)) return niceTicks(max, count)
+  const larger = niceTicks(Math.max(max, -min), count)
+  const step = (larger[1] ?? 1) - (larger[0] ?? 0)
+  const ticks: number[] = []
+  for (let k = -Math.ceil(-min / step); k <= Math.ceil(max / step); k++) ticks.push(k * step)
+  return ticks
+}
+
 /** Up to `count` indexes spread evenly over `length` items, first and last included. */
 export function spreadIndexes(length: number, count = 5): number[] {
   if (length <= count) return Array.from({ length }, (_, i) => i)

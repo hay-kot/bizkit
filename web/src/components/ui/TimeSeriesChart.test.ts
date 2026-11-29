@@ -196,6 +196,68 @@ describe('TimeSeriesChart', () => {
     expect(wrapper.findAll('foreignObject').at(-1)?.text() ?? '').toContain('Total')
   })
 
+  it('stacks negative values down from the zero line in the negative tone', async () => {
+    const states = [
+      { name: 'New', tone: 'primary' as const },
+      { name: 'Returning', tone: 'primary' as const },
+      { name: 'Dormant', tone: 'negative' as const },
+    ]
+    const wrapper = mount(TimeSeriesChart, {
+      props: {
+        points: [{ t: '2026-03-09', label: 'Mar 9', values: [4, 2, -3] }],
+        series: states,
+        kind: 'stacked',
+      },
+    })
+    const yLabels = wrapper.findAll('g > g > text').map((t) => t.text())
+    expect(yLabels[0]).toBe('-4')
+    expect(yLabels.at(-1)).toBe('6')
+    const zero = Number(
+      wrapper
+        .findAll('g > g > line')
+        .find((line) => line.attributes('stroke-dasharray') === undefined)
+        ?.attributes('y1'),
+    )
+    const segments = wrapper.findAll('[data-part="segment"]')
+    expect(segments.map((p) => p.classes()[0])).toEqual([
+      'fill-chart-1',
+      'fill-chart-2',
+      'fill-error',
+    ])
+    // A bar path starts at its bottom-left corner: `M x,bottom V top ...`.
+    const [, bottom, top] =
+      /^M[\d.]+,([\d.]+) V([\d.]+)/.exec(segments[2]?.attributes('d') ?? '') ?? []
+    expect(Number(top)).toBeCloseTo(zero)
+    expect(Number(bottom)).toBeGreaterThan(zero)
+    await wrapper.get('svg').trigger('focus')
+    expect(wrapper.get('[data-part="badge"]').text()).toBe('6')
+    const tooltip = wrapper.findAll('foreignObject').at(-1)?.text() ?? ''
+    expect(tooltip).toMatch(/Total\s*6/)
+    expect(tooltip).toContain('-3')
+  })
+
+  it('keeps square corners on a bar with only negative values', () => {
+    const wrapper = mount(TimeSeriesChart, {
+      props: {
+        points: [{ t: '2026-03-09', label: 'Mar 9', values: [0, -5] }],
+        series: [
+          { name: 'New', tone: 'primary' as const },
+          { name: 'Dormant', tone: 'negative' as const },
+        ],
+        kind: 'stacked',
+        partialFrom: 0,
+      },
+    })
+    const paths = wrapper.findAll('path').map((p) => p.attributes('d') ?? '')
+    const bars = paths.filter((d) => d.startsWith('M') && d.endsWith('Z'))
+    expect(bars.length).toBeGreaterThan(0)
+    // A square corner runs its first `V` up to the same y as the curve's control point.
+    for (const d of bars) {
+      const [, v, q] = /V([\d.]+) Q[\d.]+,([\d.]+)/.exec(d) ?? []
+      expect(v).toBe(q)
+    }
+  })
+
   it('stripes the unfinished stacked bar over its own colors', () => {
     const wrapper = mount(TimeSeriesChart, {
       props: { points: stacked, series: plans, kind: 'stacked', partialFrom: 1 },

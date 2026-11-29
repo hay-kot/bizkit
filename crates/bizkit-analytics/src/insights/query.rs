@@ -44,6 +44,12 @@ pub(crate) enum Measure {
     /// People with a stored ID by how many times they sent it: 1, 2, 3, 4,
     /// 5+. Cookieless visitors are left out.
     PerUser,
+    /// People with a stored ID per bucket by lifecycle state: new (first
+    /// activity in raw history), returning (active the bucket before too),
+    /// resurrected (not active the bucket before, but earlier) and dormant
+    /// (active the bucket before, not this one). The event is optional: none
+    /// means any event. No breakdown. Cookieless visitors are left out.
+    Lifecycle,
 }
 
 /// A filter's comparison.
@@ -140,8 +146,8 @@ pub(crate) struct BreakdownBy {
 pub(crate) struct InsightQuery {
     /// Events or people.
     pub(crate) kind: InsightKind,
-    /// The event name (`pageview` included). Required for events; absent
-    /// for people.
+    /// The event name (`pageview` included). Required for events, except
+    /// `lifecycle`, where none means any event; absent for people.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) event: Option<String>,
     /// All must match: event properties for events, traits for people.
@@ -153,7 +159,7 @@ pub(crate) struct InsightQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) measure: Option<Measure>,
     /// Split by one property or trait: the top 10 values, then the rest.
-    /// Not with `per_user`; people break down by trait only.
+    /// Not with `per_user` or `lifecycle`; people break down by trait only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) breakdown: Option<BreakdownBy>,
     /// What one point covers. Absent picks by the range: one day gives
@@ -184,7 +190,9 @@ impl InsightQuery {
     }
 
     fn check_events(&self, errors: &mut FieldErrors, at: &str) {
+        let lifecycle = self.measure == Some(Measure::Lifecycle);
         match self.event.as_deref() {
+            None if lifecycle => {}
             None => errors.add(format!("{at}.event"), "is required for an events insight"),
             Some(name) if name != PAGEVIEW && !names::is_event_name(name) => {
                 errors.add(format!("{at}.event"), names::EVENT_NAME_RULE);
@@ -193,6 +201,12 @@ impl InsightQuery {
         }
         if self.measure == Some(Measure::PerUser) && self.breakdown.is_some() {
             errors.add(format!("{at}.breakdown"), "can't split a per-user distribution");
+        }
+        if lifecycle && self.breakdown.is_some() {
+            errors.add(
+                format!("{at}.breakdown"),
+                "must be absent: the lifecycle states are the split",
+            );
         }
         if self.measure == Some(Measure::PerUser) && self.interval.is_some() {
             errors.add(
@@ -298,6 +312,23 @@ pub(crate) struct InsightRow {
     pub(crate) points: Vec<InsightPoint>,
 }
 
+/// One bucket's lifecycle counts of people with a stored ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub(crate) struct LifecyclePoint {
+    /// When the bucket starts.
+    pub(crate) start: UnixMillis,
+    /// Active for the first time since raw history starts.
+    pub(crate) new: i64,
+    /// Active in this bucket and the one before.
+    pub(crate) returning: i64,
+    /// Active in this bucket, not the one before, but earlier.
+    pub(crate) resurrected: i64,
+    /// Active in the bucket before, not this one; a count, drawn below
+    /// zero. None for the bucket still open, where people may yet come back.
+    #[serde(default)]
+    pub(crate) dormant: Option<i64>,
+}
+
 /// People who did the event this many times.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub(crate) struct TimesBucket {
@@ -366,6 +397,23 @@ pub(crate) enum InsightResult {
         #[serde(default)]
         raw_since: Option<Day>,
     },
+    /// People per bucket by lifecycle state.
+    Lifecycle {
+        /// What one point covers.
+        interval: Interval,
+        /// People with a stored ID active on the range's days.
+        value: f64,
+        /// One point per bucket the raw events can classify. A bucket whose
+        /// previous bucket starts before raw retention is left out, and
+        /// `raw_since` says so.
+        points: Vec<LifecyclePoint>,
+        /// Set when the range, or the bucket before its first, starts before
+        /// the oldest raw events.
+        #[serde(default)]
+        raw_since: Option<Day>,
+        /// The oldest raw day: "new" means no activity since this day.
+        history_since: Day,
+    },
     /// A count of people.
     Count {
         /// People matching the filters.
@@ -419,6 +467,16 @@ mod tests {
     #[test]
     fn events_rules() {
         assert_eq!(errors_of(json!({"kind": "events"})), ["query.event"]);
+        assert_eq!(
+            errors_of(json!({"kind": "events", "measure": "lifecycle", "interval": "week"})),
+            Vec::<String>::new(),
+            "lifecycle takes any event"
+        );
+        assert_eq!(
+            errors_of(json!({"kind": "events", "measure": "lifecycle",
+                             "breakdown": {"source": "property", "key": "k"}})),
+            ["query.breakdown"]
+        );
         assert_eq!(errors_of(json!({"kind": "events", "event": "a b"})), ["query.event"]);
         assert_eq!(
             errors_of(json!({"kind": "events", "event": "a", "measure": "per_user",

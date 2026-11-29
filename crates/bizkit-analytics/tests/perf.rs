@@ -20,6 +20,9 @@ mod perf {
     /// A share breakdown also reads every event in the range, whatever
     /// its name, for each day's active people.
     const SHARE_BUDGET: Duration = Duration::from_millis(700);
+    /// A lifecycle over any event reads every raw event since the oldest
+    /// raw day, whatever the range. It isn't a dashboard tile.
+    const LIFECYCLE_ANY_BUDGET: Duration = Duration::from_millis(1500);
 
     #[tokio::test]
     #[ignore = "slow; run with mise run analytics:perf"]
@@ -104,6 +107,37 @@ mod perf {
         assert!(dashboard < Duration::from_secs(1), "the dashboard took {dashboard:?}");
 
         breakdowns(&admin, &base, &project, (&time_of(start), &month, &to)).await;
+        let week = time_of(now - 7 * 86_400_000);
+        lifecycles(&admin, &base, &project, [&time_of(start), &month, &week, &to]).await;
+    }
+
+    /// Lifecycle reads all raw history for one event, or for every event.
+    /// The perf people are active every day, so this times the scan, not
+    /// a mix of states.
+    async fn lifecycles(
+        admin: &bizkit_testkit::SpecClient,
+        base: &str,
+        project: &str,
+        [quarter, month, week, to]: [&str; 4],
+    ) {
+        let cases = [
+            ("weeks, 30 days", month, BUDGET, Some("project_opened"), "week"),
+            ("weeks, 90 days", quarter, QUARTER_BUDGET, Some("project_opened"), "week"),
+            ("hours, 7 days", week, QUARTER_BUDGET, Some("project_opened"), "hour"),
+            ("any event, 30 days", month, LIFECYCLE_ANY_BUDGET, None, "week"),
+        ];
+        let path = format!("{base}/insights/query");
+        for (label, from, budget, event, interval) in cases {
+            let mut query = json!({"kind": "events", "measure": "lifecycle", "interval": interval});
+            if let Some(event) = event {
+                query["event"] = json!(event);
+            }
+            let run = json!({"project_id": project, "from": from, "to": to, "query": query});
+            let result =
+                timed(&format!("lifecycle {label}"), Some(budget), || admin.post(&path, &run))
+                    .await;
+            assert_eq!(result["view"], "lifecycle", "{label}");
+        }
     }
 
     /// Breakdowns carry a point per value and bucket: 14 variants give ten

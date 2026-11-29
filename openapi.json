@@ -3197,7 +3197,7 @@
         "tags": [
           "analytics"
         ],
-        "summary": "Run an insight query: events by total, users, share of active users or per-user count, or people by trait, with filters and an optional breakdown",
+        "summary": "Run an insight query: events by total, users, share of active users, per-user count or lifecycle (new, returning, resurrected, dormant), or people by trait, with filters and an optional breakdown",
         "operationId": "analytics.insights.query",
         "parameters": [
           {
@@ -19393,7 +19393,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/BreakdownBy",
-                "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user`; people break down by trait only."
+                "description": "Split by one property or trait: the top 10 values, then the rest.\nNot with `per_user` or `lifecycle`; people break down by trait only."
               },
               {
                 "type": "null"
@@ -19405,7 +19405,7 @@
               "string",
               "null"
             ],
-            "description": "The event name (`pageview` included). Required for events; absent\nfor people."
+            "description": "The event name (`pageview` included). Required for events, except\n`lifecycle`, where none means any event; absent for people."
           },
           "filters": {
             "type": "array",
@@ -19638,6 +19638,56 @@
           },
           {
             "type": "object",
+            "description": "People per bucket by lifecycle state.",
+            "required": [
+              "interval",
+              "value",
+              "points",
+              "history_since",
+              "view"
+            ],
+            "properties": {
+              "history_since": {
+                "$ref": "#/components/schemas/Day",
+                "description": "The oldest raw day: \"new\" means no activity since this day."
+              },
+              "interval": {
+                "$ref": "#/components/schemas/Interval",
+                "description": "What one point covers."
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LifecyclePoint"
+                },
+                "description": "One point per bucket the raw events can classify. A bucket whose\nprevious bucket starts before raw retention is left out, and\n`raw_since` says so."
+              },
+              "raw_since": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Day",
+                    "description": "Set when the range, or the bucket before its first, starts before\nthe oldest raw events."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "People with a stored ID active on the range's days."
+              },
+              "view": {
+                "type": "string",
+                "enum": [
+                  "lifecycle"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "A count of people.",
             "required": [
               "people",
@@ -19759,6 +19809,45 @@
               "$ref": "#/components/schemas/Invitation"
             },
             "description": "Newest first."
+          }
+        }
+      },
+      "LifecyclePoint": {
+        "type": "object",
+        "description": "One bucket's lifecycle counts of people with a stored ID.",
+        "required": [
+          "start",
+          "new",
+          "returning",
+          "resurrected"
+        ],
+        "properties": {
+          "dormant": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Active in the bucket before, not this one; a count, drawn below\nzero. None for the bucket still open, where people may yet come back."
+          },
+          "new": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active for the first time since raw history starts."
+          },
+          "resurrected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active in this bucket, not the one before, but earlier."
+          },
+          "returning": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active in this bucket and the one before."
+          },
+          "start": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the bucket starts."
           }
         }
       },
@@ -20311,7 +20400,8 @@
           "total",
           "users",
           "share",
-          "per_user"
+          "per_user",
+          "lifecycle"
         ]
       },
       "Member": {

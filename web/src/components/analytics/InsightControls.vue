@@ -19,6 +19,7 @@ import InsightFilterForm from './InsightFilterForm.vue'
 import {
   breakdownChoice,
   breakdownOfChoice,
+  canSplit,
   describeFilter,
   emptyFilter,
   type FilterDraft,
@@ -68,8 +69,10 @@ const events = useSchemaEvents(
   () => props.projectId,
   () => ({ ...span.value, limit: 200 }),
 )
+const ANY_EVENT = ''
 const eventChoices = computed((): ComboOption[] => {
   const options: ComboOption[] = eventOptions(events.data.value?.items ?? [])
+  if (draft.value.measure === 'lifecycle') options.unshift({ value: ANY_EVENT, label: 'Any event' })
   const current = draft.value.event
   // A linked or saved event that the range never saw still shows as picked.
   if (current && !options.some((o) => o.value === current)) {
@@ -127,9 +130,7 @@ const breakdown = computed({
   get: () => breakdownChoice(draft.value.breakdownSource, draft.value.breakdownKey),
   set: (value: string) => update(breakdownOfChoice(value, draft.value.kind)),
 })
-const canBreakDown = computed(
-  () => draft.value.kind === 'people' || draft.value.measure !== 'per_user',
-)
+const canBreakDown = computed(() => draft.value.kind === 'people' || canSplit(draft.value.measure))
 
 function setFilter(at: number, filter: FilterDraft) {
   update({ filters: draft.value.filters.map((f, i) => (i === at ? filter : f)) })
@@ -176,7 +177,7 @@ const chip =
           :options="eventChoices"
           label="Event"
           name="insight-event"
-          placeholder="Pick an event"
+          :placeholder="draft.measure === 'lifecycle' ? 'Any event' : 'Pick an event'"
           size="toolbar"
           class="w-full sm:w-72"
         />
@@ -199,6 +200,11 @@ const chip =
           <p v-else-if="draft.measure === 'per_user'" :class="hint">
             Counts people with a stored ID over raw events, which cover the last 90 days by default.
             Keep lifetime counts in traits.
+          </p>
+          <p v-else-if="draft.measure === 'lifecycle'" :class="hint">
+            Each bucket splits people with a stored ID into new, returning (active the bucket before
+            too), resurrected (back after a gap) and dormant (gone since the bucket before). New
+            means no activity in raw events, which cover the last 90 days by default.
           </p>
         </div>
       </div>
@@ -302,7 +308,13 @@ const chip =
         size="toolbar"
         class="w-full sm:w-72"
       />
-      <p v-else :class="[hint, 'pt-2']">A per-user distribution has no breakdown.</p>
+      <p v-else :class="[hint, 'pt-2']">
+        {{
+          draft.measure === 'lifecycle'
+            ? 'The lifecycle states are the split, so a lifecycle has no breakdown.'
+            : 'A per-user distribution has no breakdown.'
+        }}
+      </p>
     </div>
   </section>
 </template>
