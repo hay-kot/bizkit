@@ -742,6 +742,53 @@ mod insights {
     }
 
     #[tokio::test]
+    async fn funnel_steps_match_paths_and_events_as_written() {
+        let s = setup().await;
+        let view = |user: &str, path: &str| json!({"name": "pageview", "user_id": user, "url": format!("https://x.test{path}")});
+        let signup = |user: &str| json!({"name": "signup", "user_id": user});
+        s.ingest(json!([
+            view("prefix", "/docs/a"),
+            signup("prefix"),
+            view("middle", "/x/docs/a"),
+            signup("middle"),
+            view("bare", "/docs"),
+            signup("bare"),
+            view("exact", "/"),
+            signup("exact"),
+            view("other", "/about"),
+            signup("other"),
+            view("twice", "/pricing"),
+            signup("twice"),
+            signup("twice"),
+        ]))
+        .await;
+        let steps = |first: &str, more: usize| {
+            let mut steps = vec![json!({"kind": "page", "match": first})];
+            steps.extend((0..more).map(|_| json!({"kind": "event", "match": "signup"})));
+            json!({"kind": "funnel", "steps": steps})
+        };
+        let people = |result: Value| -> Vec<i64> {
+            result["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["people"].as_i64().unwrap())
+                .collect()
+        };
+        assert_eq!(
+            people(s.query(steps("/docs/*", 1)).await),
+            [1, 1],
+            "a prefix matches from the start of the path only, and needs its slash"
+        );
+        assert_eq!(people(s.query(steps("/", 1)).await), [1, 1], "an exact path");
+        assert_eq!(
+            people(s.query(steps("/*", 2)).await),
+            [6, 6, 1],
+            "one signup can't count for two steps"
+        );
+    }
+
+    #[tokio::test]
     async fn funnel_and_retention_say_when_raw_history_is_short() {
         let s = setup().await;
         lifecycle_weeks(&s).await;

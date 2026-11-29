@@ -743,9 +743,9 @@ async fn dropoff_events(
 /// One person's event that matches at least one step: bit `k` of `mask`
 /// is set when it matches step `k`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct StepEvent {
-    pub(crate) ts: i64,
-    pub(crate) mask: u32,
+struct StepEvent {
+    ts: i64,
+    mask: u32,
 }
 
 /// One person's step events as `ts:mask` pairs, comma-separated, oldest

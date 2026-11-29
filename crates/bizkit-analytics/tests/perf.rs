@@ -113,7 +113,8 @@ mod perf {
     }
 
     /// Funnel and retention insights, as dashboard tiles run them. A funnel
-    /// streams the events its steps name; retention reads every stored-ID
+    /// streams one row per person with the events that match its steps;
+    /// retention reads every stored-ID
     /// event-day in the cohort weeks and checks its new people's history
     /// one seek each.
     async fn funnels_and_retention(
