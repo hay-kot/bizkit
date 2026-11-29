@@ -772,7 +772,7 @@ mod insights {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|s| s["people"].as_i64().unwrap())
+                .map(|step| step["people"].as_i64().unwrap())
                 .collect()
         };
         assert_eq!(
