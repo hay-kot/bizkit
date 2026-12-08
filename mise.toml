@@ -4,6 +4,8 @@ cargo-deny = "0.22.0"
 cargo-insta = "1.49.0"
 "cargo:sqlx-cli" = { version = "0.9.0", default-features = "false", features = "sqlite,completions", locked = "true" }
 "github:Boshen/cargo-shear" = "1.14.1"
+# Matches the bun stage in deploy/Dockerfile.
+bun = "1.4.4"
 typos = "1.52.2"
 
 [env]
@@ -69,8 +71,31 @@ run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi > openap
 description = "Fail when openapi.json is out of date"
 run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi | diff -u openapi.json - || { echo 'openapi.json is stale: run mise run gen' >&2; exit 1; }"
 
+[tasks."web:install"]
+description = "Install the web app's packages from the lockfile"
+dir = "web"
+run = "bun install --frozen-lockfile"
+
+[tasks."web:build"]
+description = "Build the web app into web/dist, which the server embeds"
+depends = ["web:install"]
+dir = "web"
+run = "bun run build"
+
+[tasks."web:dev"]
+description = "Run the web app's dev server (proxies the API on 127.0.0.1:8080; BIZKIT_API changes it)"
+depends = ["web:install"]
+dir = "web"
+run = "bun run dev"
+
+[tasks."web:check"]
+description = "Check the web app: oxlint, oxfmt, tsc and the unit tests"
+depends = ["web:install"]
+dir = "web"
+run = "bun run check"
+
 [tasks.check]
-description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen)"
+description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen, web)"
 run = [
     { task = "fmt:check" },
     { task = "lint" },
@@ -82,6 +107,7 @@ run = [
     { task = "file-size" },
     { task = "db:check" },
     { task = "gen:check" },
+    { task = "web:check" },
 ]
 
 [tasks.image]

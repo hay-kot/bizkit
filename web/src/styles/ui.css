@@ -1,0 +1,392 @@
+/* The shared primitives in src/ui: menu, dialog, palette, toast, switch, tabs, copy field, table, skeleton,
+   empty state and side panel. */
+
+/* The menu: 28 px rows, one highlighted, hung from its button or opened at a right-click. */
+.menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--app);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--page) 70%, transparent);
+}
+.menu:focus {
+  outline: none;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--row-h);
+  padding: 0 10px;
+  font-size: var(--text-base);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.menu-item.is-active {
+  background: var(--raised);
+}
+.menu-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.menu-item.is-danger {
+  color: var(--danger);
+}
+.menu-hint {
+  margin-left: auto;
+  font: var(--text-xs) var(--mono);
+  color: var(--dim);
+}
+.menu-divider {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Dialogs: a header with an X, the body, an error band, Cancel left and the primary right. */
+.dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--app);
+  color: var(--text);
+}
+.dialog.is-narrow {
+  width: min(400px, calc(100vw - 32px));
+}
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--page) 60%, transparent);
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 10px;
+}
+.dialog-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dialog-x {
+  width: var(--row-h);
+  height: var(--row-h);
+  padding: 0;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: var(--text-lg) var(--sans);
+  line-height: 1;
+}
+.dialog-x:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.dialog-body {
+  padding: 4px 16px 16px;
+}
+.dialog-error {
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+  font-size: var(--text-base);
+}
+.dialog-foot {
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.dialog-foot .quiet {
+  height: 36px;
+}
+.dialog-primary {
+  flex: 1;
+  height: 36px;
+}
+.dialog.is-narrow .dialog-foot {
+  justify-content: flex-end;
+}
+.dialog.is-narrow .dialog-primary {
+  flex: none;
+}
+
+/* The palette is a dialog whose body is a search field over a fixed-height list, so typing never resizes it. */
+.palette-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  height: calc(var(--row-h) * 8);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+}
+.palette-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--row-h);
+  padding: 0 10px;
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+.palette-row.is-active {
+  background: var(--raised);
+}
+.palette-group {
+  font: var(--text-xs) var(--mono);
+  color: var(--dim);
+  min-width: 10ch;
+}
+.palette-kind {
+  margin-left: auto;
+  font: var(--text-xs) var(--mono);
+  color: var(--dim);
+}
+.palette-none {
+  padding: 8px 10px;
+  font-size: var(--text-base);
+  color: var(--dim);
+}
+
+/* Toasts stack at the bottom right, over everything but a dialog's scrim. */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--amber);
+}
+.toast.is-error {
+  border-left-color: var(--danger);
+}
+.toast.is-ok {
+  border-left-color: var(--ok);
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+.toast-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text);
+}
+.toast-body {
+  margin: 2px 0 0;
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+.toast .quiet {
+  height: var(--row-h);
+}
+
+/* A switch: on and off are never a checkbox. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: var(--text-md) var(--sans);
+  font-weight: 400;
+}
+.switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  flex: none;
+}
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--dim);
+  transition: transform 120ms ease;
+}
+.switch[aria-checked="true"] .switch-track {
+  background: var(--amber-tint);
+  border-color: var(--amber-deep);
+}
+.switch[aria-checked="true"] .switch-knob {
+  background: var(--amber);
+  transform: translateX(16px);
+}
+.switch:disabled {
+  opacity: 0.45;
+}
+
+/* Tabs between a page's views. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+.tab {
+  height: 36px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: var(--text-md) var(--sans);
+  font-weight: 500;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab[aria-selected="true"] {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--amber);
+}
+
+/* A value to read or copy: a secret shown once, an endpoint. */
+.copy-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  background: var(--chrome);
+}
+.copy-field code {
+  background: none;
+  padding: 12px 14px;
+  font-size: var(--text-base);
+  white-space: nowrap;
+  overflow-x: auto;
+  user-select: all;
+}
+.copy-button {
+  align-self: stretch;
+  padding: 0 18px;
+  background: var(--amber);
+  color: var(--amber-ink);
+  border: 0;
+  border-left: 1px solid var(--amber-deep);
+  font: 600 var(--text-base) var(--sans);
+  min-width: 80px;
+}
+
+/* A table is a CSS grid: each row lays out its own columns from one track list. */
+.table {
+  border: 1px solid var(--line);
+  font-size: var(--text-md);
+}
+.tr {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  min-height: 44px;
+}
+.tr:first-child {
+  border-top: 0;
+}
+.th {
+  font: var(--text-sm) var(--mono);
+  color: var(--dim);
+  text-transform: lowercase;
+  background: var(--chrome);
+  min-height: 36px;
+}
+.td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.td-end {
+  justify-self: end;
+}
+.tr.is-link {
+  cursor: pointer;
+}
+.tr.is-link:hover {
+  background: var(--chrome);
+}
+
+/* Placeholders keep the room of what they stand for, so loading never shifts the page. */
+.skeleton {
+  display: block;
+  height: 1em;
+  background: linear-gradient(90deg, var(--raised), var(--shimmer), var(--raised)) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+.page-skeleton-title {
+  width: 40%;
+  height: 36px;
+}
+.skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* An empty list or page says what is missing and what to do. */
+.empty {
+  border: 1px dashed var(--line-strong);
+  padding: 32px 24px;
+}
+.empty h2 {
+  font-size: var(--text-lg);
+}
+.empty p {
+  max-width: 56ch;
+}
+.empty p:last-child {
+  margin-bottom: 0;
+}
+
+/* A side panel resizes from its edge (SideEdge); its width is set from createSideWidth. */
+.with-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.with-panel > .panel-main {
+  flex: 1;
+  min-width: 0;
+}
+.side-panel {
+  flex: none;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--chrome);
+}

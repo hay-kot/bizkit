@@ -1,0 +1,68 @@
+import { Loading, createEffect, onSettled } from "solid-js";
+import { dynamicComponent } from "solid-js";
+import { resolve } from "./modules";
+import { safeNext, signInHref } from "./next";
+import NotFound from "./pages/NotFound";
+import { location, navigate } from "./router";
+import { account, loadAccount, remember } from "./session";
+import { Bar } from "./shell/Bar";
+import { Palette, isPaletteKey, setPaletteOpen } from "./shell/Palette";
+import { PageSkeleton } from "./ui/Skeleton";
+import { Toaster } from "./ui/Toast";
+
+const SIGN_IN = "/sign-in";
+
+/** The page the URL names: its code loads on first use, and an unknown path gets the not-found page. */
+const Page = dynamicComponent(() => {
+  const found = resolve(location().path);
+  return found ? found.route.component().then((loaded) => loaded.default) : NotFound;
+});
+
+export function App() {
+  void loadAccount();
+
+  // Signed-out people land on the sign-in page, with the page they asked for kept; signed-in people never see it.
+  createEffect(
+    () => [account(), location()] as const,
+    ([who, at]) => {
+      if (who === undefined) return;
+      const open = resolve(at.path)?.route.public === true;
+      if (who === null && !open) {
+        navigate(signInHref(at.path, window.location.search), { replace: true });
+      } else if (who && at.path === SIGN_IN) {
+        navigate(safeNext(at.query.get("next")), { replace: true });
+      }
+    },
+  );
+
+  createEffect(
+    () => resolve(location().path)?.params,
+    (params) => remember(params?.["ws"], params?.["p"]),
+  );
+
+  onSettled(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isPaletteKey(event) || !account()) return;
+      event.preventDefault();
+      setPaletteOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Until the first GET /me answers, and while a signed-out person is on their way to sign-in, the page is
+  // a skeleton: the shell never flashes the wrong page.
+  const ready = () => {
+    const who = account();
+    return who !== undefined && (who !== null || resolve(location().path)?.route.public === true);
+  };
+
+  return (
+    <div class="shell">
+      <Bar />
+      <Loading fallback={<PageSkeleton />}>{ready() ? <Page /> : <PageSkeleton />}</Loading>
+      <Palette />
+      <Toaster />
+    </div>
+  );
+}

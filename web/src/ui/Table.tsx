@@ -1,0 +1,83 @@
+import type { JSX } from "@solidjs/web";
+import { For, Match, Switch } from "solid-js";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
+
+export type Column<R> = {
+  key: string;
+  label: string;
+  /** A grid track such as `120px` or `minmax(0, 2fr)`. Default `minmax(0, 1fr)`. */
+  width?: string;
+  /** Right-align the cell: actions and numbers. */
+  end?: boolean;
+  cell: (row: R) => JSX.Element;
+};
+
+/**
+ * Rows compared by column, as a CSS grid. `rows` is undefined while loading (skeleton rows keep the room),
+ * an `error` replaces the rows, and no rows show `empty`. `onRow` makes a row a button.
+ */
+export function Table<R>(props: {
+  label: string;
+  columns: Column<R>[];
+  rows: R[] | undefined;
+  error?: string;
+  empty?: JSX.Element;
+  onRow?: (row: R) => void;
+}) {
+  const tracks = () => props.columns.map((column) => column.width ?? "minmax(0, 1fr)").join(" ");
+  return (
+    <Switch
+      fallback={
+        <div class="table" role="table" aria-label={props.label}>
+          <div class="tr th" role="row" style={{ "grid-template-columns": tracks() }}>
+            <For each={props.columns}>
+              {(column) => (
+                <span class={{ td: true, "td-end": !!column.end }} role="columnheader">
+                  {column.label}
+                </span>
+              )}
+            </For>
+          </div>
+          <For each={props.rows}>
+            {(row) => (
+              <div
+                class={{ tr: true, "is-link": !!props.onRow }}
+                role="row"
+                style={{ "grid-template-columns": tracks() }}
+                tabindex={props.onRow ? 0 : undefined}
+                onClick={() => props.onRow?.(row)}
+                onKeyDown={(e) => {
+                  if (props.onRow && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    props.onRow(row);
+                  }
+                }}
+              >
+                <For each={props.columns}>
+                  {(column) => (
+                    <span class={{ td: true, "td-end": !!column.end }} role="cell">
+                      {column.cell(row)}
+                    </span>
+                  )}
+                </For>
+              </div>
+            )}
+          </For>
+        </div>
+      }
+    >
+      <Match when={props.error}>
+        <p class="error" role="alert">
+          {props.error}
+        </p>
+      </Match>
+      <Match when={props.rows === undefined}>
+        <Skeleton lines={4} />
+      </Match>
+      <Match when={props.rows?.length === 0}>
+        {props.empty ?? <EmptyState title="Nothing here yet" />}
+      </Match>
+    </Switch>
+  );
+}

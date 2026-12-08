@@ -1,0 +1,281 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.5px) 0 0 / 24px 24px,
+    var(--page);
+  color: var(--text);
+  font: var(--text-body) / 1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+}
+
+a {
+  color: inherit;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  font-variant-ligatures: none;
+  background: var(--raised);
+  padding: 0.1em 0.35em;
+}
+
+h1 {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: 1.1;
+}
+h2 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px;
+}
+p {
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.label {
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  margin: 0 0 16px;
+  text-transform: lowercase;
+}
+.label::before {
+  content: "// ";
+  color: var(--faint);
+}
+
+.fine {
+  font-size: var(--text-base);
+  color: var(--dim);
+}
+.lede {
+  font-size: var(--text-lg);
+  max-width: 46ch;
+  margin-top: 16px;
+}
+
+#app {
+  min-height: 100%;
+}
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.band {
+  border-bottom: 1px solid var(--line);
+  overflow-x: clip;
+}
+.wrap {
+  width: 100%;
+  background: var(--app);
+  position: relative;
+}
+
+/* The bar keeps one height whatever it holds, so nothing below it moves when a control changes. */
+.bar-band {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--app) 90%, transparent);
+  backdrop-filter: blur(8px);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--bar-h);
+  padding: 0 var(--pad);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-size: var(--text-lg);
+  margin-right: 8px;
+}
+.bar-switchers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bar-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--control-sm-h);
+  max-width: 24ch;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--text);
+  font: 500 var(--text-base) var(--sans);
+}
+.bar-switch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-switch:hover,
+.bar-switch[aria-expanded="true"] {
+  border-color: var(--line-strong);
+}
+.bar-switch .caret {
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+.bar-sep {
+  color: var(--faint);
+}
+.bar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bar-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: 12px;
+}
+.bar-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bar-link {
+  font: var(--text-base) var(--mono);
+  color: var(--muted);
+  text-decoration: none;
+  padding: 6px 10px;
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-link:hover,
+.bar-link[aria-current="page"] {
+  color: var(--text);
+}
+.bar-link[aria-current="page"] {
+  box-shadow: inset 0 -2px 0 var(--amber);
+}
+/* A link with no target yet stays where it is, faded, and says why in its tooltip. */
+.bar-link[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.bar-link[aria-disabled="true"]:hover {
+  color: var(--muted);
+}
+.palette-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.kbd {
+  font: var(--text-xs) var(--mono);
+  color: var(--dim);
+  border: 1px solid var(--line-strong);
+  padding: 0 5px;
+}
+
+.body-band {
+  flex: 1;
+  display: flex;
+}
+
+/* A side panel's resize edge (ui/SideEdge.tsx): a 6 px grab area on the panel's border with a 1 px line while
+   hovered, held or focused. */
+.side-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 6px;
+  display: flex;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-edge::after {
+  content: "";
+  width: 1px;
+  height: 100%;
+}
+.side-edge:hover::after,
+.side-edge.is-held::after,
+.side-edge:focus-visible::after {
+  background: var(--drag);
+}
+.side-edge:focus-visible {
+  outline: none;
+}
+
+/* The sign-in page: one card centred in the column. */
+.card-wrap {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(32px, 8vh, 96px) var(--pad);
+}
+.card {
+  width: min(440px, 100%);
+}
+.card .lede {
+  margin-bottom: 28px;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 24px;
+}
+
+/* A page of sections. */
+.page {
+  flex: 1;
+  width: 100%;
+  padding: 40px var(--pad) 64px;
+}
+.page-head {
+  margin-bottom: 32px;
+}
+.section {
+  border-top: 1px solid var(--line);
+  padding: 28px 0 32px;
+}
+.section-head {
+  margin-bottom: 20px;
+}
+.section-head .fine {
+  margin: 0;
+  max-width: 70ch;
+}

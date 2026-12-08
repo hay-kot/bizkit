@@ -1,0 +1,77 @@
+import { describe, expect, test } from "bun:test";
+import { modules, navFor, paletteRows, resolve } from "./index";
+import { sectionOf, shape } from "./match";
+
+const routes = modules.flatMap((module) => module.routes);
+const items = modules.flatMap((module) => module.nav);
+
+describe("web modules", () => {
+  test("every nav item links to a route of its own module and section", () => {
+    for (const module of modules) {
+      for (const item of module.nav) {
+        const route = module.routes.find((r) => r.path === item.path);
+        expect(route, `${module.name} nav item ${item.label}`).toBeDefined();
+        expect(route?.section, `${item.label} section`).toBe(item.section);
+      }
+    }
+  });
+
+  test("a route's section matches its path", () => {
+    for (const route of routes) expect(route.section, route.path).toBe(sectionOf(route.path));
+  });
+
+  test("no two routes answer the same paths", () => {
+    const shapes = routes.map((route) => shape(route.path));
+    expect(new Set(shapes).size, "route shapes").toBe(shapes.length);
+  });
+
+  test("module names are unique", () => {
+    const names = modules.map((module) => module.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  test("nav orders are unique within a section", () => {
+    for (const section of ["project", "workspace", "top"] as const) {
+      const orders = navFor(section).map((item) => item.order);
+      expect(new Set(orders).size, `${section} orders`).toBe(orders.length);
+    }
+  });
+
+  test("a nav item's order sorts its section", () => {
+    for (const section of ["project", "workspace"] as const) {
+      const orders = navFor(section).map((item) => item.order);
+      expect(orders).toEqual(orders.toSorted((a, b) => a - b));
+    }
+  });
+
+  test("entity section keys are unique", () => {
+    const keys = modules.flatMap((module) => (module.entitySections ?? []).map((s) => s.key));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test("only core's top-level pages are public", () => {
+    const open = routes.filter((route) => route.public).map((route) => route.path);
+    expect(open.toSorted()).toEqual(["/invite/:token", "/sign-in"]);
+  });
+
+  test("resolve finds a page with its params", () => {
+    expect(resolve("/")?.route.path).toBe("/");
+    expect(resolve("/w/acme/projects")?.params).toEqual({ ws: "acme" });
+    expect(resolve("/w/acme/p/site/secrets/")?.params).toEqual({ ws: "acme", p: "site" });
+    expect(resolve("/invite/abc%20d")?.params).toEqual({ token: "abc d" });
+    expect(resolve("/w/acme/nothing")).toBeUndefined();
+    expect(resolve("/invite/%E0%A4%A")).toBeUndefined();
+  });
+
+  test("the palette lists the nav items the context can reach and hides admin rows from others", () => {
+    const params = { ws: "acme", p: "site" };
+    const all = paletteRows({ admin: true }, params).map((row) => row.label);
+    expect(all).toContain("Secrets");
+    expect(all).toContain("Settings");
+    const member = paletteRows({ admin: false }, params).map((row) => row.label);
+    expect(member).not.toContain("Settings");
+    const nowhere = paletteRows({ admin: true }, {}).filter((row) => row.id.startsWith("nav:"));
+    expect(nowhere, "nav rows need their params").toEqual([]);
+    expect(items.length).toBeGreaterThan(0);
+  });
+});

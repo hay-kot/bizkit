@@ -1,0 +1,87 @@
+/* Palette, type and scales. Colours live here only: rules elsewhere name a token. The dark half is the
+   default; the light half answers prefers-color-scheme under the same names. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("../assets/fonts/Geist-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../assets/fonts/GeistMono-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --page: #0c0e12;
+  --app: #101318;
+  --chrome: #151922;
+  --raised: #1b2029;
+  --line: #232936;
+  --line-strong: #303948;
+  --text: #e9edf4;
+  --muted: #a6b0c0;
+  --dim: #7a8698;
+  --faint: #55606f;
+  --amber: #f5b23f;
+  --amber-deep: #a8741f;
+  --amber-ink: #101318;
+  --amber-tint: #f5b23f21;
+  --grid-dot: #ffffff0f;
+  --danger: #f87171;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --info: #7aa2f7;
+  --shimmer: #ffffff0a;
+  --sans: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* The type scale: name a step, never a number. */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-field: 15px;
+  --text-body: 16px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-title: clamp(28px, 3vw, 36px);
+
+  /* Heights of controls and rows. */
+  --bar-h: 56px;
+  --control-h: 40px;
+  --control-sm-h: 32px;
+  --row-h: 28px;
+
+  --pad: clamp(20px, 3vw, 32px);
+  /* A resize edge while hovered or held: the accent. */
+  --drag: var(--amber);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --page: #eceff4;
+    --app: #ffffff;
+    --chrome: #f6f8fa;
+    --raised: #e4e8ef;
+    --line: #e3e8ef;
+    --line-strong: #c9d1dc;
+    --text: #121722;
+    --muted: #4b5568;
+    --dim: #6a7688;
+    --faint: #99a3b2;
+    --amber: #f5a524;
+    /* The accent dark enough to read on white. */
+    --amber-deep: #a8740f;
+    --amber-ink: #14100a;
+    --amber-tint: #f5a52421;
+    --grid-dot: #00000014;
+    --danger: #dc2626;
+    --ok: #16a34a;
+    --warn: #b45309;
+    --info: #2563eb;
+    --shimmer: #0000000a;
+  }
+}

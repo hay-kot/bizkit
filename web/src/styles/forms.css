@@ -1,0 +1,154 @@
+/* Fields and buttons: square boxes on the chrome colour, a mono label above, amber for the one action that
+   matters. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.row-form {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field > span {
+  font: var(--text-sm) var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  text-transform: lowercase;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select {
+  font: var(--text-field) var(--sans);
+  color: var(--text);
+  background: var(--chrome);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 0 12px;
+  height: var(--control-h);
+  width: 100%;
+  min-width: 0;
+}
+input::placeholder {
+  color: var(--faint);
+}
+/* A fixed value: a dashed outline, like the empty states, so it never reads as a box to type in. */
+input:not([type="checkbox"], [type="radio"]):disabled {
+  color: var(--dim);
+  background: transparent;
+  border-style: dashed;
+}
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+button {
+  font: 600 var(--text-md) var(--sans);
+  cursor: pointer;
+  border-radius: 0;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.primary {
+  height: var(--control-h);
+  padding: 0 18px;
+  background: var(--amber);
+  color: var(--amber-ink);
+  border: 1px solid var(--amber-deep);
+}
+.primary.with-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+.quiet {
+  font: var(--text-base) var(--mono);
+  height: var(--control-sm-h);
+  padding: 0 10px;
+  background: none;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+.quiet:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.danger {
+  font: var(--text-base) var(--mono);
+  height: var(--control-sm-h);
+  padding: 0 10px;
+  background: none;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+.link {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover,
+.actions a:hover {
+  color: var(--text);
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--text-md);
+  margin: 0;
+}
+.notice {
+  color: var(--muted);
+  font-size: var(--text-md);
+  margin: 0;
+}
+
+.chip {
+  font: var(--text-xs) var(--mono);
+  color: var(--muted);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  padding: 1px 7px;
+}
+.chip-amber {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  background: var(--amber-tint);
+}
+@media (prefers-color-scheme: light) {
+  .chip-amber {
+    color: var(--amber-deep);
+  }
+}
+
+.dim {
+  color: var(--dim);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
