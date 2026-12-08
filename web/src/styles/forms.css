@@ -152,3 +152,61 @@ button:disabled {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Buttons the pages use beside the primary: a quiet row action and a danger one keep one height. */
+.field-hint {
+  font-size: var(--text-base);
+  color: var(--dim);
+  margin: 0;
+}
+.dialog-body .field + .field {
+  margin-top: 14px;
+}
+.dialog-body p {
+  margin: 0;
+}
+
+/* Facts about one thing: labels and values in two columns. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 24px;
+  margin: 16px 0 0;
+  font-size: var(--text-md);
+}
+.facts dt {
+  font: var(--text-sm) var(--mono);
+  color: var(--dim);
+  text-transform: lowercase;
+  align-self: center;
+}
+.facts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* A card of settings: a title with its explanation on the left and the control at the right of each row. */
+.setting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+.setting-row + .setting-row {
+  border-top: 1px solid var(--line);
+}
+.setting-row p {
+  margin: 0;
+}
+.setting-name {
+  font-weight: 600;
+  color: var(--text);
+}

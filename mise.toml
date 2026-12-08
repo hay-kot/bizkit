@@ -64,12 +64,18 @@ description = "Check that .sqlx/ matches the queries in the code"
 run = "scripts/sqlx-db.sh check"
 
 [tasks.gen]
-description = "Regenerate openapi.json from the registered operations"
-run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi > openapi.json"
+description = "Regenerate openapi.json from the registered operations, then web/src/api/schema.d.ts from it"
+run = [
+    "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi > openapi.json",
+    "scripts/gen-schema.sh \"$PWD/web/src/api/schema.d.ts\"",
+]
 
 [tasks."gen:check"]
-description = "Fail when openapi.json is out of date"
-run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi | diff -u openapi.json - || { echo 'openapi.json is stale: run mise run gen' >&2; exit 1; }"
+description = "Fail when openapi.json or web/src/api/schema.d.ts is out of date"
+run = [
+    "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi | diff -u openapi.json - || { echo 'openapi.json is stale: run mise run gen' >&2; exit 1; }",
+    "tmp=\"$(mktemp)\" && scripts/gen-schema.sh \"$tmp\" && { diff -u web/src/api/schema.d.ts \"$tmp\" || { rm -f \"$tmp\"; echo 'schema.d.ts is stale: run mise run gen' >&2; exit 1; }; }; rm -f \"$tmp\"",
+]
 
 [tasks."web:install"]
 description = "Install the web app's packages from the lockfile"

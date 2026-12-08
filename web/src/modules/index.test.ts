@@ -54,9 +54,23 @@ describe("web modules", () => {
     expect(open.toSorted()).toEqual(["/invite/:token", "/sign-in"]);
   });
 
+  test("core adds create actions, and the token one only for admins", () => {
+    const params = { ws: "acme", p: "site" };
+    const admin = paletteRows({ ws: "acme", project: "site", admin: true }, params);
+    const labels = admin.map((row) => row.label);
+    expect(labels).toContain("New project");
+    expect(labels).toContain("New token");
+    expect(labels).toContain("New secret");
+    const member = paletteRows({ ws: "acme", project: "site", admin: false }, params);
+    expect(member.map((row) => row.label)).not.toContain("New token");
+    const row = admin.find((r) => r.label === "New token");
+    expect(row?.to).toBe("/w/acme/settings?tab=tokens&new=1");
+  });
+
   test("resolve finds a page with its params", () => {
     expect(resolve("/")?.route.path).toBe("/");
     expect(resolve("/w/acme/projects")?.params).toEqual({ ws: "acme" });
+    expect(resolve("/w/acme")?.route.path).toBe("/w/:ws");
     expect(resolve("/w/acme/p/site/secrets/")?.params).toEqual({ ws: "acme", p: "site" });
     expect(resolve("/invite/abc%20d")?.params).toEqual({ token: "abc d" });
     expect(resolve("/w/acme/nothing")).toBeUndefined();

@@ -9,6 +9,7 @@ declare module "bun:test" {
     toBeUndefined(): void;
     toBeTruthy(): void;
     toBeGreaterThan(expected: number): void;
+    toThrow(expected?: string): void;
     not: Matchers;
   };
   export function expect(actual: unknown, message?: string): Matchers;

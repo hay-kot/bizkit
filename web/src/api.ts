@@ -1,6 +1,5 @@
-// The server's /api/v1 JSON. The shapes here are written by hand until
-// `src/api/schema.d.ts` is generated from `openapi.json`: then `call` takes an
-// operation ID and the types below come from the schema.
+// The server's JSON, typed by the schema generated from openapi.json (`mise run gen`).
+import type { components, paths } from "./api/schema";
 
 /** The error body every operation answers with: `{ error: { code, message, fields? } }`. */
 type ErrorBody = { error?: { code?: string; message?: string; fields?: Record<string, string[]> } };
@@ -10,31 +9,88 @@ export class ApiFailure extends Error {
     readonly status: number,
     message: string,
     readonly code?: string,
+    readonly fields?: Record<string, string[]>,
   ) {
     super(message);
   }
 }
 
-/** What `GET /api/v1/me` answers. */
-export type Me = {
-  id: string;
-  email: string;
-  name?: string;
-  picture_url?: string;
-};
+type Schemas = components["schemas"];
+export type Me = Schemas["Me"];
+export type MyWorkspace = Schemas["MyWorkspace"];
+export type Project = Schemas["Project"];
+export type Member = Schemas["Member"];
+export type Invite = Schemas["Invite"];
+export type InviteStatus = Schemas["InviteStatus"];
+export type TokenView = Schemas["TokenView"];
+export type SessionView = Schemas["SessionView"];
+export type SecretInfo = Schemas["SecretInfo"];
+export type Feature = Schemas["Feature"];
+export type Role = Schemas["Role"];
+export type TokenLevel = Schemas["TokenLevel"];
+export type TokenExpiry = Schemas["TokenExpiry"];
 
-const BASE = "/api/v1";
+type Method = "get" | "post" | "put" | "patch" | "delete";
+type Path = keyof paths;
+type MethodsOf<P extends Path> = {
+  [M in Method]: NonNullable<paths[P][M]> extends never ? never : M;
+}[Method];
+type Op<P extends Path, M extends Method> = NonNullable<paths[P][M]>;
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
-    method,
+type Json<T> = T extends { content: { "application/json": infer B } } ? B : never;
+type Reply<O> = O extends { responses: infer R }
+  ? R extends { 200: infer S }
+    ? Json<S>
+    : R extends { 201: infer S }
+      ? Json<S>
+      : undefined
+  : never;
+type PathParams<O> = O extends { parameters: { path: infer P } }
+  ? P extends Record<string, never>
+    ? unknown
+    : { path: P }
+  : unknown;
+type BodyOf<O> = O extends { requestBody: infer B }
+  ? Json<NonNullable<B>> extends never
+    ? unknown
+    : { body: Json<NonNullable<B>> }
+  : unknown;
+
+/** What a call needs besides its method and path: the `{...}` params and the JSON body, when the operation has them. */
+export type Input<P extends Path, M extends Method> = PathParams<Op<P, M>> & BodyOf<Op<P, M>>;
+export type Output<P extends Path, M extends Method> = Reply<Op<P, M>>;
+
+/** The path with each `{name}` replaced by its escaped value. A missing param throws: it is a bug, not a user error. */
+export function fillPath(template: string, params: Record<string, string> = {}): string {
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new Error(`missing path parameter ${name} for ${template}`);
+    return encodeURIComponent(value);
+  });
+}
+
+type Options = { path?: Record<string, string>; body?: unknown };
+
+/**
+ * Calls an operation by method and path, as written in the schema: `call("get",
+ * "/api/v1/workspaces/{workspace_id}/projects", { path: { workspace_id } })`. The params, the body and the
+ * answer are typed from the schema, and a path or method the server doesn't have fails to compile.
+ */
+export async function call<P extends Path, M extends MethodsOf<P>>(
+  method: M,
+  path: P,
+  ...[input]: keyof Input<P, M> extends never ? [] : [Input<P, M>]
+): Promise<Output<P, M>> {
+  const { path: params, body } = (input ?? {}) as Options;
+  const response = await fetch(fillPath(path, params), {
+    method: method.toUpperCase(),
     credentials: "same-origin",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw await failure(response);
-  if (response.status === 202 || response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  if (response.status === 202 || response.status === 204) return undefined as Output<P, M>;
+  return (await response.json()) as Output<P, M>;
 }
 
 async function failure(response: Response): Promise<ApiFailure> {
@@ -45,11 +101,21 @@ async function failure(response: Response): Promise<ApiFailure> {
   }
   try {
     const { error } = (await response.json()) as ErrorBody;
-    if (error?.message) return new ApiFailure(response.status, sentence(error.message), error.code);
+    if (error?.message) {
+      return new ApiFailure(response.status, failureMessage(error), error.code, error.fields);
+    }
   } catch {
     // Not JSON: a proxy's page. The status says enough.
   }
   return new ApiFailure(response.status, `The server answered ${response.status}.`);
+}
+
+/** The server's message, with a field's own complaint when it gives one: "name: must be 1 to 120 characters". */
+export function failureMessage(error: NonNullable<ErrorBody["error"]>): string {
+  const fields = Object.entries(error.fields ?? {}).flatMap(([name, problems]) =>
+    problems.map((problem) => `${name} ${problem}`),
+  );
+  return fields.length > 0 ? sentence(fields.join("; ")) : sentence(error.message ?? "");
 }
 
 function waitWords(secs: number): string {
@@ -63,7 +129,73 @@ export function sentence(text: string): string {
   return /[.!?]$/.test(first) ? first : `${first}.`;
 }
 
+const V1 = "/api/v1";
+const WS = `${V1}/workspaces/{workspace_id}` as const;
+
+/** The operations the pages use, by name. Each is one typed `call`. */
 export const api = {
-  me: () => call<Me>("GET", "/me"),
-  signOut: () => call<void>("POST", "/auth/sign-out"),
+  me: () => call("get", `${V1}/me`),
+  signOut: () => call("post", `${V1}/auth/sign-out`),
+  sessions: () => call("get", `${V1}/me/sessions`),
+  revokeSession: (session_id: string) =>
+    call("delete", `${V1}/me/sessions/{session_id}`, { path: { session_id } }),
+
+  workspaces: () => call("get", `${V1}/workspaces`),
+  createWorkspace: (name: string) => call("post", `${V1}/workspaces`, { body: { name } }),
+  renameWorkspace: (workspace_id: string, name: string) =>
+    call("patch", `${WS}`, { path: { workspace_id }, body: { name } }),
+  deleteWorkspace: (workspace_id: string) => call("delete", `${WS}`, { path: { workspace_id } }),
+  leaveWorkspace: (workspace_id: string) => call("post", `${WS}/leave`, { path: { workspace_id } }),
+
+  features: (workspace_id: string) => call("get", `${WS}/features`, { path: { workspace_id } }),
+  setFeature: (workspace_id: string, name: string, enabled: boolean) =>
+    call("put", `${WS}/features`, {
+      path: { workspace_id },
+      body: { features: [{ name, enabled }] },
+    }),
+
+  members: (workspace_id: string) => call("get", `${WS}/members`, { path: { workspace_id } }),
+  setRole: (workspace_id: string, user_id: string, role: Role) =>
+    call("patch", `${WS}/members/{user_id}`, { path: { workspace_id, user_id }, body: { role } }),
+  removeMember: (workspace_id: string, user_id: string) =>
+    call("delete", `${WS}/members/{user_id}`, { path: { workspace_id, user_id } }),
+
+  invites: (workspace_id: string) => call("get", `${WS}/invites`, { path: { workspace_id } }),
+  createInvite: (workspace_id: string, role: Role, max_uses: number) =>
+    call("post", `${WS}/invites`, { path: { workspace_id }, body: { role, max_uses } }),
+  revokeInvite: (workspace_id: string, invite_id: string) =>
+    call("delete", `${WS}/invites/{invite_id}`, { path: { workspace_id, invite_id } }),
+  previewInvite: (token: string) => call("post", `${V1}/invites/preview`, { body: { token } }),
+  acceptInvite: (token: string) => call("post", `${V1}/invites/accept`, { body: { token } }),
+
+  tokens: (workspace_id: string) => call("get", `${WS}/tokens`, { path: { workspace_id } }),
+  createToken: (
+    workspace_id: string,
+    body: { name: string; level: TokenLevel; expires_in: TokenExpiry },
+  ) => call("post", `${WS}/tokens`, { path: { workspace_id }, body }),
+  revokeToken: (workspace_id: string, token_id: string) =>
+    call("delete", `${WS}/tokens/{token_id}`, { path: { workspace_id, token_id } }),
+
+  projects: (workspace_id: string) => call("get", `${WS}/projects`, { path: { workspace_id } }),
+  createProject: (workspace_id: string, name: string) =>
+    call("post", `${WS}/projects`, { path: { workspace_id }, body: { name } }),
+  renameProject: (workspace_id: string, project_id: string, name: string) =>
+    call("patch", `${WS}/projects/{project_id}`, {
+      path: { workspace_id, project_id },
+      body: { name },
+    }),
+  deleteProject: (workspace_id: string, project_id: string) =>
+    call("delete", `${WS}/projects/{project_id}`, { path: { workspace_id, project_id } }),
+
+  secrets: (workspace_id: string, project_id: string) =>
+    call("get", `${WS}/projects/{project_id}/secrets`, { path: { workspace_id, project_id } }),
+  putSecret: (workspace_id: string, project_id: string, name: string, value: string) =>
+    call("put", `${WS}/projects/{project_id}/secrets/{name}`, {
+      path: { workspace_id, project_id, name },
+      body: { value },
+    }),
+  deleteSecret: (workspace_id: string, project_id: string, name: string) =>
+    call("delete", `${WS}/projects/{project_id}/secrets/{name}`, {
+      path: { workspace_id, project_id, name },
+    }),
 };

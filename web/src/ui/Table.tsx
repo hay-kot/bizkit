@@ -56,7 +56,11 @@ export function Table<R>(props: {
               >
                 <For each={props.columns}>
                   {(column) => (
-                    <span class={{ td: true, "td-end": !!column.end }} role="cell">
+                    <span
+                      class={{ td: true, "td-end": !!column.end }}
+                      role="cell"
+                      data-label={column.label}
+                    >
                       {column.cell(row)}
                     </span>
                   )}

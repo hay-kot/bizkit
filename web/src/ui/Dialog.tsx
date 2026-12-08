@@ -18,6 +18,8 @@ export function Dialog(props: {
   danger?: boolean;
   narrow?: boolean;
   working?: string;
+  /** The form is not valid yet: the primary stays in place, faded. */
+  disabled?: boolean;
   error?: string;
 }) {
   let dialog!: HTMLDialogElement;
@@ -71,7 +73,7 @@ export function Dialog(props: {
           <button
             type="submit"
             class={props.danger ? "danger dialog-primary" : "primary dialog-primary"}
-            disabled={!!props.working}
+            disabled={!!props.working || !!props.disabled}
           >
             {props.working || props.primary || "Done"}
           </button>

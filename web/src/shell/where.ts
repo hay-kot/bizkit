@@ -1,7 +1,7 @@
 import { location } from "../router";
 import { resolve } from "../modules";
 import type { Params } from "../modules/match";
-import { last } from "../session";
+import { last, roleIn } from "../session";
 
 /** The workspace and project the URL names. */
 export function here(): { ws?: string; p?: string } {
@@ -19,9 +19,9 @@ export function here(): { ws?: string; p?: string } {
 export function targets(): Partial<Params> {
   const now = here();
   const ws = now.ws ?? last().ws;
-  const p = now.p ?? (ws === last().ws ? last().p : undefined);
+  const p = now.p ?? (ws ? last().projects[ws] : undefined);
   return { ...(ws ? { ws } : {}), ...(p ? { p } : {}) };
 }
 
-/** Whether the person may use admin pages. Every signed-in user is one until workspace roles exist. */
-export const isAdmin = () => true;
+/** Whether the person is an admin of the workspace the bar and palette point at. */
+export const isAdmin = () => roleIn(targets().ws) === "admin";

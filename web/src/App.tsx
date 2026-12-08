@@ -8,6 +8,7 @@ import { account, loadAccount, remember } from "./session";
 import { Bar } from "./shell/Bar";
 import { Palette, isPaletteKey, setPaletteOpen } from "./shell/Palette";
 import { PageSkeleton } from "./ui/Skeleton";
+import { ConfirmHost } from "./ui/Confirm";
 import { Toaster } from "./ui/Toast";
 
 const SIGN_IN = "/sign-in";
@@ -62,6 +63,7 @@ export function App() {
       <Bar />
       <Loading fallback={<PageSkeleton />}>{ready() ? <Page /> : <PageSkeleton />}</Loading>
       <Palette />
+      <ConfirmHost />
       <Toaster />
     </div>
   );

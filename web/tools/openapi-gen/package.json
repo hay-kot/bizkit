@@ -1,0 +1,10 @@
+{
+  "name": "bizkit-openapi-gen",
+  "private": true,
+  "type": "module",
+  "description": "Runs openapi-typescript, which needs the TypeScript 5 compiler API that the web app's TypeScript 7 lacks.",
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

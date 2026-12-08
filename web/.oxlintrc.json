@@ -7,5 +7,5 @@
   "rules": {
     "unicorn/consistent-function-scoping": "off"
   },
-  "ignorePatterns": ["dist"]
+  "ignorePatterns": ["dist", "src/api/schema.d.ts", "tools"]
 }

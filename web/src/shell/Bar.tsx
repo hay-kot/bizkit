@@ -1,27 +1,17 @@
 import mark from "../assets/bizkit.svg";
-import { For, Show } from "solid-js";
-import { api } from "../api";
+import { For, Show, createEffect } from "solid-js";
 import { navFor, navHref } from "../modules";
 import type { NavItem } from "../modules/types";
 import { follow, location, navigate } from "../router";
-import { account, projects, setAccount, workspaces } from "../session";
+import { account, loadProjects, projectsOf, signOut, workspaceList } from "../session";
 import type { MenuItem } from "../ui/Menu";
-import { toast } from "../ui/toastStore";
+import { act } from "../ui/submit";
 import { MenuButton } from "./MenuButton";
 import { setPaletteOpen } from "./Palette";
 import { here, isAdmin, targets } from "./where";
 
 const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 const SHORTCUT = isMac ? "⌘K" : "Ctrl K";
-
-async function signOut() {
-  try {
-    await api.signOut();
-    setAccount(null);
-  } catch (error) {
-    toast("Couldn't sign out", { body: (error as Error).message, tone: "error" });
-  }
-}
 
 /** The links a person can see, project pages first: the section order of the app. */
 function links(): NavItem[] {
@@ -33,10 +23,10 @@ function links(): NavItem[] {
 function WorkspaceSwitcher() {
   const current = () => {
     const id = here().ws;
-    return workspaces().find((w) => w.id === id)?.name ?? id ?? "Workspace";
+    return (workspaceList() ?? []).find((w) => w.id === id)?.name ?? id ?? "Workspace";
   };
   const items = (): MenuItem[] => [
-    ...workspaces().map((w): MenuItem => ({
+    ...(workspaceList() ?? []).map((w): MenuItem => ({
       label: w.name,
       run: () => navigate(`/w/${encodeURIComponent(w.id)}/projects`),
     })),
@@ -55,16 +45,19 @@ function WorkspaceSwitcher() {
 
 function ProjectSwitcher() {
   const ws = () => targets().ws;
+  createEffect(ws, (id) => {
+    if (id) void loadProjects(id).catch(() => undefined);
+  });
   const current = () => {
     const id = here().p;
     const w = ws();
-    return (w ? projects(w).find((p) => p.id === id)?.name : undefined) ?? id ?? "Project";
+    return (w ? projectsOf(w)?.find((p) => p.id === id)?.name : undefined) ?? id ?? "Project";
   };
   const items = (): MenuItem[] => {
     const w = ws();
     if (!w) return [];
     const first = navFor("project")[0];
-    return projects(w).map((p): MenuItem => ({
+    return (projectsOf(w) ?? []).map((p): MenuItem => ({
       label: p.name,
       run: () =>
         navigate(
@@ -150,7 +143,7 @@ export function Bar() {
                 <button
                   type="button"
                   class="quiet palette-button"
-                  aria-label="Search pages and actions"
+                  title="Search pages and actions"
                   onClick={() => setPaletteOpen(true)}
                 >
                   <span>Search</span>
@@ -162,7 +155,10 @@ export function Bar() {
                   items={() => [
                     { label: "Account", run: () => navigate("/account") },
                     "divider",
-                    { label: "Sign out", run: () => void signOut() },
+                    {
+                      label: "Sign out",
+                      run: () => void act({ failed: "Couldn't sign out", run: signOut }),
+                    },
                   ]}
                 >
                   {who().name || who().email}

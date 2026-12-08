@@ -279,3 +279,92 @@ p {
   margin: 0;
   max-width: 70ch;
 }
+
+/* A page head holds the title and the page's main actions, which wrap under it on a narrow screen. */
+.page-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.page-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* A sub-section inside a page's one section: a heading and its explanation over its content. */
+.block {
+  padding: 0 0 28px;
+}
+.block + .block {
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.row-end {
+  justify-content: flex-end;
+}
+.name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.stack-tight {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.stack-tight .fine {
+  margin: 0;
+}
+.row-between {
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+.row-between p {
+  margin: 0;
+}
+
+/* On a phone the bar takes two rows: brand, switchers and account above, the page links below. It has the
+   same two rows on every page, so nothing moves between them. */
+@media (max-width: 720px) {
+  .bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    row-gap: 4px;
+  }
+  .bar-links {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+  }
+  .bar-end .quiet {
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-button span:first-child {
+    display: none;
+  }
+  .bar-switchers {
+    order: 2;
+    flex-basis: 100%;
+  }
+}

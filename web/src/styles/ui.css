@@ -141,13 +141,13 @@
 }
 .palette-group {
   font: var(--text-xs) var(--mono);
-  color: var(--dim);
+  color: var(--muted);
   min-width: 10ch;
 }
 .palette-kind {
   margin-left: auto;
   font: var(--text-xs) var(--mono);
-  color: var(--dim);
+  color: var(--muted);
 }
 .palette-none {
   padding: 8px 10px;
@@ -245,12 +245,15 @@
 /* Tabs between a page's views. */
 .tabs {
   display: flex;
+  overflow-x: auto;
   gap: 4px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 24px;
 }
 .tab {
   height: 36px;
+  flex: none;
+  white-space: nowrap;
   padding: 0 12px;
   background: none;
   border: 0;
@@ -312,7 +315,7 @@
 }
 .th {
   font: var(--text-sm) var(--mono);
-  color: var(--dim);
+  color: var(--muted);
   text-transform: lowercase;
   background: var(--chrome);
   min-height: 36px;
@@ -389,4 +392,22 @@
   min-width: 0;
   overflow-y: auto;
   background: var(--chrome);
+}
+
+/* A table on a narrow screen: the header goes and each row stacks its cells, so nothing scrolls sideways. */
+@media (max-width: 640px) {
+  .tr.th {
+    display: none;
+  }
+  .tr:not(.th) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 4px;
+  }
+  .td-end {
+    justify-self: start;
+  }
+  .tr:not(.th) .td:not(:first-child, .td-end)::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+  }
 }

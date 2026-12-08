@@ -1,14 +1,28 @@
 import { createSignal } from "solid-js";
-import { ApiFailure, type Me, api } from "./api";
+import { ApiFailure, type Me, type MyWorkspace, type Project, type Role, api } from "./api";
+import { type Last, parseLast, remembered } from "./lastModel";
 
 /** undefined while the first GET /me is out; null when signed out. */
 const [account, setAccount] = createSignal<Me | null | undefined>(undefined);
 
 export { account, setAccount };
 
+/** undefined until the first answer. */
+const [workspaceList, setWorkspaceList] = createSignal<MyWorkspace[] | undefined>(undefined);
+
+export { workspaceList };
+
+export async function loadWorkspaces() {
+  const { items } = await api.workspaces();
+  setWorkspaceList(items);
+}
+
+/** Loads the person and their workspaces together, so the first page already knows their roles. */
 export async function loadAccount() {
   try {
-    setAccount(await api.me());
+    const me = await api.me();
+    await loadWorkspaces();
+    setAccount(me);
   } catch (error) {
     // Anything but a refused session (the server down, a proxy page) still shows the sign-in page, with no
     // way in until it answers; the sign-in page cannot say more than that.
@@ -17,19 +31,29 @@ export async function loadAccount() {
   }
 }
 
-/** A workspace or project as the switchers list it. */
-export type Choice = { id: string; name: string };
+/** The caller's role in a workspace; undefined for a workspace they are not in, or before the list loads. */
+export function roleIn(ws: string | undefined): Role | undefined {
+  return workspaceList()?.find((w) => w.id === ws)?.role;
+}
 
-// Placeholders until the tenancy operations land: the switchers list these and the
-// workspace or project named in the URL. Replace the two functions with queries then.
-const PLACEHOLDER_WORKSPACES: Choice[] = [{ id: "demo", name: "Demo workspace" }];
-const PLACEHOLDER_PROJECTS: Choice[] = [{ id: "website", name: "Website" }];
+export const workspaceName = (ws: string | undefined) =>
+  workspaceList()?.find((w) => w.id === ws)?.name;
 
-export const workspaces = (): Choice[] => PLACEHOLDER_WORKSPACES;
-export const projects = (_workspace: string): Choice[] => PLACEHOLDER_PROJECTS;
+const [projectMap, setProjectMap] = createSignal<Record<string, Project[]>>({});
 
-/** The workspace and project last opened, so the bar's links have a target away from a workspace page. */
-export type Last = { ws?: string; p?: string };
+/** The projects of a workspace the app has loaded; undefined until the first load. */
+export const projectsOf = (ws: string): Project[] | undefined => projectMap()[ws];
+
+/** Loads a workspace's projects for the switcher and the palette. Pages call it again after a change. */
+export async function loadProjects(ws: string): Promise<Project[]> {
+  const { items } = await api.projects(ws);
+  setProjectMap((all) => ({ ...all, [ws]: items }));
+  return items;
+}
+
+export function forgetWorkspace(ws: string) {
+  setProjectMap(({ [ws]: _gone, ...rest }) => rest);
+}
 
 const LAST_KEY = "bizkit.last";
 
@@ -43,15 +67,9 @@ function storage(): Storage | undefined {
 
 function readLast(): Last {
   try {
-    const parsed: unknown = JSON.parse(storage()?.getItem(LAST_KEY) ?? "{}");
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const { ws, p } = parsed as Record<string, unknown>;
-    return {
-      ...(typeof ws === "string" ? { ws } : {}),
-      ...(typeof p === "string" ? { p } : {}),
-    };
+    return parseLast(storage()?.getItem(LAST_KEY));
   } catch {
-    return {};
+    return parseLast(null);
   }
 }
 
@@ -59,12 +77,23 @@ const [last, setLast] = createSignal<Last>(readLast());
 
 export { last };
 
-/** Remembers the workspace and project a page named. A page naming only a workspace keeps the project if it is the same workspace. */
+/** Remembers the workspace and project a page named. */
 export function remember(ws: string | undefined, p: string | undefined) {
   if (!ws) return;
   const before = last();
-  const next: Last = { ws, ...(p ? { p } : before.ws === ws && before.p ? { p: before.p } : {}) };
-  if (next.ws === before.ws && next.p === before.p) return;
+  const next = remembered(before, ws, p);
+  if (next === before) return;
   setLast(next);
-  storage()?.setItem(LAST_KEY, JSON.stringify(next));
+  try {
+    storage()?.setItem(LAST_KEY, JSON.stringify(next));
+  } catch {
+    // Storage full or blocked: the next page load forgets, nothing else.
+  }
+}
+
+/** Ends the session on the server, then shows the sign-in page. Throws the server's words on failure. */
+export async function signOut() {
+  await api.signOut();
+  setAccount(null);
+  setWorkspaceList(undefined);
 }

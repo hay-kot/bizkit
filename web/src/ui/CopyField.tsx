@@ -20,7 +20,9 @@ export function CopyField(props: { value: string; label: string }) {
 
   return (
     <div class="copy-field">
-      <code aria-label={props.label}>{props.value}</code>
+      <code aria-label={props.label} tabindex="0">
+        {props.value}
+      </code>
       <button type="button" class="copy-button" onClick={copy}>
         {copied() ? "Copied" : "Copy"}
       </button>
