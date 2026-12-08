@@ -454,8 +454,11 @@ mod adapter_tests {
     #[tokio::test]
     async fn tools_list_follows_the_token_level() {
         let world = World::new().await;
-        assert_eq!(tool_names(&world, "write").await, ["widgets_create", "widgets_list"]);
-        assert_eq!(tool_names(&world, "read").await, ["widgets_list"]);
+        assert_eq!(
+            tool_names(&world, "write").await,
+            ["tokens_self", "widgets_create", "widgets_list"]
+        );
+        assert_eq!(tool_names(&world, "read").await, ["tokens_self", "widgets_list"]);
     }
 
     #[tokio::test]
@@ -476,7 +479,11 @@ mod adapter_tests {
     async fn a_module_turned_off_leaves_its_tools_out_and_refuses_calls() {
         let world = World::new().await;
         world.access.disable_feature(world.workspace, "widgets");
-        assert!(tool_names(&world, "write").await.is_empty(), "no tools while off");
+        assert_eq!(
+            tool_names(&world, "write").await,
+            ["tokens_self"],
+            "only core's tool while the module is off"
+        );
         let result =
             call(&world, "write", "widgets_list", json!({"project_id": world.project.to_string()}))
                 .await;

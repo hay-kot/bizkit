@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, last_seen_at, user_agent)\n         VALUES (?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "da27067637e30d3887ea55b404f5df2ea0d79e631f89e7f0fbaf61809ef4fa02"
+}

@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id: TokenId\", t.workspace_id AS \"workspace_id: WorkspaceId\",\n                  t.level, t.expires_at AS \"expires_at?: UnixMillis\",\n                  t.last_used_at AS \"last_used_at?: UnixMillis\"\n           FROM api_tokens t JOIN workspaces w ON w.id = t.workspace_id\n           WHERE t.secret_hash = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: TokenId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "api_tokens",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id: WorkspaceId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "api_tokens",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "level",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "api_tokens",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "name": "expires_at?: UnixMillis",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "api_tokens",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "last_used_at?: UnixMillis",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "api_tokens",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "4f5722d5c1996fc6567af1c65ee337b3bd0ba66da37c0c0feedbf0a5f8f4df7a"
+}

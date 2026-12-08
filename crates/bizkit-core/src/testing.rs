@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 
 use crate::config::Config;
 use crate::error::ApiError;
-use crate::ids::{ProjectId, TokenId, UserId, WorkspaceId};
+use crate::ids::{ProjectId, SessionId, TokenId, UserId, WorkspaceId};
 use crate::module::{Module, ModuleContext, PublicOwner, PublicResolver, PublicTarget};
 use crate::ops::{
     Access, AccessLookup, FakeAccess, Level, Method, OpCtx, Operation, Principal, Role, TokenLevel,
@@ -214,6 +214,7 @@ impl World {
         let options = AppOptions {
             clock: Arc::new(FakeClock::new(crate::time::UnixMillis(1_700_000_000_000))),
             access: Some(shared_access),
+            ..AppOptions::default()
         };
         let app = App::build(config, vec![Box::new(module)], options).await.unwrap();
         let router = app.router.layer(middleware::from_fn_with_state(workspace, inject_principal));
@@ -257,7 +258,11 @@ fn principal_named(name: &str, workspace: WorkspaceId) -> Option<Principal> {
 }
 
 fn user(user_id: UserId, name: &str) -> Principal {
-    Principal::User(UserPrincipal { user_id, email: format!("{name}@example.com") })
+    Principal::User(UserPrincipal {
+        user_id,
+        email: format!("{name}@example.com"),
+        session_id: SessionId(uuid_of(20)),
+    })
 }
 
 async fn inject_principal(

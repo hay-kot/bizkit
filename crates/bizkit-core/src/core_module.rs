@@ -3,6 +3,10 @@
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::auth::{
+    MeGet, SessionsList, SessionsRevoke, SignOut, TokensCreate, TokensList, TokensRevoke,
+    TokensSelf,
+};
 use crate::error::ApiError;
 use crate::module::{Module, ModuleContext};
 use crate::ops::{Access, Method, NoInput, OpCtx, Operation};
@@ -21,7 +25,15 @@ impl Module for CoreModule {
     }
 
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
-        cx.op(MetaGet)
+        cx.op(MetaGet)?;
+        cx.op(MeGet)?;
+        cx.op(SessionsList)?;
+        cx.op(SessionsRevoke)?;
+        cx.op(SignOut)?;
+        cx.op(TokensList)?;
+        cx.op(TokensCreate)?;
+        cx.op(TokensRevoke)?;
+        cx.op(TokensSelf)
     }
 }
 

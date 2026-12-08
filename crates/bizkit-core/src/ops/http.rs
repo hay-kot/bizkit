@@ -71,17 +71,22 @@ async fn handle(
         let param = |name: &str| params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
         let ids = RawIds { workspace_id: param("workspace_id"), project_id: param("project_id") };
         let cx = Registry::authorize(op, platform, principal, ids, request_id.clone()).await?;
+        let added = cx.clone();
         let body = axum::body::to_bytes(Body::new(body), MAX_BODY_BYTES).await.map_err(|_| {
             ApiError::BadRequest(format!("body must be at most {MAX_BODY_BYTES} bytes"))
         })?;
         let input = merge_input(op, &params, parts.uri.query(), &body)?;
         let output = Registry::invoke(op, cx, input).await?;
-        Ok::<_, ApiError>((op.meta.success, output))
+        Ok::<_, ApiError>((op.meta.success, output, added.response_headers()))
     }
     .await;
     match result {
-        Ok((Success::NoContent, _)) => Success::NoContent.status().into_response(),
-        Ok((success, output)) => (success.status(), axum::Json(output)).into_response(),
+        Ok((Success::NoContent, _, headers)) => {
+            (Success::NoContent.status(), headers).into_response()
+        }
+        Ok((success, output, headers)) => {
+            (success.status(), headers, axum::Json(output)).into_response()
+        }
         Err(err) => {
             err.log(&request_id);
             err.into_response()

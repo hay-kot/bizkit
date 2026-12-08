@@ -120,6 +120,7 @@ id_type!(UserId, "The ID of a user account.");
 id_type!(WorkspaceId, "The ID of a workspace, the unit of tenancy.");
 id_type!(ProjectId, "The ID of a project inside a workspace.");
 id_type!(TokenId, "The ID of an API token.");
+id_type!(SessionId, "The ID of a sign-in session.");
 
 #[cfg(test)]
 mod tests {

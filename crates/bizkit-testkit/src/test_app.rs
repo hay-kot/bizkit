@@ -6,6 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum_test::TestServer;
+use bizkit_core::auth::fake_issuer::{FakeIssuer, MOUNT_PATH};
+use bizkit_core::config::GoogleConfig;
 use bizkit_core::time::{Clock, FakeClock, UnixMillis};
 use bizkit_core::{App, AppOptions, Config, Module, Platform};
 use tempfile::TempDir;
@@ -27,6 +29,7 @@ pub struct TestApp {
     app: App,
     server: Arc<TestServer>,
     checker: Arc<SpecChecker>,
+    issuer: FakeIssuer,
     dir: TempDir,
 }
 
@@ -61,16 +64,38 @@ impl TestAppBuilder {
         let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("creating a temp dir: {err}"));
         let mut config = self.config;
         config.data_dir = dir.path().to_path_buf();
+        // A test that changes `public_url` (to https, say) keeps the fake
+        // issuer at the new address.
+        let public =
+            config.public_url.as_ref().map(|url| url.as_str().trim_end_matches('/').to_owned());
+        if let (Some(google), Some(public)) = (config.auth.google.as_mut(), public)
+            && google.issuer.ends_with(MOUNT_PATH)
+        {
+            google.issuer = format!("{public}{MOUNT_PATH}");
+        }
+        let issuer_url = config
+            .auth
+            .google
+            .as_ref()
+            .map_or_else(|| format!("{BASE_URL}{MOUNT_PATH}"), |google| google.issuer.clone());
+        let issuer = FakeIssuer::new(&issuer_url)
+            .unwrap_or_else(|err| panic!("building the fake issuer: {err:#}"));
         let clock = Arc::new(FakeClock::new(START));
         let spec = bizkit_core::openapi(&self.modules)
             .unwrap_or_else(|err| panic!("building the OpenAPI document: {err:#}"));
         let shared_clock: Arc<dyn Clock> = Arc::<FakeClock>::clone(&clock);
-        let options = AppOptions { clock: shared_clock, ..AppOptions::default() };
+        let options = AppOptions {
+            clock: shared_clock,
+            google_client_secret: Some("test-secret".to_owned()),
+            oidc_http: Some(issuer.http_client()),
+            fake_issuer: Some(issuer.clone()),
+            ..AppOptions::default()
+        };
         let app = App::build(config, self.modules, options)
             .await
             .unwrap_or_else(|err| panic!("building the app: {err:#}"));
         let server = Arc::new(TestServer::new(app.router.clone()));
-        TestApp { clock, app, server, checker: Arc::new(SpecChecker::new(spec)), dir }
+        TestApp { clock, app, server, checker: Arc::new(SpecChecker::new(spec)), issuer, dir }
     }
 }
 
@@ -93,7 +118,14 @@ impl TestApp {
     #[must_use]
     pub fn builder() -> TestAppBuilder {
         let public_url = BASE_URL.parse().unwrap_or_else(|err| panic!("{err}"));
-        let config = Config { public_url: Some(public_url), ..Config::default() };
+        let google = GoogleConfig {
+            client_id: "test-client".to_owned(),
+            client_secret_env: "GOOGLE_CLIENT_SECRET".to_owned(),
+            allowed_domains: vec!["example.com".to_owned()],
+            issuer: format!("{BASE_URL}{MOUNT_PATH}"),
+        };
+        let mut config = Config { public_url: Some(public_url), ..Config::default() };
+        config.auth.google = Some(google);
         TestAppBuilder { config, modules: Vec::new() }
     }
 
@@ -101,6 +133,12 @@ impl TestApp {
     #[must_use]
     pub const fn platform(&self) -> &Platform {
         &self.app.platform
+    }
+
+    /// The fake Google issuer the app signs in against.
+    #[must_use]
+    pub const fn issuer(&self) -> &FakeIssuer {
+        &self.issuer
     }
 
     /// The temp data dir.

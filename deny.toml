@@ -7,6 +7,20 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+  # Marvin: timing leaks in RSA private-key operations, with no fixed rsa
+  # release. openidconnect pulls rsa in. bizkit only verifies Google's ID
+  # token signatures with public keys. The one signer is the test-hooks fake
+  # issuer, with a committed test key.
+  { id = "RUSTSEC-2023-0071", reason = "rsa is used for public-key verification only; see comment" },
+  # Temporary, until 2026-12-15. serde 1.0.229 was yanked on 2026-12-08, and
+  # the replacement, 1.0.230 (released 2026-12-08), is younger than the 7-day
+  # rule. axum-test 21.1.0 needs 1.0.229 or newer, so no older release fits.
+  # Hayden decides if this update skips the wait (ktrl t-r692hab2).
+  { crate = "serde@1.0.229", reason = "yanked; replacement younger than 7 days; see comment" },
+  { crate = "serde_core@1.0.229", reason = "yanked; replacement younger than 7 days; see comment" },
+  { crate = "serde_derive@1.0.229", reason = "yanked; replacement younger than 7 days; see comment" },
+]
 
 [licenses]
 version = 2

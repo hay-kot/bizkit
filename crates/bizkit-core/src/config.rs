@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use serde::Deserialize;
 use url::{Host, Url};
+
+use crate::limit::Prefix;
 
 /// Server settings. Command-line flags override `listen` and `data_dir`
 /// before [`crate::App::build`] sees them.
@@ -28,6 +30,8 @@ pub struct Config {
     /// The name of the environment variable that holds the instance secrets
     /// key. Nothing reads it yet.
     pub secrets_key_env: String,
+    /// Sign-in settings.
+    pub auth: AuthConfig,
     /// Each module's own section, keyed by module name. A module parses its
     /// section itself, so unknown keys inside it are the module's to reject.
     pub modules: BTreeMap<String, serde_json::Value>,
@@ -41,8 +45,56 @@ impl Default for Config {
             data_dir: PathBuf::from("./data"),
             trusted_proxies: Vec::new(),
             secrets_key_env: "BIZKIT_SECRETS_KEY".to_owned(),
+            auth: AuthConfig::default(),
             modules: BTreeMap::new(),
         }
+    }
+}
+
+/// The `auth` section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuthConfig {
+    /// Google sign-in. Without it nobody can sign in, and the sign-in route
+    /// sends visitors to `/sign-in?error=unavailable`.
+    pub google: Option<GoogleConfig>,
+}
+
+/// Sign in with Google (`OpenID Connect`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleConfig {
+    /// The OAuth client ID.
+    pub client_id: String,
+    /// The name of the environment variable that holds the OAuth client
+    /// secret. Default `GOOGLE_CLIENT_SECRET`.
+    #[serde(default = "default_client_secret_env")]
+    pub client_secret_env: String,
+    /// Workspace domains that may sign in, matched against the `hd` claim
+    /// without regard to case. Must not be empty.
+    pub allowed_domains: Vec<String>,
+    /// The `OpenID Connect` issuer, compared as text with the `issuer` of its
+    /// discovery document, so no trailing slash is added. Default
+    /// `https://accounts.google.com`. Tests and the dev stack point it at
+    /// the fake issuer a `test-hooks` build serves at
+    /// `<public_url>/__test/oidc`.
+    #[serde(default = "default_issuer")]
+    pub issuer: String,
+}
+
+fn default_client_secret_env() -> String {
+    "GOOGLE_CLIENT_SECRET".to_owned()
+}
+
+fn default_issuer() -> String {
+    "https://accounts.google.com".to_owned()
+}
+
+impl GoogleConfig {
+    /// The allowed domains, lowercased.
+    #[must_use]
+    pub fn domains(&self) -> Vec<String> {
+        self.allowed_domains.iter().map(|domain| domain.trim().to_lowercase()).collect()
     }
 }
 
@@ -100,25 +152,57 @@ impl Config {
             check_public_url(public_url, &mut errors);
         }
         for entry in &self.trusted_proxies {
-            if let Err(reason) = parse_cidr(entry) {
+            if let Err(reason) = Prefix::parse(entry) {
                 errors.push(format!("trusted_proxies entry {entry:?}: {reason}"));
             }
         }
         if self.secrets_key_env.trim().is_empty() {
             errors.push("secrets_key_env must not be empty".to_owned());
         }
+        if let Some(google) = &self.auth.google {
+            check_google(google, self.public_url.as_ref(), &mut errors);
+        }
         if errors.is_empty() { Ok(()) } else { Err(ConfigErrors(errors)) }
     }
 }
 
+fn check_google(google: &GoogleConfig, public_url: Option<&Url>, errors: &mut Vec<String>) {
+    if public_url.is_none() {
+        errors.push("auth.google needs public_url, which builds the redirect URI".to_owned());
+    }
+    if google.client_id.trim().is_empty() {
+        errors.push("auth.google.client_id must not be empty".to_owned());
+    }
+    if google.client_secret_env.trim().is_empty() {
+        errors.push("auth.google.client_secret_env must not be empty".to_owned());
+    }
+    if google.allowed_domains.is_empty() {
+        errors.push("auth.google.allowed_domains must name at least one domain".to_owned());
+    }
+    for domain in &google.allowed_domains {
+        let domain = domain.trim();
+        if domain.is_empty() || domain.contains(['@', '/', ' ', '*']) {
+            errors.push(format!("auth.google.allowed_domains entry {domain:?} is not a domain"));
+        }
+    }
+    match Url::parse(&google.issuer) {
+        Ok(issuer) => check_public_url_like(&issuer, "auth.google.issuer", errors),
+        Err(_) => errors.push("auth.google.issuer is not a URL".to_owned()),
+    }
+}
+
 fn check_public_url(url: &Url, errors: &mut Vec<String>) {
+    check_public_url_like(url, "public_url", errors);
+}
+
+fn check_public_url_like(url: &Url, name: &str, errors: &mut Vec<String>) {
     match url.scheme() {
         "https" => {}
         "http" if is_loopback(url) => {}
         "http" => {
-            errors.push(format!("public_url {url} must use https unless the host is loopback"));
+            errors.push(format!("{name} {url} must use https unless the host is loopback"));
         }
-        other => errors.push(format!("public_url scheme {other} must be http or https")),
+        other => errors.push(format!("{name} scheme {other} must be http or https")),
     }
 }
 
@@ -129,25 +213,6 @@ fn is_loopback(url: &Url) -> bool {
         Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     }
-}
-
-/// Parses `address/prefix` or a bare address into the address and prefix length.
-fn parse_cidr(text: &str) -> Result<(IpAddr, u8), String> {
-    let (address, prefix) = match text.split_once('/') {
-        Some((address, prefix)) => (address, Some(prefix)),
-        None => (text, None),
-    };
-    let address: IpAddr = address.parse().map_err(|_| "not an IP address".to_owned())?;
-    let max: u8 = if address.is_ipv4() { 32 } else { 128 };
-    let prefix = match prefix {
-        None => max,
-        Some(prefix) => prefix
-            .parse::<u8>()
-            .ok()
-            .filter(|p| *p <= max)
-            .ok_or_else(|| format!("the prefix length must be a number from 0 to {max}"))?,
-    };
-    Ok((address, prefix))
 }
 
 #[cfg(test)]
@@ -227,10 +292,34 @@ mod tests {
     }
 
     #[test]
-    fn cidr_prefixes_are_checked() {
-        assert_eq!(parse_cidr("10.0.0.0/8"), Ok(("10.0.0.0".parse().unwrap(), 8)), "v4");
-        assert_eq!(parse_cidr("::1"), Ok(("::1".parse().unwrap(), 128)), "bare v6");
-        assert!(parse_cidr("::1/129").is_err(), "v6 prefix too long");
-        assert!(parse_cidr("1.2.3.4/x").is_err(), "not a number");
+    fn google_defaults_and_validation() {
+        let config = Config::from_yaml(
+            "public_url: https://bizkit.example.com\nauth:\n  google:\n    client_id: abc\n    allowed_domains: [Example.com]\n",
+        )
+        .unwrap();
+        let google = config.auth.google.as_ref().unwrap();
+        assert_eq!(google.client_secret_env, "GOOGLE_CLIENT_SECRET", "secret env");
+        assert_eq!(google.issuer, "https://accounts.google.com", "no trailing slash");
+        assert_eq!(google.domains(), ["example.com"], "lowercased");
+
+        let err =
+            Config::from_yaml("auth:\n  google:\n    client_id: ''\n    allowed_domains: []\n")
+                .unwrap_err();
+        insta::assert_snapshot!(format!("{err:#}"), @"invalid config: auth.google needs public_url, which builds the redirect URI; auth.google.client_id must not be empty; auth.google.allowed_domains must name at least one domain");
+        assert!(
+            Config::from_yaml(
+                "public_url: https://x.test\nauth: {google: {client_id: a, allowed_domains: [x.test], extra: 1}}\n"
+            )
+            .is_err(),
+            "unknown key"
+        );
+        let plain = Config::from_yaml(
+            "public_url: https://x.test\nauth: {google: {client_id: a, allowed_domains: [x.test], issuer: 'http://idp.example.com'}}\n",
+        )
+        .unwrap_err();
+        assert!(
+            format!("{plain:#}").contains("auth.google.issuer"),
+            "plain http issuer: {plain:#}"
+        );
     }
 }

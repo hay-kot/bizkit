@@ -126,7 +126,7 @@ mod tests {
     use axum::http::StatusCode;
 
     use super::*;
-    use crate::ids::{TokenId, UserId};
+    use crate::ids::{SessionId, TokenId, UserId};
     use crate::ops::{FakeAccess, Level, Role, TokenLevel, TokenPrincipal, UserPrincipal};
 
     struct World {
@@ -142,8 +142,11 @@ mod tests {
         let (workspace, other_workspace) = (WorkspaceId::new(), WorkspaceId::new());
         let project = ProjectId::new();
         access.add_project(workspace, project);
-        let user =
-            |name: &str| UserPrincipal { user_id: UserId::new(), email: format!("{name}@x.y") };
+        let user = |name: &str| UserPrincipal {
+            user_id: UserId::new(),
+            email: format!("{name}@x.y"),
+            session_id: SessionId::new(),
+        };
         let (admin, member) = (user("admin"), user("member"));
         access.add_member(workspace, admin.user_id, Role::Admin);
         access.add_member(workspace, member.user_id, Role::Member);

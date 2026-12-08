@@ -168,11 +168,11 @@ impl TestApp {
         tx.commit().await.unwrap_or_else(|err| panic!("{err:#}"));
     }
 
-    fn clock_now(&self) -> UnixMillis {
+    pub(crate) fn clock_now(&self) -> UnixMillis {
         self.platform().now()
     }
 
-    async fn write(&self) -> bizkit_core::db::WriteTx {
+    pub(crate) async fn write(&self) -> bizkit_core::db::WriteTx {
         self.platform().db().write().await.unwrap_or_else(|err| panic!("{err:#}"))
     }
 }

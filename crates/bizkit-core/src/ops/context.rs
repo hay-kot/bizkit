@@ -1,5 +1,9 @@
 //! What an operation knows about its call.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
+use http::{HeaderMap, HeaderName, HeaderValue};
+
 use super::Principal;
 use crate::app::Platform;
 use crate::db::{ProjectScope, WorkspaceScope, WriteTx};
@@ -15,17 +19,25 @@ pub struct OpCtx {
     workspace: Option<WorkspaceScope>,
     project: Option<ProjectScope>,
     request_id: String,
+    response_headers: Arc<Mutex<HeaderMap>>,
 }
 
 impl OpCtx {
-    pub(crate) const fn new(
+    pub(crate) fn new(
         platform: Platform,
         principal: Option<Principal>,
         workspace: Option<WorkspaceScope>,
         project: Option<ProjectScope>,
         request_id: String,
     ) -> Self {
-        Self { platform, principal, workspace, project, request_id }
+        Self {
+            platform,
+            principal,
+            workspace,
+            project,
+            request_id,
+            response_headers: Arc::default(),
+        }
     }
 
     /// The platform: config, database, clock and registry.
@@ -72,6 +84,18 @@ impl OpCtx {
     #[must_use]
     pub fn request_id(&self) -> &str {
         &self.request_id
+    }
+
+    /// Adds a header to the HTTP response of this call, such as a cookie.
+    /// MCP calls have no response headers, so they drop it.
+    pub fn append_response_header(&self, name: HeaderName, value: HeaderValue) {
+        self.response_headers.lock().unwrap_or_else(PoisonError::into_inner).append(name, value);
+    }
+
+    /// The headers operations added through
+    /// [`OpCtx::append_response_header`].
+    pub(crate) fn response_headers(&self) -> HeaderMap {
+        self.response_headers.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// The current time from the platform clock.

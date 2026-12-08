@@ -2,14 +2,19 @@
 
 mod router;
 
+use std::net::IpAddr;
 use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context as _, bail};
+use http::HeaderMap;
 use tokio_util::sync::CancellationToken;
 
+use crate::auth::cookie;
+use crate::auth::{Oidc, OidcHttp, ReqwestOidc};
 use crate::config::Config;
 use crate::db::{Db, Owned};
+use crate::limit::{Limits, Prefix, client_ip, limit_key};
 use crate::module::{Module, Registration, register_all};
 use crate::ops::{AccessLookup, Registry, SqlAccess};
 use crate::time::{Clock, SystemClock, UnixMillis};
@@ -36,6 +41,9 @@ struct PlatformInner {
     registry: Arc<Registry>,
     access: Arc<dyn AccessLookup>,
     modules: Vec<ModuleInfo>,
+    oidc: Option<Oidc>,
+    trusted_proxies: Vec<Prefix>,
+    limits: Limits,
     shutdown: CancellationToken,
 }
 
@@ -80,6 +88,31 @@ impl Platform {
         self.0.access.as_ref()
     }
 
+    /// The rate limiters core applies to sign-in.
+    #[must_use]
+    pub fn limits(&self) -> &Limits {
+        &self.0.limits
+    }
+
+    /// The key a per-client rate limit counts a request under, from the peer
+    /// address and `X-Forwarded-For` as `trusted_proxies` allows. IPv6
+    /// clients count by their /64.
+    #[must_use]
+    pub fn client_key(&self, peer: IpAddr, headers: &HeaderMap) -> String {
+        let forwarded = headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok());
+        limit_key(client_ip(peer, forwarded, &self.0.trusted_proxies))
+    }
+
+    /// True when the session cookie must be Secure for this request.
+    #[must_use]
+    pub fn cookie_secure(&self, headers: &HeaderMap) -> bool {
+        cookie::is_secure(self.0.config.public_url.as_ref(), headers)
+    }
+
+    pub(crate) fn oidc(&self) -> Option<&Oidc> {
+        self.0.oidc.as_ref()
+    }
+
     /// The compiled-in modules, core excluded, in registration order.
     #[must_use]
     pub fn modules(&self) -> &[ModuleInfo] {
@@ -108,11 +141,28 @@ pub struct AppOptions {
     pub clock: Arc<dyn Clock>,
     /// The answers authorization asks of tenancy. `None` reads the database.
     pub access: Option<Arc<dyn AccessLookup>>,
+    /// The Google OAuth client secret. `None` reads the environment variable
+    /// `auth.google.client_secret_env` names.
+    pub google_client_secret: Option<String>,
+    /// How the `OpenID Connect` flow reaches the provider. `None` makes real
+    /// HTTP requests.
+    pub oidc_http: Option<Arc<dyn OidcHttp>>,
+    /// The fake issuer to serve at `<public_url>/__test/oidc` when
+    /// `auth.google.issuer` names that address. `None` makes a fresh one.
+    #[cfg(feature = "test-hooks")]
+    pub fake_issuer: Option<crate::auth::fake_issuer::FakeIssuer>,
 }
 
 impl Default for AppOptions {
     fn default() -> Self {
-        Self { clock: Arc::new(SystemClock), access: None }
+        Self {
+            clock: Arc::new(SystemClock),
+            access: None,
+            google_client_secret: None,
+            oidc_http: None,
+            #[cfg(feature = "test-hooks")]
+            fake_issuer: None,
+        }
     }
 }
 
@@ -162,7 +212,7 @@ impl App {
     pub async fn build(
         config: Config,
         modules: Vec<Box<dyn Module>>,
-        options: AppOptions,
+        mut options: AppOptions,
     ) -> anyhow::Result<Self> {
         config.validate()?;
         let names: Vec<&str> = modules.iter().map(|module| module.name()).collect();
@@ -176,6 +226,14 @@ impl App {
         }
         let registration = register_all(&modules, Some(&config.modules))?;
         let db = open_db(&config.data_dir, &modules).await?;
+        let oidc = build_oidc(&config, &options)?;
+        let extra = extra_public(&config, &mut options);
+        let trusted_proxies = config
+            .trusted_proxies
+            .iter()
+            .map(|entry| Prefix::parse(entry))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|err| anyhow::anyhow!("trusted_proxies: {err}"))?;
 
         let Registration { registry, routes, public, .. } = registration;
         let infos = modules
@@ -190,6 +248,9 @@ impl App {
             registry: Arc::new(registry),
             access,
             modules: infos,
+            oidc,
+            trusted_proxies,
+            limits: Limits::default(),
             shutdown: CancellationToken::new(),
         }));
         for module in &modules {
@@ -198,9 +259,43 @@ impl App {
                 .await
                 .with_context(|| format!("starting module {}", module.name()))?;
         }
-        let router = router::build(&platform, &routes, &public);
+        let router = router::build(&platform, &routes, &public, extra);
         Ok(Self { router, platform })
     }
+}
+
+/// Google as a relying party, when `auth.google` is configured.
+fn build_oidc(config: &Config, options: &AppOptions) -> anyhow::Result<Option<Oidc>> {
+    let (Some(google), Some(public_url)) = (&config.auth.google, &config.public_url) else {
+        return Ok(None);
+    };
+    let secret = match &options.google_client_secret {
+        Some(secret) => secret.clone(),
+        None => std::env::var(&google.client_secret_env).with_context(|| {
+            format!(
+                "auth.google needs the client secret in the environment variable {}",
+                google.client_secret_env
+            )
+        })?,
+    };
+    let http: Arc<dyn OidcHttp> = match &options.oidc_http {
+        Some(http) => Arc::clone(http),
+        None => Arc::new(ReqwestOidc::new().context("building the HTTP client for sign-in")?),
+    };
+    let redirect = public_url.join("/auth/google/callback").context("building the redirect URI")?;
+    Oidc::new(google, secret, &redirect, http).map(Some)
+}
+
+/// Routes that sit outside authentication and the CSRF guard.
+#[cfg(feature = "test-hooks")]
+fn extra_public(config: &Config, options: &mut AppOptions) -> axum::Router {
+    crate::auth::fake_issuer::mount(config, options.fake_issuer.take())
+}
+
+/// Routes that sit outside authentication and the CSRF guard.
+#[cfg(not(feature = "test-hooks"))]
+fn extra_public(_config: &Config, _options: &mut AppOptions) -> axum::Router {
+    axum::Router::new()
 }
 
 async fn open_db(data_dir: &Path, modules: &[Box<dyn Module>]) -> anyhow::Result<Db> {

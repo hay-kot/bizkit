@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO auth_flows (state_hash, nonce, pkce_verifier, next, expires_at)\n         VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "2241c3894aa7ea0b0da9e4084a3ac627b1faa009c4a870c30ac5b892a80a72b1"
+}

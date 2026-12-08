@@ -11,6 +11,7 @@ mod core_module;
 pub mod db;
 pub mod error;
 pub mod ids;
+pub mod limit;
 mod module;
 pub mod ops;
 pub mod time;

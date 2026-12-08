@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM auth_flows WHERE state_hash = ?\n           RETURNING nonce, pkce_verifier, next, expires_at AS \"expires_at: UnixMillis\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "nonce",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth_flows",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "name": "pkce_verifier",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth_flows",
+            "name": "pkce_verifier"
+          }
+        }
+      },
+      {
+        "name": "next",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth_flows",
+            "name": "next"
+          }
+        }
+      },
+      {
+        "name": "expires_at: UnixMillis",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "auth_flows",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4f1bb7ba7c53d04776f4e0563a87526068f0b3f7ef180cfe494f8da5ccf52c58"
+}

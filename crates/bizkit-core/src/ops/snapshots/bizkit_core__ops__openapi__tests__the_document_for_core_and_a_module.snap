@@ -5,6 +5,24 @@ expression: spec
 {
   "components": {
     "schemas": {
+      "CreatedToken": {
+        "description": "A new token and its secret.",
+        "properties": {
+          "secret": {
+            "description": "The secret to send as `Authorization: Bearer <secret>`. This answer\nis the only time it is shown.",
+            "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/TokenView",
+            "description": "The token's record."
+          }
+        },
+        "required": [
+          "token",
+          "secret"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "The body of every non-2xx response.",
         "properties": {
@@ -66,6 +84,51 @@ expression: spec
         ],
         "type": "object"
       },
+      "Me": {
+        "description": "The signed-in user.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the account was first seen."
+          },
+          "email": {
+            "description": "The email address Google reported at the last sign-in.",
+            "type": "string"
+          },
+          "hd": {
+            "description": "The Google Workspace domain.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/UserId",
+            "description": "The user."
+          },
+          "last_sign_in_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the user last signed in."
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "picture_url": {
+            "description": "The profile picture, if the account has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "hd",
+          "created_at",
+          "last_sign_in_at"
+        ],
+        "type": "object"
+      },
       "Meta": {
         "description": "What `meta.get` answers.",
         "properties": {
@@ -88,6 +151,202 @@ expression: spec
         "type": "object"
       },
       "ProjectId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "SessionId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "SessionList": {
+        "description": "The user's sessions.",
+        "properties": {
+          "items": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/SessionView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SessionView": {
+        "description": "One of the user's sessions.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the user signed in."
+          },
+          "current": {
+            "description": "True for the session making this request.",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the session ends unless it is used again."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SessionId",
+            "description": "The session."
+          },
+          "last_seen_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the session last made a request, to the hour."
+          },
+          "user_agent": {
+            "description": "The browser that signed in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "expires_at",
+          "last_seen_at",
+          "current"
+        ],
+        "type": "object"
+      },
+      "Timestamp": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "TokenExpiry": {
+        "description": "How long a new token works.",
+        "enum": [
+          "1d",
+          "7d",
+          "30d",
+          "90d",
+          "365d",
+          "never"
+        ],
+        "type": "string"
+      },
+      "TokenId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "TokenLevel": {
+        "description": "What an API token may do. It never reaches `Admin`.",
+        "enum": [
+          "read",
+          "write"
+        ],
+        "type": "string"
+      },
+      "TokenList": {
+        "description": "The tokens of a workspace.",
+        "properties": {
+          "items": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/TokenView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "TokenSelf": {
+        "description": "Who an API token is, as the token itself sees it.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TokenId",
+            "description": "The token."
+          },
+          "level": {
+            "$ref": "#/components/schemas/TokenLevel",
+            "description": "What it may do."
+          },
+          "name": {
+            "description": "What the token is for.",
+            "type": "string"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/WorkspaceId",
+            "description": "The one workspace it works in."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "level"
+        ],
+        "type": "object"
+      },
+      "TokenView": {
+        "description": "An API token, without its secret.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was made."
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserId",
+            "description": "The admin who made it."
+          },
+          "display_prefix": {
+            "description": "The first characters of the secret, to tell tokens apart.",
+            "type": "string"
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it stops working, if it expires."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/TokenId",
+            "description": "The token."
+          },
+          "last_used_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When a request last used it, to the hour."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "$ref": "#/components/schemas/TokenLevel",
+            "description": "What the token may do."
+          },
+          "name": {
+            "description": "What the token is for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "display_prefix",
+          "level",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "UserId": {
         "format": "uuid",
         "type": "string"
       },
@@ -163,6 +422,255 @@ expression: spec
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/sign-out": {
+      "post": {
+        "operationId": "auth.sign_out",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End the current session and clear its cookie",
+        "tags": [
+          "auth"
+        ],
+        "x-bizkit-access": "user",
+        "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "me.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get the signed-in user",
+        "tags": [
+          "me"
+        ],
+        "x-bizkit-access": "user",
+        "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "operationId": "me.sessions.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the signed-in user's sessions",
+        "tags": [
+          "me"
+        ],
+        "x-bizkit-access": "user",
+        "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/me/sessions/{session_id}": {
+      "delete": {
+        "operationId": "me.sessions.revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SessionId",
+              "description": "The session to end."
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End one of the signed-in user's sessions",
+        "tags": [
+          "me"
+        ],
+        "x-bizkit-access": "user",
+        "x-bizkit-module": "core"
+      }
+    },
     "/api/v1/meta": {
       "get": {
         "operationId": "meta.get",
@@ -417,6 +925,404 @@ expression: spec
         "summary": "Create a widget",
         "x-bizkit-access": "project:write",
         "x-bizkit-module": "widgets"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tokens": {
+      "get": {
+        "operationId": "tokens.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the workspace's API tokens",
+        "tags": [
+          "tokens"
+        ],
+        "x-bizkit-access": "workspace:admin",
+        "x-bizkit-module": "core"
+      },
+      "post": {
+        "operationId": "tokens.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace the token works in."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expires_in": {
+                    "$ref": "#/components/schemas/TokenExpiry",
+                    "description": "How long the token works."
+                  },
+                  "level": {
+                    "$ref": "#/components/schemas/TokenLevel",
+                    "description": "`read` or `write`."
+                  },
+                  "name": {
+                    "description": "What the token is for: 1 to 64 characters.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "level",
+                  "expires_in"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create an API token and show its secret once",
+        "tags": [
+          "tokens"
+        ],
+        "x-bizkit-access": "workspace:admin",
+        "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tokens/self": {
+      "get": {
+        "operationId": "tokens.self",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenSelf"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Describe the API token making this call",
+        "tags": [
+          "tokens"
+        ],
+        "x-bizkit-access": "workspace:read",
+        "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tokens/{token_id}": {
+      "delete": {
+        "operationId": "tokens.revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TokenId",
+              "description": "The token to delete."
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete an API token; it stops working at once",
+        "tags": [
+          "tokens"
+        ],
+        "x-bizkit-access": "workspace:admin",
+        "x-bizkit-module": "core"
       }
     }
   }

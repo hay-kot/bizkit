@@ -8,6 +8,7 @@ use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetReques
 use tower_http::trace::TraceLayer;
 
 use super::Platform;
+use crate::auth::{authenticate, cross_origin_guard, routes as auth_routes};
 use crate::error::ApiError;
 use crate::module::{ModuleRoutes, PublicRoutes, Registration};
 use crate::ops::http::{self, MAX_BODY_BYTES};
@@ -43,10 +44,15 @@ fn nest_docs(nest: &str, docs: &serde_json::Value) -> serde_json::Value {
 
 /// The whole router. The JSON API and MCP carry the body limit; module and
 /// public routes set their own, since an ingest route has other needs.
+///
+/// Everything but the public routes sits behind the cross-origin guard and
+/// authentication. Public routes belong to third-party pages, so they see
+/// no cookies and no CSRF check. `extra_public` joins them.
 pub(super) fn build(
     platform: &Platform,
     authenticated: &[ModuleRoutes],
     public: &[PublicRoutes],
+    extra_public: Router,
 ) -> Router {
     let limit = RequestBodyLimitLayer::new(MAX_BODY_BYTES);
     let api = http::router(platform.registry_arc(), platform)
@@ -59,10 +65,15 @@ pub(super) fn build(
         .layer(middleware::from_fn(mcp::require_token))
         .layer(limit);
 
-    let mut app = api.merge(mcp).route("/healthz", get(|| async { "ok" }));
+    let mut protected = api.merge(mcp).merge(auth_routes::router(platform.clone()));
     for module_routes in authenticated {
-        app = app.nest(&module_routes.nest(), module_routes.router.clone());
+        protected = protected.nest(&module_routes.nest(), module_routes.router.clone());
     }
+    let protected = protected
+        .layer(middleware::from_fn_with_state(platform.clone(), authenticate))
+        .layer(middleware::from_fn(cross_origin_guard));
+
+    let mut app = protected.merge(extra_public).route("/healthz", get(|| async { "ok" }));
     for public_routes in public {
         app = app.merge(public_routes.mount(platform));
     }

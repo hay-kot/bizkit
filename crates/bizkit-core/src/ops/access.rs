@@ -5,7 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::ids::{TokenId, UserId, WorkspaceId};
+use crate::ids::{SessionId, TokenId, UserId, WorkspaceId};
 
 /// How much an operation needs. `Admin` implies `Write`, which implies `Read`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -180,6 +180,8 @@ pub struct UserPrincipal {
     pub user_id: UserId,
     /// Their normalized email.
     pub email: String,
+    /// The session the request signed in with.
+    pub session_id: SessionId,
 }
 
 /// An API token.
@@ -227,7 +229,11 @@ mod tests {
 
     #[test]
     fn principal_keys_name_the_kind() {
-        let user = Principal::User(UserPrincipal { user_id: UserId::new(), email: "a@b.c".into() });
+        let user = Principal::User(UserPrincipal {
+            user_id: UserId::new(),
+            email: "a@b.c".into(),
+            session_id: SessionId::new(),
+        });
         let token = Principal::Token(TokenPrincipal {
             token_id: TokenId::new(),
             workspace_id: WorkspaceId::new(),

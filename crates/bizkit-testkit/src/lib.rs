@@ -4,10 +4,12 @@
 
 mod mcp_client;
 mod seed;
+mod sign_in;
 mod spec_client;
 mod test_app;
 
 pub use crate::mcp_client::McpClient;
 pub use crate::seed::{SeededToken, SeededUser};
+pub use crate::sign_in::{SignedIn, location, path_of, session_cookie};
 pub use crate::spec_client::{ApiResponse, SpecChecker, SpecClient, Typed};
 pub use crate::test_app::{BASE_URL, TestApp, TestAppBuilder};

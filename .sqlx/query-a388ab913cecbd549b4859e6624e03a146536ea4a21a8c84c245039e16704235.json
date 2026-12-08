@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO users (id, google_sub, email, name, picture_url, hd, created_at, last_sign_in_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n           ON CONFLICT (google_sub) DO UPDATE SET\n             email = excluded.email, name = excluded.name, picture_url = excluded.picture_url,\n             hd = excluded.hd, last_sign_in_at = excluded.last_sign_in_at\n           RETURNING id AS \"id: UserId\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: UserId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a388ab913cecbd549b4859e6624e03a146536ea4a21a8c84c245039e16704235"
+}
