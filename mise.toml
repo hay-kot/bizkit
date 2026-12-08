@@ -77,3 +77,7 @@ run = [
     { task = "file-size" },
     { task = "gen:check" },
 ]
+
+[tasks.image]
+description = "Build the Docker image (bizkit:dev) from deploy/Dockerfile"
+run = "docker build -f deploy/Dockerfile -t bizkit:dev ."
