@@ -1,0 +1,184 @@
+import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
+import { expect, test } from '../../fixtures/test'
+
+const SIGN_IN_ERRORS = {
+  not_allowed: "That Google account can't sign in here.",
+  expired: 'That sign-in took too long or was already used.',
+  failed: 'Google sign-in failed.',
+  unavailable: "Sign-in isn't available right now.",
+}
+
+test.describe('signed out', () => {
+  test('the sign-in page is clean', async ({ page }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { name: 'Sign in to bizkit' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  for (const [code, words] of Object.entries(SIGN_IN_ERRORS)) {
+    test(`the sign-in page says what ?error=${code} means`, async ({ page }) => {
+      const errors = trackPageErrors(page)
+      await page.goto(`/sign-in?error=${code}`)
+      await expect(page.getByRole('alert')).toContainText(words)
+      await expectCleanPage(page, errors)
+    })
+  }
+
+  test('app pages send you to sign in and back', async ({ page }) => {
+    await page.goto('/account')
+    await expect(page).toHaveURL(/\/sign-in\?next=%2Faccount$/)
+  })
+
+  test('a link that is not an invite says so', async ({ page }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/invite/not-a-real-token')
+    await expect(page.getByRole('alert')).toContainText("This invite link doesn't work")
+    await expectCleanPage(page, errors)
+  })
+})
+
+test.describe('an invite link, signed out', () => {
+  test.use({ persona: 'team', as: 'none' })
+
+  test('shows the workspace and a way to sign in', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(new URL(world.invite.url).pathname)
+    await expect(page.getByText(world.workspace.name)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Sign in with Google to join' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+})
+
+test.describe('as an admin', () => {
+  test.use({ persona: 'team' })
+
+  test('the workspace list is clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: world.workspace.name })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the new workspace dialog is clean', async ({ page }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/?new=1')
+    await expect(page.getByRole('dialog', { name: 'New workspace' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the account page is clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/account')
+    await expect(page.getByText(world.admin.email)).toBeVisible()
+    await expect(page.getByText('This device')).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('a workspace address lands on the first project page', async ({ page, world }) => {
+    await page.goto(`/w/${world.workspace.id}`)
+    await expect(page).toHaveURL(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
+  })
+
+  test('the projects page is clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/projects`)
+    await expect(page.getByRole('link', { name: world.project.name })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the secrets page is clean, empty and with a dialog open', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
+    await expect(page.getByRole('heading', { name: 'No secrets yet' })).toBeVisible()
+    await expectCleanPage(page, errors)
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets?new=1`)
+    await expect(page.getByRole('dialog', { name: 'Set secret' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  for (const tab of ['general', 'members', 'invites', 'tokens', 'features']) {
+    test(`the settings ${tab} section is clean`, async ({ page, world }) => {
+      const errors = trackPageErrors(page)
+      await page.goto(`/w/${world.workspace.id}/settings?tab=${tab}`)
+      await expect(page.getByRole('tab', { selected: true })).toBeVisible()
+      await expect(page.getByRole('tabpanel').locator('.skeleton')).toHaveCount(0)
+      await expectCleanPage(page, errors)
+    })
+  }
+
+  test('the new token dialog opens from the palette link', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/settings?tab=tokens&new=1`)
+    await expect(page.getByRole('dialog', { name: 'New API token' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the command palette is clean and lists the create actions', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/projects`)
+    await page.getByRole('button', { name: /^Search/ }).click()
+    const palette = page.getByRole('dialog', { name: 'Search' })
+    await expect(palette.getByRole('option', { name: /New project/ })).toBeVisible()
+    await expect(palette.getByRole('option', { name: /New token/ })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the dialogs that show a secret once are clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/settings?tab=tokens`)
+    await page.getByRole('button', { name: 'New token' }).first().click()
+    await page.getByRole('dialog').getByLabel('name').fill('ci')
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await expect(page.getByRole('dialog', { name: 'Your new token' })).toBeVisible()
+    await expectCleanPage(page, errors)
+    await page.getByRole('button', { name: 'Done' }).click()
+
+    await page.goto(`/w/${world.workspace.id}/settings?tab=invites`)
+    await page.getByRole('button', { name: 'New invite link' }).first().click()
+    await page.getByRole('button', { name: 'Create link' }).click()
+    await expect(page.getByRole('dialog', { name: 'Invite link' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('a page that does not exist is clean', async ({ page }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/nothing/here')
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+})
+
+test.describe('as a member', () => {
+  test.use({ persona: 'team', as: 'member' })
+
+  test('the workspace list is clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: world.workspace.name })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the projects page has no delete button', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/projects`)
+    await expect(page.getByRole('button', { name: `Rename ${world.project.name}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Delete ${world.project.name}` })).toHaveCount(0)
+    await expectCleanPage(page, errors)
+  })
+
+  test('the secrets page is clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
+    await expect(page.getByRole('heading', { name: 'No secrets yet' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('settings says it is for admins', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    await page.goto(`/w/${world.workspace.id}/settings`)
+    await expect(page.getByRole('heading', { name: 'Only admins can open settings' })).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveCount(0)
+    await expectCleanPage(page, errors)
+  })
+})

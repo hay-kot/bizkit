@@ -100,8 +100,17 @@ depends = ["web:install"]
 dir = "web"
 run = "bun run check"
 
+[tasks."e2e:check"]
+description = "Type-check the Playwright suite"
+dir = "e2e"
+run = ["bun install --frozen-lockfile", "bun run check"]
+
+[tasks."test:e2e"]
+description = "Run the Playwright end-to-end tests against a fresh server (flags go after --)"
+run = "scripts/test-e2e.sh"
+
 [tasks.check]
-description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen, web)"
+description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen, web, e2e types)"
 run = [
     { task = "fmt:check" },
     { task = "lint" },
@@ -114,6 +123,7 @@ run = [
     { task = "db:check" },
     { task = "gen:check" },
     { task = "web:check" },
+    { task = "e2e:check" },
 ]
 
 [tasks.image]
