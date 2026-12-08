@@ -1,0 +1,29 @@
+[package]
+name = "bizkit-testkit"
+description = "Test harness for bizkit: a test app, a spec-checking client and seed helpers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum-test.workspace = true
+bizkit-core = { workspace = true, features = ["test-hooks"] }
+http.workspace = true
+jsonschema.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -5,6 +5,7 @@
 //! Feature modules implement [`Module`] and pass to [`App::build`].
 
 mod app;
+pub mod auth;
 pub mod config;
 mod core_module;
 pub mod db;

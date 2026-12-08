@@ -8,9 +8,6 @@ typos = "1.52.2"
 
 [env]
 LOG_LEVEL = "debug"
-# sqlx query macros read the committed `.sqlx/` data, so builds never need a
-# live database. `mise run db:prepare` refreshes it after a query changes.
-SQLX_OFFLINE = "true"
 
 [tasks.run]
 description = "Run the main application"
@@ -56,6 +53,14 @@ run = "typos"
 description = "Fail on Rust files over 600 lines before their tests"
 run = "scripts/file-size.sh"
 
+[tasks."db:prepare"]
+description = "Refresh the committed sqlx query data in .sqlx/"
+run = "scripts/sqlx-db.sh prepare"
+
+[tasks."db:check"]
+description = "Check that .sqlx/ matches the queries in the code"
+run = "scripts/sqlx-db.sh check"
+
 [tasks.gen]
 description = "Regenerate openapi.json from the registered operations"
 run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi > openapi.json"
@@ -65,7 +70,7 @@ description = "Fail when openapi.json is out of date"
 run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi | diff -u openapi.json - || { echo 'openapi.json is stale: run mise run gen' >&2; exit 1; }"
 
 [tasks.check]
-description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, gen)"
+description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen)"
 run = [
     { task = "fmt:check" },
     { task = "lint" },
@@ -75,6 +80,7 @@ run = [
     { task = "tidy" },
     { task = "typos" },
     { task = "file-size" },
+    { task = "db:check" },
     { task = "gen:check" },
 ]
 

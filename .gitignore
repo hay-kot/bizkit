@@ -4,3 +4,4 @@ node_modules
 *.tsbuildinfo
 /e2e/test-results
 /e2e/playwright-report
+*.pending-snap

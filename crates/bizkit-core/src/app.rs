@@ -6,13 +6,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context as _, bail};
-use sqlx::migrate::Migrator;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::Config;
 use crate::db::{Db, Owned};
 use crate::module::{Module, Registration, register_all};
-use crate::ops::{AccessLookup, NoTenancy, Registry};
+use crate::ops::{AccessLookup, Registry, SqlAccess};
 use crate::time::{Clock, SystemClock, UnixMillis};
 
 /// A compiled-in module, as the feature list shows it.
@@ -102,18 +101,18 @@ impl Platform {
 }
 
 /// What a caller may swap when it builds the app. The defaults are the real
-/// clock and no tenancy.
+/// clock and tenancy read from the database.
 #[derive(Debug, Clone)]
 pub struct AppOptions {
     /// The clock the platform reads.
     pub clock: Arc<dyn Clock>,
-    /// The answers authorization asks of tenancy.
-    pub access: Arc<dyn AccessLookup>,
+    /// The answers authorization asks of tenancy. `None` reads the database.
+    pub access: Option<Arc<dyn AccessLookup>>,
 }
 
 impl Default for AppOptions {
     fn default() -> Self {
-        Self { clock: Arc::new(SystemClock), access: Arc::new(NoTenancy) }
+        Self { clock: Arc::new(SystemClock), access: None }
     }
 }
 
@@ -130,7 +129,7 @@ pub struct App {
 /// Core's migrations, then each module's.
 #[must_use]
 pub fn migrators(modules: &[Box<dyn Module>]) -> Vec<Owned> {
-    let mut migrators = vec![Owned::new("core", Migrator::DEFAULT)];
+    let mut migrators = vec![Owned::new("core", sqlx::migrate!())];
     migrators.extend(
         modules
             .iter()
@@ -183,12 +182,13 @@ impl App {
             .iter()
             .map(|module| ModuleInfo { name: module.name(), description: module.describe() })
             .collect();
+        let access = options.access.unwrap_or_else(|| Arc::new(SqlAccess::new(db.clone())));
         let platform = Platform(Arc::new(PlatformInner {
             config,
             db,
             clock: options.clock,
             registry: Arc::new(registry),
-            access: options.access,
+            access,
             modules: infos,
             shutdown: CancellationToken::new(),
         }));

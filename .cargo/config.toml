@@ -1,0 +1,6 @@
+# sqlx query macros read the committed `.sqlx/` data, so builds never need a
+# live database. `mise run db:prepare` refreshes it after a query changes.
+# It lives here, not in mise.toml, because mise's cargo shim would override
+# the `SQLX_OFFLINE=false` that scripts/sqlx-db.sh sets.
+[env]
+SQLX_OFFLINE = { value = "true", force = false }

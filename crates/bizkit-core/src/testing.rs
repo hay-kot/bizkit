@@ -19,7 +19,7 @@ use crate::error::ApiError;
 use crate::ids::{ProjectId, TokenId, UserId, WorkspaceId};
 use crate::module::{Module, ModuleContext, PublicOwner, PublicResolver, PublicTarget};
 use crate::ops::{
-    Access, FakeAccess, Level, Method, OpCtx, Operation, Principal, Role, TokenLevel,
+    Access, AccessLookup, FakeAccess, Level, Method, OpCtx, Operation, Principal, Role, TokenLevel,
     TokenPrincipal, UserPrincipal,
 };
 use crate::time::FakeClock;
@@ -210,9 +210,10 @@ impl World {
         access.add_member(workspace, MEMBER_USER, Role::Member);
         let config = Config { data_dir: dir.path().to_path_buf(), ..Config::default() };
         let module = Widgets { keys: Arc::new(Keys { workspace, project }) };
+        let shared_access: Arc<dyn AccessLookup> = Arc::<FakeAccess>::clone(&access);
         let options = AppOptions {
             clock: Arc::new(FakeClock::new(crate::time::UnixMillis(1_700_000_000_000))),
-            access: Arc::<FakeAccess>::clone(&access),
+            access: Some(shared_access),
         };
         let app = App::build(config, vec![Box::new(module)], options).await.unwrap();
         let router = app.router.layer(middleware::from_fn_with_state(workspace, inject_principal));

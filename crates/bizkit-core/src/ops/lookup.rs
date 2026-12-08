@@ -1,4 +1,4 @@
-//! The data authorization needs from tenancy, which a later milestone owns.
+//! The data authorization needs from tenancy.
 
 use std::fmt;
 
@@ -8,8 +8,8 @@ use super::Role;
 use crate::ids::{ProjectId, UserId, WorkspaceId};
 
 /// Answers the questions the registry asks before it runs a workspace or
-/// project operation. Tenancy implements it over the database; until then
-/// [`NoTenancy`] stands in.
+/// project operation. [`SqlAccess`](super::SqlAccess) answers from the
+/// database; [`FakeAccess`] lets unit tests set the answers.
 pub trait AccessLookup: Send + Sync + fmt::Debug + 'static {
     /// The user's role in the workspace, or `None` for a non-member.
     fn role_of(
@@ -31,37 +31,6 @@ pub trait AccessLookup: Send + Sync + fmt::Debug + 'static {
         workspace_id: WorkspaceId,
         module: &str,
     ) -> BoxFuture<'_, anyhow::Result<bool>>;
-}
-
-/// No memberships, no projects and every feature on: what an app knows
-/// before tenancy exists.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoTenancy;
-
-impl AccessLookup for NoTenancy {
-    fn role_of(
-        &self,
-        _workspace_id: WorkspaceId,
-        _user_id: UserId,
-    ) -> BoxFuture<'_, anyhow::Result<Option<Role>>> {
-        Box::pin(async { Ok(None) })
-    }
-
-    fn project_in_workspace(
-        &self,
-        _project_id: ProjectId,
-        _workspace_id: WorkspaceId,
-    ) -> BoxFuture<'_, anyhow::Result<bool>> {
-        Box::pin(async { Ok(false) })
-    }
-
-    fn feature_enabled(
-        &self,
-        _workspace_id: WorkspaceId,
-        _module: &str,
-    ) -> BoxFuture<'_, anyhow::Result<bool>> {
-        Box::pin(async { Ok(true) })
-    }
 }
 
 #[cfg(any(test, feature = "test-hooks"))]
@@ -146,14 +115,6 @@ mod fake {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn no_tenancy_knows_nobody_and_turns_everything_on() {
-        let (workspace, user, project) = (WorkspaceId::new(), UserId::new(), ProjectId::new());
-        assert_eq!(NoTenancy.role_of(workspace, user).await.unwrap(), None, "no members");
-        assert!(!NoTenancy.project_in_workspace(project, workspace).await.unwrap(), "no projects");
-        assert!(NoTenancy.feature_enabled(workspace, "forms").await.unwrap(), "features on");
-    }
 
     #[tokio::test]
     async fn the_fake_follows_what_tests_tell_it() {

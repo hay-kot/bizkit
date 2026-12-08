@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM workspace_disabled_features WHERE workspace_id = ? AND feature = ?) AS \"disabled: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "disabled: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dc71a798f6dab8556b97f61af8169eccf2f592f8b57902ffe5322a2cf875a33c"
+}
