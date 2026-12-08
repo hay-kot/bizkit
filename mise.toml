@@ -1,0 +1,70 @@
+# Rust itself comes from rustup, pinned by rust-toolchain.toml.
+[tools]
+cargo-deny = "0.22.0"
+cargo-insta = "1.49.0"
+"cargo:sqlx-cli" = { version = "0.9.0", default-features = "false", features = "sqlite,completions", locked = "true" }
+"github:Boshen/cargo-shear" = "1.14.1"
+typos = "1.52.2"
+
+[env]
+LOG_LEVEL = "debug"
+# sqlx query macros read the committed `.sqlx/` data, so builds never need a
+# live database. `mise run db:prepare` refreshes it after a query changes.
+SQLX_OFFLINE = "true"
+
+[tasks.run]
+description = "Run the main application"
+run = "cargo run -p bizkit --"
+
+[tasks.test]
+description = "Run all tests"
+run = "cargo test --locked --workspace --all-features"
+
+[tasks.fmt]
+description = "Format code"
+run = "cargo fmt --all"
+
+[tasks."fmt:check"]
+description = "Check formatting"
+run = "cargo fmt --all --check"
+
+[tasks.lint]
+description = "Run clippy with warnings as errors, with and without test hooks"
+run = [
+    "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+    "cargo clippy --locked --workspace --all-targets -- -D warnings",
+]
+
+[tasks.docs]
+description = "Build docs with warnings as errors"
+env = { RUSTDOCFLAGS = "-D warnings" }
+run = "cargo doc --locked --workspace --all-features --no-deps --document-private-items"
+
+[tasks.deny]
+description = "Check dependencies for advisories, licenses and sources"
+run = "cargo deny --locked check"
+
+[tasks.tidy]
+description = "Find unused dependencies"
+run = "cargo shear"
+
+[tasks.typos]
+description = "Check spelling"
+run = "typos"
+
+[tasks."file-size"]
+description = "Fail on Rust files over 600 lines before their tests"
+run = "scripts/file-size.sh"
+
+[tasks.check]
+description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size)"
+run = [
+    { task = "fmt:check" },
+    { task = "lint" },
+    { task = "test" },
+    { task = "docs" },
+    { task = "deny" },
+    { task = "tidy" },
+    { task = "typos" },
+    { task = "file-size" },
+]

@@ -1,0 +1,12 @@
+[files]
+extend-exclude = [
+  "target",
+  "dist",
+  ".sqlx",
+  "openapi.json",
+  "web/src/api/schema.d.ts",
+  "node_modules",
+  "bun.lock",
+  "Cargo.lock",
+  "mise.lock",
+]
