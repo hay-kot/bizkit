@@ -19,7 +19,35 @@ publish = false
 # no release-age gate, so the exact pins (`=`) hold back releases that are
 # newer than that. The pins come from bizkit main, where they passed the gate.
 [workspace.dependencies]
+bizkit-core = { path = "crates/bizkit-core" }
+
+anyhow = "1.0.104"
+assert_cmd = "2"
+axum = { version = "0.8.9", features = ["macros"] }
+axum-test = "21.1.0"
 clap = { version = "4", features = ["derive", "env", "string", "wrap_help"] }
+futures = "0.3.34"
+http = "1.5.0"
+insta = { version = "1.49.0", features = ["filters", "json", "redactions"] }
+predicates = "3"
+proptest = "1.12.0"
+rmcp = { version = "=3.10.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde-saphyr = "2"
+serde_json = "1.0.154"
+serde_path_to_error = "0.1.20"
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "macros", "migrate", "json", "uuid"] }
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+time = { version = "0.3.55", features = ["formatting", "parsing"] }
+tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = "0.7.20"
+tower-http = { version = "0.7.1", features = ["limit", "request-id", "trace", "util"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3"
+url = { version = "=2.5.9", features = ["serde"] }
+utoipa = { version = "6.0.0", features = ["uuid", "openapi_extensions", "preserve_order"] }
+uuid = { version = "=1.29.2", features = ["v7", "serde"] }
 
 [profile.release]
 codegen-units = 1

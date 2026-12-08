@@ -1,0 +1,236 @@
+//! The config file: one YAML document, read once at startup.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::io::ErrorKind;
+use std::net::{IpAddr, SocketAddr};
+use std::path::{Path, PathBuf};
+
+use anyhow::Context as _;
+use serde::Deserialize;
+use url::{Host, Url};
+
+/// Server settings. Command-line flags override `listen` and `data_dir`
+/// before [`crate::App::build`] sees them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    /// The address to listen on. Default `127.0.0.1:8080`.
+    pub listen: SocketAddr,
+    /// The URL users reach the server at, for links and the CSRF origin
+    /// check. Without it, links use the address the server bound.
+    pub public_url: Option<Url>,
+    /// Where the database and other files live. Default `./data`.
+    pub data_dir: PathBuf,
+    /// Networks whose `X-Forwarded-For` header is trusted, as CIDR strings
+    /// such as `10.0.0.0/8`, or bare addresses.
+    pub trusted_proxies: Vec<String>,
+    /// The name of the environment variable that holds the instance secrets
+    /// key. Nothing reads it yet.
+    pub secrets_key_env: String,
+    /// Each module's own section, keyed by module name. A module parses its
+    /// section itself, so unknown keys inside it are the module's to reject.
+    pub modules: BTreeMap<String, serde_json::Value>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            listen: SocketAddr::from(([127, 0, 0, 1], 8080)),
+            public_url: None,
+            data_dir: PathBuf::from("./data"),
+            trusted_proxies: Vec::new(),
+            secrets_key_env: "BIZKIT_SECRETS_KEY".to_owned(),
+            modules: BTreeMap::new(),
+        }
+    }
+}
+
+/// Every problem [`Config::validate`] found.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub struct ConfigErrors(pub Vec<String>);
+
+impl fmt::Display for ConfigErrors {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid config: {}", self.0.join("; "))
+    }
+}
+
+impl Config {
+    /// Parses a YAML document and validates it. An empty document gives the
+    /// defaults, so `/dev/null` works as a config file.
+    ///
+    /// # Errors
+    ///
+    /// When the YAML doesn't parse, names an unknown key, or fails [`Config::validate`].
+    pub fn from_yaml(text: &str) -> anyhow::Result<Self> {
+        let config: Self = if text.trim().is_empty() {
+            Self::default()
+        } else {
+            serde_saphyr::from_str(text).context("parsing the config")?
+        };
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Reads the config file at `path`. A file that doesn't exist gives the
+    /// defaults.
+    ///
+    /// # Errors
+    ///
+    /// When the file exists but can't be read, or its content is invalid.
+    pub fn read(path: &Path) -> anyhow::Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => {
+                Self::from_yaml(&text).with_context(|| format!("config {}", path.display()))
+            }
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(err).with_context(|| format!("reading config {}", path.display())),
+        }
+    }
+
+    /// Checks the whole config and reports every problem at once.
+    ///
+    /// # Errors
+    ///
+    /// Every problem found.
+    pub fn validate(&self) -> Result<(), ConfigErrors> {
+        let mut errors = Vec::new();
+        if let Some(public_url) = &self.public_url {
+            check_public_url(public_url, &mut errors);
+        }
+        for entry in &self.trusted_proxies {
+            if let Err(reason) = parse_cidr(entry) {
+                errors.push(format!("trusted_proxies entry {entry:?}: {reason}"));
+            }
+        }
+        if self.secrets_key_env.trim().is_empty() {
+            errors.push("secrets_key_env must not be empty".to_owned());
+        }
+        if errors.is_empty() { Ok(()) } else { Err(ConfigErrors(errors)) }
+    }
+}
+
+fn check_public_url(url: &Url, errors: &mut Vec<String>) {
+    match url.scheme() {
+        "https" => {}
+        "http" if is_loopback(url) => {}
+        "http" => {
+            errors.push(format!("public_url {url} must use https unless the host is loopback"));
+        }
+        other => errors.push(format!("public_url scheme {other} must be http or https")),
+    }
+}
+
+fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Domain(domain)) => domain == "localhost",
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
+
+/// Parses `address/prefix` or a bare address into the address and prefix length.
+fn parse_cidr(text: &str) -> Result<(IpAddr, u8), String> {
+    let (address, prefix) = match text.split_once('/') {
+        Some((address, prefix)) => (address, Some(prefix)),
+        None => (text, None),
+    };
+    let address: IpAddr = address.parse().map_err(|_| "not an IP address".to_owned())?;
+    let max: u8 = if address.is_ipv4() { 32 } else { 128 };
+    let prefix = match prefix {
+        None => max,
+        Some(prefix) => prefix
+            .parse::<u8>()
+            .ok()
+            .filter(|p| *p <= max)
+            .ok_or_else(|| format!("the prefix length must be a number from 0 to {max}"))?,
+    };
+    Ok((address, prefix))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_document_gives_the_defaults() {
+        let config = Config::from_yaml("").unwrap();
+        assert_eq!(config, Config::default(), "defaults");
+        assert_eq!(config.listen.to_string(), "127.0.0.1:8080", "listen");
+        assert_eq!(config.data_dir, PathBuf::from("./data"), "data_dir");
+        assert_eq!(config.secrets_key_env, "BIZKIT_SECRETS_KEY", "secrets_key_env");
+    }
+
+    #[test]
+    fn reads_every_key() {
+        let config = Config::from_yaml(
+            "listen: 0.0.0.0:9000\n\
+             public_url: https://bizkit.example.com\n\
+             data_dir: /var/lib/bizkit\n\
+             trusted_proxies: [10.0.0.0/8, 2001:db8::/32, 192.0.2.1]\n\
+             secrets_key_env: MY_KEY\n\
+             modules:\n  forms:\n    max_fields: 12\n    nested: {a: [1, 2], b: true}\n",
+        )
+        .unwrap();
+        assert_eq!(config.listen.port(), 9000, "listen");
+        assert_eq!(config.trusted_proxies.len(), 3, "proxies");
+        assert_eq!(
+            config.modules["forms"],
+            serde_json::json!({"max_fields": 12, "nested": {"a": [1, 2], "b": true}}),
+            "module section as JSON"
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_keys() {
+        assert!(Config::from_yaml("not_a_setting: true\n").is_err(), "unknown key");
+    }
+
+    #[test]
+    fn reports_every_problem_at_once() {
+        let err = Config::from_yaml(
+            "public_url: http://example.com\ntrusted_proxies: [nope, 10.0.0.0/40]\nsecrets_key_env: ''\n",
+        )
+        .unwrap_err();
+        insta::assert_snapshot!(format!("{err:#}"), @"invalid config: public_url http://example.com/ must use https unless the host is loopback; trusted_proxies entry \"nope\": not an IP address; trusted_proxies entry \"10.0.0.0/40\": the prefix length must be a number from 0 to 32; secrets_key_env must not be empty");
+    }
+
+    #[test]
+    fn plain_http_is_fine_on_loopback() {
+        assert!(Config::from_yaml("public_url: http://localhost:5173\n").is_ok(), "localhost");
+        assert!(Config::from_yaml("public_url: http://127.0.0.1:8080\n").is_ok(), "loopback ip");
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config::read(&dir.path().join("missing.yaml")).unwrap();
+        assert_eq!(config, Config::default(), "missing file");
+    }
+
+    #[test]
+    fn dev_null_gives_the_defaults() {
+        assert_eq!(Config::read(Path::new("/dev/null")).unwrap(), Config::default(), "/dev/null");
+    }
+
+    #[test]
+    fn a_file_is_read_and_named_in_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        std::fs::write(&path, "listen: 127.0.0.1:1\n").unwrap();
+        assert_eq!(Config::read(&path).unwrap().listen.port(), 1, "read");
+        std::fs::write(&path, "bogus: 1\n").unwrap();
+        let err = format!("{:#}", Config::read(&path).unwrap_err());
+        assert!(err.contains("config.yaml"), "the path is in the error: {err}");
+    }
+
+    #[test]
+    fn cidr_prefixes_are_checked() {
+        assert_eq!(parse_cidr("10.0.0.0/8"), Ok(("10.0.0.0".parse().unwrap(), 8)), "v4");
+        assert_eq!(parse_cidr("::1"), Ok(("::1".parse().unwrap(), 128)), "bare v6");
+        assert!(parse_cidr("::1/129").is_err(), "v6 prefix too long");
+        assert!(parse_cidr("1.2.3.4/x").is_err(), "not a number");
+    }
+}

@@ -1,0 +1,24 @@
+{"run_id":"1796768984-747794000","line":75,"new":{"module_name":"bizkit_core__app__tests","snapshot_name":"write_operations_by_caller","metadata":{"source":"crates/bizkit-core/src/app/tests.rs","assertion_line":75,"expression":"statuses.join(\" \")"},"snapshot":"admin=201 Created member=201 Created stranger=404 Not Found read=403 Forbidden write=201 Created other=404 Not Found anonymous=401 Unauthorized"},"old":{"module_name":"bizkit_core__app__tests","metadata":{},"snapshot":"admin=201 member=201 stranger=404 read=403 write=201 other=404 anonymous=401"}}
+{"run_id":"1796768984-747794000","line":64,"new":{"module_name":"bizkit_core__app__tests","snapshot_name":"read_operations_by_caller","metadata":{"source":"crates/bizkit-core/src/app/tests.rs","assertion_line":64,"expression":"statuses.join(\" \")"},"snapshot":"admin=200 OK member=200 OK stranger=404 Not Found read=200 OK write=200 OK other=404 Not Found anonymous=401 Unauthorized"},"old":{"module_name":"bizkit_core__app__tests","metadata":{},"snapshot":"admin=200 member=200 stranger=404 read=200 write=200 other=404 anonymous=401"}}
+{"run_id":"1796768989-124252000","line":75,"new":{"module_name":"bizkit_core__app__tests","snapshot_name":"write_operations_by_caller","metadata":{"source":"crates/bizkit-core/src/app/tests.rs","assertion_line":75,"expression":"statuses.join(\" \")"},"snapshot":"admin=201 Created member=201 Created stranger=404 Not Found read=403 Forbidden write=201 Created other=404 Not Found anonymous=401 Unauthorized"},"old":{"module_name":"bizkit_core__app__tests","metadata":{},"snapshot":"admin=201 member=201 stranger=404 read=403 write=201 other=404 anonymous=401"}}
+{"run_id":"1796768989-124252000","line":64,"new":{"module_name":"bizkit_core__app__tests","snapshot_name":"read_operations_by_caller","metadata":{"source":"crates/bizkit-core/src/app/tests.rs","assertion_line":64,"expression":"statuses.join(\" \")"},"snapshot":"admin=200 OK member=200 OK stranger=404 Not Found read=200 OK write=200 OK other=404 Not Found anonymous=401 Unauthorized"},"old":{"module_name":"bizkit_core__app__tests","metadata":{},"snapshot":"admin=200 member=200 stranger=404 read=200 write=200 other=404 anonymous=401"}}
+{"run_id":"1796769001-405772000","line":178,"new":null,"old":null}
+{"run_id":"1796769001-405772000","line":189,"new":null,"old":null}
+{"run_id":"1796769001-405772000","line":64,"new":null,"old":null}
+{"run_id":"1796769001-405772000","line":75,"new":null,"old":null}
+{"run_id":"1796769031-356461000","line":189,"new":null,"old":null}
+{"run_id":"1796769031-356461000","line":178,"new":null,"old":null}
+{"run_id":"1796769031-356461000","line":75,"new":null,"old":null}
+{"run_id":"1796769031-356461000","line":64,"new":null,"old":null}
+{"run_id":"1796769269-509081000","line":77,"new":null,"old":null}
+{"run_id":"1796769269-509081000","line":200,"new":null,"old":null}
+{"run_id":"1796769269-509081000","line":184,"new":null,"old":null}
+{"run_id":"1796769269-509081000","line":63,"new":null,"old":null}
+{"run_id":"1796769287-575541000","line":63,"new":null,"old":null}
+{"run_id":"1796769287-575541000","line":77,"new":null,"old":null}
+{"run_id":"1796769287-575541000","line":184,"new":null,"old":null}
+{"run_id":"1796769287-575541000","line":200,"new":null,"old":null}
+{"run_id":"1796769337-164137000","line":200,"new":null,"old":null}
+{"run_id":"1796769337-164137000","line":77,"new":null,"old":null}
+{"run_id":"1796769337-164137000","line":184,"new":null,"old":null}
+{"run_id":"1796769337-164137000","line":63,"new":null,"old":null}

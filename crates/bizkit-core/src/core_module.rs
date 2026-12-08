@@ -1,0 +1,61 @@
+//! Core's own registration: the operations no module owns.
+
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::error::ApiError;
+use crate::module::{Module, ModuleContext};
+use crate::ops::{Access, Method, NoInput, OpCtx, Operation};
+
+/// Core, registered ahead of every module.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CoreModule;
+
+impl Module for CoreModule {
+    fn name(&self) -> &'static str {
+        "core"
+    }
+
+    fn describe(&self) -> &'static str {
+        "The platform itself"
+    }
+
+    fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
+        cx.op(MetaGet)
+    }
+}
+
+/// What `meta.get` answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Meta {
+    /// The server version.
+    pub version: String,
+    /// The compiled-in modules, in registration order.
+    pub modules: Vec<String>,
+}
+
+/// `GET /meta`: the version and module list, so clients and the web app can
+/// tell what this server is.
+struct MetaGet;
+
+impl Operation for MetaGet {
+    type Input = NoInput;
+    type Output = Meta;
+    const ID: &'static str = "meta.get";
+    const METHOD: Method = Method::Get;
+    const PATH: &'static str = "/meta";
+    const ACCESS: Access = Access::Public;
+    const SUMMARY: &'static str = "Get the server version and compiled-in modules";
+    const TAGS: &'static [&'static str] = &["meta"];
+
+    fn call(
+        &self,
+        cx: OpCtx,
+        _input: NoInput,
+    ) -> impl Future<Output = Result<Meta, ApiError>> + Send {
+        std::future::ready(Ok(Meta {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            modules: cx.platform().modules().iter().map(|m| m.name.to_owned()).collect(),
+        }))
+    }
+}

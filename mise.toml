@@ -56,8 +56,16 @@ run = "typos"
 description = "Fail on Rust files over 600 lines before their tests"
 run = "scripts/file-size.sh"
 
+[tasks.gen]
+description = "Regenerate openapi.json from the registered operations"
+run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi > openapi.json"
+
+[tasks."gen:check"]
+description = "Fail when openapi.json is out of date"
+run = "CONFIG_FILE=/dev/null cargo run --locked -q -p bizkit -- openapi | diff -u openapi.json - || { echo 'openapi.json is stale: run mise run gen' >&2; exit 1; }"
+
 [tasks.check]
-description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size)"
+description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, gen)"
 run = [
     { task = "fmt:check" },
     { task = "lint" },
@@ -67,4 +75,5 @@ run = [
     { task = "tidy" },
     { task = "typos" },
     { task = "file-size" },
+    { task = "gen:check" },
 ]
