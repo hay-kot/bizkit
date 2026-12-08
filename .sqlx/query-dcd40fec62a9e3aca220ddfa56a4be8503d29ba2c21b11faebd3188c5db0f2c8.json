@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id: TokenId\", t.workspace_id AS \"workspace_id: WorkspaceId\",\n                  t.level, t.expires_at AS \"expires_at?: UnixMillis\",\n                  t.last_used_at AS \"last_used_at?: UnixMillis\"\n           FROM api_tokens t JOIN workspaces w ON w.id = t.workspace_id\n           WHERE t.secret_hash = ?",
+  "query": "-- unscoped: a bearer secret is the only key; the workspace is read from the row\n           SELECT t.id AS \"id: TokenId\", t.workspace_id AS \"workspace_id: WorkspaceId\",\n                  t.level, t.expires_at AS \"expires_at?: UnixMillis\",\n                  t.last_used_at AS \"last_used_at?: UnixMillis\"\n           FROM api_tokens t JOIN workspaces w ON w.id = t.workspace_id\n           WHERE t.secret_hash = ?",
   "describe": {
     "columns": [
       {
@@ -70,5 +70,5 @@
       true
     ]
   },
-  "hash": "4f5722d5c1996fc6567af1c65ee337b3bd0ba66da37c0c0feedbf0a5f8f4df7a"
+  "hash": "dcd40fec62a9e3aca220ddfa56a4be8503d29ba2c21b11faebd3188c5db0f2c8"
 }

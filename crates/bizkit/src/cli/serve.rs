@@ -33,7 +33,7 @@ pub(crate) fn run(args: &Args, ctx: &Context, out: &mut impl Write) -> anyhow::R
             tracing::info!("shutting down");
             signal.cancel();
         });
-        let server = Server::start(args, ctx).await?;
+        let server = Server::start(args, ctx, AppOptions::default()).await?;
         server.serve(out, shutdown).await
     })
 }
@@ -68,7 +68,11 @@ pub(crate) struct Server {
 impl Server {
     /// Binds the listen address and builds the app. The flags win over the
     /// config file.
-    pub(crate) async fn start(args: &Args, ctx: &Context) -> anyhow::Result<Self> {
+    pub(crate) async fn start(
+        args: &Args,
+        ctx: &Context,
+        options: AppOptions,
+    ) -> anyhow::Result<Self> {
         let mut config = ctx.config()?;
         if let Some(listen) = args.listen {
             config.listen = listen;
@@ -79,7 +83,7 @@ impl Server {
         let listener = TcpListener::bind(config.listen)
             .await
             .with_context(|| format!("binding {}", config.listen))?;
-        let app = App::build(config, modules(), AppOptions::default()).await?;
+        let app = App::build(config, modules(), options).await?;
         Ok(Self { app, listener })
     }
 
@@ -120,6 +124,13 @@ mod tests {
     use super::*;
     use crate::cli::healthcheck::get;
 
+    fn test_options() -> AppOptions {
+        AppOptions {
+            secrets_key: Some(bizkit_core::secrets::SecretKey::generate()),
+            ..AppOptions::default()
+        }
+    }
+
     fn ephemeral_args(dir: &tempfile::TempDir) -> Args {
         Args {
             listen: Some("127.0.0.1:0".parse().unwrap()),
@@ -130,7 +141,9 @@ mod tests {
     #[tokio::test]
     async fn serves_the_api_and_health_check_until_cancelled() {
         let dir = tempfile::tempdir().unwrap();
-        let server = Server::start(&ephemeral_args(&dir), &Context::default()).await.unwrap();
+        let server = Server::start(&ephemeral_args(&dir), &Context::default(), test_options())
+            .await
+            .unwrap();
         let addr = server.addr().unwrap();
         let shutdown = CancellationToken::new();
         let task = tokio::spawn({
@@ -166,10 +179,12 @@ mod tests {
     #[tokio::test]
     async fn a_bound_address_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
-        let first = Server::start(&ephemeral_args(&dir), &Context::default()).await.unwrap();
+        let first = Server::start(&ephemeral_args(&dir), &Context::default(), test_options())
+            .await
+            .unwrap();
         let taken =
             Args { listen: Some(first.addr().unwrap()), data_dir: Some(dir.path().to_path_buf()) };
-        let err = Server::start(&taken, &Context::default()).await.unwrap_err();
+        let err = Server::start(&taken, &Context::default(), test_options()).await.unwrap_err();
         assert!(format!("{err:#}").starts_with("binding 127.0.0.1:"), "{err:#}");
     }
 
@@ -184,12 +199,12 @@ mod tests {
         )
         .unwrap();
         let ctx = Context::new(Some(config_path));
-        let _server = Server::start(&Args::default(), &ctx).await.unwrap();
+        let _server = Server::start(&Args::default(), &ctx, test_options()).await.unwrap();
         assert!(from_file.join("bizkit.db").is_file(), "database in the configured dir");
 
         let flagged = dir.path().join("flagged");
         let args = Args { listen: None, data_dir: Some(flagged.clone()) };
-        let _other = Server::start(&args, &ctx).await.unwrap();
+        let _other = Server::start(&args, &ctx, test_options()).await.unwrap();
         assert!(flagged.join("bizkit.db").is_file(), "the flag wins");
     }
 }

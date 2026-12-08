@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO workspace_disabled_features (workspace_id, feature) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "045eac5779f84a3b48ffbe7bf1217e86e5f10b481840ab16431546b470777dab"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sealed FROM project_secrets WHERE workspace_id = ? AND project_id = ? AND name = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sealed",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "project_secrets",
+            "name": "sealed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e6fd68865bd5ac04e990c603da9a9341a0c1e06e012058b112a64a7051601057"
+}

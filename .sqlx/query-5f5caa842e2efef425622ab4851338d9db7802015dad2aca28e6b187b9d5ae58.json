@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE invites SET uses = uses + 1\n         WHERE workspace_id = ? AND id = ? AND uses < max_uses\n           AND revoked_at IS NULL AND expires_at > ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "5f5caa842e2efef425622ab4851338d9db7802015dad2aca28e6b187b9d5ae58"
+}

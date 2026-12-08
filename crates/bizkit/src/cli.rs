@@ -1,5 +1,7 @@
 //! Command-line interface definition and the context commands share.
 
+#[cfg(feature = "test-hooks")]
+pub(crate) mod dev;
 pub(crate) mod healthcheck;
 pub(crate) mod openapi;
 pub(crate) mod serve;
@@ -46,6 +48,9 @@ pub(crate) enum Command {
     Openapi,
     /// Ask a running server whether it is healthy, for container health checks
     Healthcheck(healthcheck::Args),
+    /// Sample data for development and end-to-end tests
+    #[cfg(feature = "test-hooks")]
+    Dev(dev::Args),
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, ValueEnum)]

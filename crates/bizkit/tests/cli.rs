@@ -8,6 +8,9 @@ mod cli {
     use assert_cmd::Command;
     use predicates::str::contains;
 
+    /// 32 bytes in base64, for tests only.
+    const TEST_KEY: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+
     fn bin() -> Command {
         let mut cmd = Command::cargo_bin(env!("CARGO_PKG_NAME")).unwrap();
         cmd.env("CONFIG_FILE", "/dev/null");
@@ -67,6 +70,7 @@ mod cli {
         let mut child = StdCommand::new(assert_cmd::cargo::cargo_bin(env!("CARGO_PKG_NAME")))
             .env("CONFIG_FILE", "/dev/null")
             .env("NO_COLOR", "1")
+            .env("BIZKIT_SECRETS_KEY", TEST_KEY)
             .arg("serve")
             .args(["--listen", "127.0.0.1:0", "--data-dir"])
             .arg(dir.path())
@@ -84,5 +88,49 @@ mod cli {
         assert!(killed.success(), "kill sent SIGTERM");
         let status = child.wait().unwrap();
         assert!(status.success(), "a clean exit after SIGTERM, got {status}");
+    }
+
+    #[test]
+    fn serve_without_a_secrets_key_says_how_to_set_one() {
+        let dir = tempfile::tempdir().unwrap();
+        bin()
+            .env_remove("BIZKIT_SECRETS_KEY")
+            .args(["serve", "--listen", "127.0.0.1:0", "--data-dir"])
+            .arg(dir.path())
+            .assert()
+            .failure()
+            .stderr(contains("BIZKIT_SECRETS_KEY"))
+            .stderr(contains("openssl rand -base64 32"));
+    }
+
+    #[test]
+    fn serve_with_a_bad_secrets_key_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        bin()
+            .env("BIZKIT_SECRETS_KEY", "c2hvcnQ=")
+            .args(["serve", "--listen", "127.0.0.1:0", "--data-dir"])
+            .arg(dir.path())
+            .assert()
+            .failure()
+            .stderr(contains("must be 32"));
+    }
+
+    #[cfg(feature = "test-hooks")]
+    #[test]
+    fn dev_seed_prints_a_manifest_without_a_secrets_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = bin()
+            .env_remove("BIZKIT_SECRETS_KEY")
+            .args(["dev", "seed", "--persona", "team", "--ns", "e2e1", "--data-dir"])
+            .arg(dir.path())
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let manifest: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(manifest["ns"], "e2e1");
+        assert_eq!(manifest["admin"]["email"], "admin-e2e1@bizkit.test");
+        assert!(manifest["invite"]["url"].as_str().unwrap().starts_with("http://"));
     }
 }

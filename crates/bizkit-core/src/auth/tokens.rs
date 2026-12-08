@@ -28,7 +28,8 @@ pub(crate) async fn resolve(
     }
     let hash = hash_secret(secret);
     let Some(row) = sqlx::query!(
-        r#"SELECT t.id AS "id: TokenId", t.workspace_id AS "workspace_id: WorkspaceId",
+        r#"-- unscoped: a bearer secret is the only key; the workspace is read from the row
+           SELECT t.id AS "id: TokenId", t.workspace_id AS "workspace_id: WorkspaceId",
                   t.level, t.expires_at AS "expires_at?: UnixMillis",
                   t.last_used_at AS "last_used_at?: UnixMillis"
            FROM api_tokens t JOIN workspaces w ON w.id = t.workspace_id
@@ -46,18 +47,28 @@ pub(crate) async fn resolve(
     let level = TokenLevel::parse(&row.level).context("reading a token level")?;
     let touch_after = i64::try_from(TOUCH_EVERY.as_millis()).unwrap_or(i64::MAX);
     if row.last_used_at.is_none_or(|used| now.0.saturating_sub(used.0) >= touch_after)
-        && let Err(err) = touch(db, row.id, now).await
+        && let Err(err) = touch(db, row.workspace_id, row.id, now).await
     {
         tracing::warn!(error = format!("{err:#}"), "recording a token use");
     }
     Ok(Some(TokenPrincipal { token_id: row.id, workspace_id: row.workspace_id, level }))
 }
 
-async fn touch(db: &Db, id: TokenId, now: UnixMillis) -> anyhow::Result<()> {
+async fn touch(
+    db: &Db,
+    workspace_id: WorkspaceId,
+    id: TokenId,
+    now: UnixMillis,
+) -> anyhow::Result<()> {
     let mut tx = db.write().await?;
-    sqlx::query!("UPDATE api_tokens SET last_used_at = ? WHERE id = ?", now, id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query!(
+        "UPDATE api_tokens SET last_used_at = ? WHERE workspace_id = ? AND id = ?",
+        now,
+        workspace_id,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await
 }
 

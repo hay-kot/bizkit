@@ -14,6 +14,10 @@ pub mod ids;
 pub mod limit;
 mod module;
 pub mod ops;
+pub mod secrets;
+#[cfg(feature = "test-hooks")]
+pub mod seed;
+mod tenancy;
 pub mod time;
 pub mod validate;
 
@@ -22,6 +26,7 @@ pub use crate::config::Config;
 pub use crate::core_module::Meta;
 pub use crate::error::ApiError;
 pub use crate::module::{Module, ModuleContext, PublicOwner, PublicResolver, PublicTarget};
+pub use crate::tenancy::{ProjectSecrets, SecretValue};
 
 #[cfg(test)]
 mod testing;

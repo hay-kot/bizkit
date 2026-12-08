@@ -13,6 +13,8 @@ mod client;
 mod page;
 mod token;
 
+pub use self::token::subject_for;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

@@ -200,12 +200,18 @@ pub struct Limits {
     pub sign_in_start: Limiter,
     /// `/auth/google/callback`: 20 a minute per client.
     pub sign_in_callback: Limiter,
+    /// `invites.preview` and `invites.accept` together: 10 a minute per client.
+    pub invites: Limiter,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         let per_minute = |count| Limiter::new(count, Duration::from_secs(60));
-        Self { sign_in_start: per_minute(20), sign_in_callback: per_minute(20) }
+        Self {
+            sign_in_start: per_minute(20),
+            sign_in_callback: per_minute(20),
+            invites: per_minute(10),
+        }
     }
 }
 

@@ -33,7 +33,8 @@ impl Module for CoreModule {
         cx.op(TokensList)?;
         cx.op(TokensCreate)?;
         cx.op(TokensRevoke)?;
-        cx.op(TokensSelf)
+        cx.op(TokensSelf)?;
+        crate::tenancy::register(cx)
     }
 }
 

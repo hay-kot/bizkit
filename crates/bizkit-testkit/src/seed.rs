@@ -44,7 +44,7 @@ impl TestApp {
              VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(id)
-        .bind(format!("sub-{id}"))
+        .bind(bizkit_core::auth::fake_issuer::subject_for(email))
         .bind(email)
         .bind(email)
         .bind(hd)
@@ -55,6 +55,22 @@ impl TestApp {
         .unwrap_or_else(|err| panic!("seeding user {email}: {err}"));
         tx.commit().await.unwrap_or_else(|err| panic!("{err:#}"));
         SeededUser { id, email: email.to_owned() }
+    }
+
+    /// Seeds the `team` persona under `ns`, as `bizkit dev seed` does.
+    ///
+    /// # Panics
+    ///
+    /// When `ns` is invalid or was seeded before.
+    pub async fn seed_team(&self, ns: &str) -> bizkit_core::seed::TeamManifest {
+        bizkit_core::seed::team(
+            self.platform().db(),
+            self.platform().config(),
+            self.clock_now(),
+            ns,
+        )
+        .await
+        .unwrap_or_else(|err| panic!("seeding team {ns}: {err:#}"))
     }
 
     /// Inserts a workspace and a membership for each of `members`.

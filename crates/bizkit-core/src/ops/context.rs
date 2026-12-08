@@ -19,6 +19,7 @@ pub struct OpCtx {
     workspace: Option<WorkspaceScope>,
     project: Option<ProjectScope>,
     request_id: String,
+    client_key: Option<String>,
     response_headers: Arc<Mutex<HeaderMap>>,
 }
 
@@ -36,6 +37,7 @@ impl OpCtx {
             workspace,
             project,
             request_id,
+            client_key: None,
             response_headers: Arc::default(),
         }
     }
@@ -78,6 +80,21 @@ impl OpCtx {
         self.project.as_ref().ok_or_else(|| {
             ApiError::Internal(anyhow::anyhow!("project scope outside a project operation"))
         })
+    }
+
+    /// Sets the key per-client rate limits count this call under.
+    #[must_use]
+    pub(crate) fn with_client_key(mut self, key: String) -> Self {
+        self.client_key = Some(key);
+        self
+    }
+
+    /// The key per-client rate limits count this call under: the client's
+    /// address as `trusted_proxies` reads it. Calls that don't come over
+    /// HTTP (MCP) share one key.
+    #[must_use]
+    pub fn client_key(&self) -> &str {
+        self.client_key.as_deref().unwrap_or("none")
     }
 
     /// The request id, for logs and queued work.

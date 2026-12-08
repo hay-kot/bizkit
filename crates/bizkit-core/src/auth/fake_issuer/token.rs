@@ -15,15 +15,22 @@ const LIFETIME_SECS: i64 = 3600;
 /// Domains with no `hd` claim, as for Google's consumer accounts.
 const CONSUMER_DOMAINS: [&str; 2] = ["gmail.com", "googlemail.com"];
 
+/// The `sub` the fake issuer gives `email`: stable, so a user seeded with it
+/// is the same user when they sign in later.
+#[must_use]
+pub fn subject_for(email: &str) -> String {
+    let digest = Sha256::digest(email.as_bytes());
+    digest.iter().take(10).fold(String::new(), |mut acc, byte| {
+        acc.push_str(&byte.to_string());
+        acc
+    })
+}
+
 /// The claims for `pending`. A stable `sub` per email, `email_verified` true,
 /// and `hd` set to the email domain unless the account is a consumer one.
 fn claims(fake: &FakeIssuer, pending: &PendingCode, nonce: &str, now: i64) -> Value {
     let domain = pending.email.rsplit_once('@').map_or("", |(_, domain)| domain);
-    let digest = Sha256::digest(pending.email.as_bytes());
-    let sub = digest.iter().take(10).fold(String::new(), |mut acc, byte| {
-        acc.push_str(&byte.to_string());
-        acc
-    });
+    let sub = subject_for(&pending.email);
     let local = pending.email.split('@').next().unwrap_or_default();
     let mut claims = json!({
         "iss": fake.inner.issuer,

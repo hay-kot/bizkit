@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: lists the workspaces a user belongs to, across workspaces\n           SELECT w.id AS \"id: WorkspaceId\", w.slug, w.name, w.created_at AS \"created_at: UnixMillis\",\n                  m.role\n           FROM memberships m JOIN workspaces w ON w.id = m.workspace_id\n           WHERE m.user_id = ?\n           ORDER BY w.name COLLATE NOCASE, w.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: WorkspaceId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "slug",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "role",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6297699ce0ddb1bad7952676582553ddec3f5720d408e251d5cd1cbfd06f6523"
+}

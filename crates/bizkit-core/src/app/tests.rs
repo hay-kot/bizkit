@@ -5,7 +5,7 @@ use axum_test::{TestRequest, TestResponse};
 use serde_json::{Value, json};
 
 use crate::testing::{CALLERS, Keys, Widgets, World};
-use crate::{App, AppOptions, Config};
+use crate::{App, Config};
 
 fn as_caller(request: TestRequest, caller: &'static str) -> TestRequest {
     request
@@ -180,7 +180,7 @@ async fn config_sections_for_missing_modules_fail_the_build() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = Config { data_dir: dir.path().to_path_buf(), ..Config::default() };
     config.modules.insert("forms".to_owned(), json!({}));
-    let err = App::build(config, Vec::new(), AppOptions::default()).await.unwrap_err();
+    let err = App::build(config, Vec::new(), crate::testing::options()).await.unwrap_err();
     insta::assert_snapshot!(err.to_string(), @"config modules.forms names no compiled-in module (have: none)");
 }
 
@@ -196,7 +196,7 @@ async fn module_names_must_be_unique_and_not_core() {
     let config = Config { data_dir: dir.path().to_path_buf(), ..Config::default() };
     let modules: Vec<Box<dyn crate::Module>> =
         vec![Box::new(Widgets { keys: keys() }), Box::new(Widgets { keys: keys() })];
-    let err = App::build(config, modules, AppOptions::default()).await.unwrap_err();
+    let err = App::build(config, modules, crate::testing::options()).await.unwrap_err();
     insta::assert_snapshot!(err.to_string(), @"module widgets is listed twice or named like core");
 }
 
@@ -205,7 +205,7 @@ async fn build_creates_the_database_in_the_data_dir() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path().join("nested").join("data");
     let config = Config { data_dir: data_dir.clone(), ..Config::default() };
-    let app = App::build(config, Vec::new(), AppOptions::default()).await.unwrap();
+    let app = App::build(config, Vec::new(), crate::testing::options()).await.unwrap();
     assert!(data_dir.join("bizkit.db").is_file(), "database file");
     let migrations: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations")
         .fetch_one(app.platform.db().read())

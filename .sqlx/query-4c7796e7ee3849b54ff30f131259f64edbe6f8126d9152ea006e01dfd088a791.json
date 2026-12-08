@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE projects SET name = COALESCE(?, name), slug = COALESCE(?, slug)\n         WHERE workspace_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "4c7796e7ee3849b54ff30f131259f64edbe6f8126d9152ea006e01dfd088a791"
+}

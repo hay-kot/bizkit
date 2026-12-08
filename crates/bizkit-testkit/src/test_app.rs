@@ -8,12 +8,16 @@ use std::sync::Arc;
 use axum_test::TestServer;
 use bizkit_core::auth::fake_issuer::{FakeIssuer, MOUNT_PATH};
 use bizkit_core::config::GoogleConfig;
+use bizkit_core::secrets::SecretKey;
 use bizkit_core::time::{Clock, FakeClock, UnixMillis};
 use bizkit_core::{App, AppOptions, Config, Module, Platform};
 use tempfile::TempDir;
 
 use crate::mcp_client::McpClient;
 use crate::spec_client::{SpecChecker, SpecClient};
+
+/// The instance secrets key every test app uses: 32 bytes in base64.
+pub const TEST_SECRETS_KEY: &str = "dGVzdC1rZXktZm9yLWJpemtpdC10ZXN0cy0wMDAwMDA=";
 
 /// The public URL test apps run under.
 pub const BASE_URL: &str = "http://localhost:8484";
@@ -86,6 +90,10 @@ impl TestAppBuilder {
         let shared_clock: Arc<dyn Clock> = Arc::<FakeClock>::clone(&clock);
         let options = AppOptions {
             clock: shared_clock,
+            secrets_key: Some(
+                SecretKey::from_base64(TEST_SECRETS_KEY)
+                    .unwrap_or_else(|err| panic!("the test secrets key: {err:#}")),
+            ),
             google_client_secret: Some("test-secret".to_owned()),
             oidc_http: Some(issuer.http_client()),
             fake_issuer: Some(issuer.clone()),

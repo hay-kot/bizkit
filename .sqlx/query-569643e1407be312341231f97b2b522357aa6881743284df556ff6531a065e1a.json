@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: a public link's token is the only key; the workspace is read from the row\n           SELECT i.id AS \"id: InviteId\", i.workspace_id AS \"workspace_id: WorkspaceId\",\n                  w.name AS workspace_name, i.role,\n                  i.expires_at AS \"expires_at: UnixMillis\", i.max_uses, i.uses,\n                  i.revoked_at AS \"revoked_at: UnixMillis\"\n           FROM invites i JOIN workspaces w ON w.id = i.workspace_id\n           WHERE i.token_hash = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: InviteId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id: WorkspaceId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "workspace_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "role",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "expires_at: UnixMillis",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "max_uses",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "max_uses"
+          }
+        }
+      },
+      {
+        "name": "uses",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "uses"
+          }
+        }
+      },
+      {
+        "name": "revoked_at: UnixMillis",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "revoked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "569643e1407be312341231f97b2b522357aa6881743284df556ff6531a065e1a"
+}

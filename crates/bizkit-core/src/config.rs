@@ -28,7 +28,7 @@ pub struct Config {
     /// such as `10.0.0.0/8`, or bare addresses.
     pub trusted_proxies: Vec<String>,
     /// The name of the environment variable that holds the instance secrets
-    /// key. Nothing reads it yet.
+    /// key: 32 random bytes in standard base64. Serving fails without it.
     pub secrets_key_env: String,
     /// Sign-in settings.
     pub auth: AuthConfig,

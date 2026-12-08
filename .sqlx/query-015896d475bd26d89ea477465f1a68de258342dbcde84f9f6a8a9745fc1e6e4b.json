@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?) AS \"member: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "member: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "015896d475bd26d89ea477465f1a68de258342dbcde84f9f6a8a9745fc1e6e4b"
+}

@@ -26,6 +26,11 @@ use crate::time::FakeClock;
 use crate::validate::Validate;
 use crate::{App, AppOptions, Platform};
 
+/// Options with a fresh secrets key, since building an app needs one.
+pub(crate) fn options() -> AppOptions {
+    AppOptions { secrets_key: Some(crate::secrets::SecretKey::generate()), ..AppOptions::default() }
+}
+
 /// The input of `widgets.list`.
 #[derive(Debug, Deserialize, ToSchema)]
 #[expect(dead_code, reason = "path params; the scope carries what the operation uses")]
@@ -214,7 +219,7 @@ impl World {
         let options = AppOptions {
             clock: Arc::new(FakeClock::new(crate::time::UnixMillis(1_700_000_000_000))),
             access: Some(shared_access),
-            ..AppOptions::default()
+            ..options()
         };
         let app = App::build(config, vec![Box::new(module)], options).await.unwrap();
         let router = app.router.layer(middleware::from_fn_with_state(workspace, inject_principal));

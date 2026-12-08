@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE invites SET revoked_at = COALESCE(revoked_at, ?) WHERE workspace_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7260556584bdea9352a3e5110f27bfbee12f6358305f1e370e4bb8ebfa7664fb"
+}

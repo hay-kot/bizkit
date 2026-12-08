@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{FromRequestParts as _, RawPathParams, Request};
+use std::net::{IpAddr, SocketAddr};
+
+use axum::extract::{ConnectInfo, FromRequestParts as _, RawPathParams, Request};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{MethodFilter, MethodRouter};
@@ -70,7 +72,14 @@ async fn handle(
             .map_or_default(|raw| raw.iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect());
         let param = |name: &str| params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
         let ids = RawIds { workspace_id: param("workspace_id"), project_id: param("project_id") };
-        let cx = Registry::authorize(op, platform, principal, ids, request_id.clone()).await?;
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map_or_else(|| IpAddr::from([0, 0, 0, 0]), |info| info.0.ip());
+        let client_key = platform.client_key(peer, &parts.headers);
+        let cx = Registry::authorize(op, platform, principal, ids, request_id.clone())
+            .await?
+            .with_client_key(client_key);
         let added = cx.clone();
         let body = axum::body::to_bytes(Body::new(body), MAX_BODY_BYTES).await.map_err(|_| {
             ApiError::BadRequest(format!("body must be at most {MAX_BODY_BYTES} bytes"))

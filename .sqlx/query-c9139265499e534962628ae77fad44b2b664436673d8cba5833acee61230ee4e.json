@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM workspace_disabled_features WHERE workspace_id = ? AND feature = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "c9139265499e534962628ae77fad44b2b664436673d8cba5833acee61230ee4e"
+}

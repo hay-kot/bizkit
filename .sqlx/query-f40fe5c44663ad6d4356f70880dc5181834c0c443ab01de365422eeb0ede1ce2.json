@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE workspaces SET name = COALESCE(?, name), slug = COALESCE(?, slug) WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "f40fe5c44663ad6d4356f70880dc5181834c0c443ab01de365422eeb0ede1ce2"
+}

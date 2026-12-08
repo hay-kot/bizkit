@@ -32,6 +32,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Serve(args) => cli::serve::run(&args, &ctx, &mut out),
         Command::Openapi => cli::openapi::run(&mut out),
         Command::Healthcheck(args) => cli::healthcheck::run(&args, &ctx, &mut out),
+        #[cfg(feature = "test-hooks")]
+        Command::Dev(args) => cli::dev::run(&args, &ctx, &mut out),
     }
 }
 

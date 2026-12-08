@@ -435,6 +435,12 @@ mod adapter_tests {
             .collect()
     }
 
+    async fn widget_tools(world: &World, caller: &'static str) -> Vec<String> {
+        let mut names = tool_names(world, caller).await;
+        names.retain(|name| name.starts_with("widgets_"));
+        names
+    }
+
     async fn call(world: &World, caller: &'static str, tool: &str, arguments: Value) -> Value {
         let params = json!({"name": tool, "arguments": arguments});
         rpc(world, caller, "tools/call", params).await["result"].clone()
@@ -454,11 +460,19 @@ mod adapter_tests {
     #[tokio::test]
     async fn tools_list_follows_the_token_level() {
         let world = World::new().await;
-        assert_eq!(
-            tool_names(&world, "write").await,
-            ["tokens_self", "widgets_create", "widgets_list"]
+        assert_eq!(widget_tools(&world, "write").await, ["widgets_create", "widgets_list"]);
+        assert_eq!(widget_tools(&world, "read").await, ["widgets_list"]);
+        let core_read = tool_names(&world, "read").await;
+        assert!(
+            core_read.contains(&"projects_list".to_owned()),
+            "read tools of core: {core_read:?}"
         );
-        assert_eq!(tool_names(&world, "read").await, ["tokens_self", "widgets_list"]);
+        assert!(!core_read.contains(&"projects_create".to_owned()), "a read token can't write");
+        let core_write = tool_names(&world, "write").await;
+        for admin_only in ["members_update", "invites_create", "workspaces_delete", "tokens_create"]
+        {
+            assert!(!core_write.contains(&admin_only.to_owned()), "{admin_only} is admin only");
+        }
     }
 
     #[tokio::test]
@@ -479,10 +493,10 @@ mod adapter_tests {
     async fn a_module_turned_off_leaves_its_tools_out_and_refuses_calls() {
         let world = World::new().await;
         world.access.disable_feature(world.workspace, "widgets");
-        assert_eq!(
-            tool_names(&world, "write").await,
-            ["tokens_self"],
-            "only core's tool while the module is off"
+        assert!(widget_tools(&world, "write").await.is_empty(), "no widget tools while off");
+        assert!(
+            tool_names(&world, "write").await.contains(&"projects_list".to_owned()),
+            "core's tools stay"
         );
         let result =
             call(&world, "write", "widgets_list", json!({"project_id": world.project.to_string()}))

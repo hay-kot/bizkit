@@ -17,6 +17,8 @@ use crate::db::{Db, Owned};
 use crate::limit::{Limits, Prefix, client_ip, limit_key};
 use crate::module::{Module, Registration, register_all};
 use crate::ops::{AccessLookup, Registry, SqlAccess};
+use crate::secrets::{SecretKey, Secrets};
+use crate::tenancy::ProjectSecrets;
 use crate::time::{Clock, SystemClock, UnixMillis};
 
 /// A compiled-in module, as the feature list shows it.
@@ -44,6 +46,7 @@ struct PlatformInner {
     oidc: Option<Oidc>,
     trusted_proxies: Vec<Prefix>,
     limits: Limits,
+    secrets: ProjectSecrets,
     shutdown: CancellationToken,
 }
 
@@ -109,6 +112,12 @@ impl Platform {
         cookie::is_secure(self.0.config.public_url.as_ref(), headers)
     }
 
+    /// The project secrets, sealed with the instance key.
+    #[must_use]
+    pub fn secrets(&self) -> &ProjectSecrets {
+        &self.0.secrets
+    }
+
     pub(crate) fn oidc(&self) -> Option<&Oidc> {
         self.0.oidc.as_ref()
     }
@@ -141,6 +150,9 @@ pub struct AppOptions {
     pub clock: Arc<dyn Clock>,
     /// The answers authorization asks of tenancy. `None` reads the database.
     pub access: Option<Arc<dyn AccessLookup>>,
+    /// The instance secrets key. `None` reads the environment variable
+    /// `secrets_key_env` names.
+    pub secrets_key: Option<SecretKey>,
     /// The Google OAuth client secret. `None` reads the environment variable
     /// `auth.google.client_secret_env` names.
     pub google_client_secret: Option<String>,
@@ -158,6 +170,7 @@ impl Default for AppOptions {
         Self {
             clock: Arc::new(SystemClock),
             access: None,
+            secrets_key: None,
             google_client_secret: None,
             oidc_http: None,
             #[cfg(feature = "test-hooks")]
@@ -226,6 +239,7 @@ impl App {
         }
         let registration = register_all(&modules, Some(&config.modules))?;
         let db = open_db(&config.data_dir, &modules).await?;
+        let secrets = build_secrets(&config, &mut options, &db)?;
         let oidc = build_oidc(&config, &options)?;
         let extra = extra_public(&config, &mut options);
         let trusted_proxies = config
@@ -251,6 +265,7 @@ impl App {
             oidc,
             trusted_proxies,
             limits: Limits::default(),
+            secrets,
             shutdown: CancellationToken::new(),
         }));
         for module in &modules {
@@ -262,6 +277,29 @@ impl App {
         let router = router::build(&platform, &routes, &public, extra);
         Ok(Self { router, platform })
     }
+}
+
+/// The sealing key: the option, else the environment variable the config
+/// names. Serving needs one; commands that never build an app don't.
+fn build_secrets(
+    config: &Config,
+    options: &mut AppOptions,
+    db: &Db,
+) -> anyhow::Result<ProjectSecrets> {
+    let key = if let Some(key) = options.secrets_key.take() {
+        key
+    } else {
+        let text = std::env::var(&config.secrets_key_env).with_context(|| {
+            format!(
+                "the secrets key is not set: put 32 random bytes in base64 in {} \
+                 (generate with `openssl rand -base64 32`)",
+                config.secrets_key_env
+            )
+        })?;
+        SecretKey::from_base64(&text)
+            .with_context(|| format!("reading the secrets key from {}", config.secrets_key_env))?
+    };
+    Ok(ProjectSecrets::new(db.clone(), Secrets::new(&key)))
 }
 
 /// Google as a relying party, when `auth.google` is configured.
