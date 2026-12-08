@@ -2,9 +2,17 @@
 # The bizkit image: one static binary on scratch.
 # Build from the repo root:
 #   docker build -f deploy/Dockerfile -t bizkit .
-# The web app joins as a bun stage when it lands (design milestone 4).
 
 ARG RUST_VERSION=1.100
+ARG BUN_VERSION=1.4.4
+
+# Debian, not Alpine: @solidjs/compiler ships no musl binary. This stage only makes static files.
+FROM oven/bun:${BUN_VERSION}-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web ./
+RUN bun run build
 
 FROM rust:${RUST_VERSION}-alpine AS server
 ARG CARGO_BUILD_JOBS=6
@@ -12,6 +20,8 @@ ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} CARGO_INCREMENTAL=0 SQLX_OFFLINE=true
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY . .
+# bizkit-web embeds web/dist at compile time, so it must be here before cargo runs.
+COPY --from=web /src/web/dist web/dist
 # On Alpine the host target is musl, which links statically, so the binary
 # runs on scratch. That covers the C in bundled SQLite and QuickJS too.
 RUN --mount=type=cache,id=bizkit-cargo,target=/usr/local/cargo/registry \

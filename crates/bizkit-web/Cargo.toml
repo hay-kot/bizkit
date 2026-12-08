@@ -1,0 +1,28 @@
+[package]
+name = "bizkit-web"
+description = "The bizkit web app, embedded in the binary"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+memory-serve = "2.4.0"
+tokio.workspace = true
+
+[build-dependencies]
+memory-serve = "2.4.0"
+
+[dev-dependencies]
+axum-test.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

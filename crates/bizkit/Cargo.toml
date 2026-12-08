@@ -20,6 +20,7 @@ test-hooks = ["bizkit-core/test-hooks"]
 anyhow.workspace = true
 axum.workspace = true
 bizkit-core.workspace = true
+bizkit-web = { path = "../bizkit-web" }
 clap.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

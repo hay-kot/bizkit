@@ -97,6 +97,8 @@ impl Server {
     ) -> anyhow::Result<()> {
         let addr = self.addr()?;
         let App { router, platform } = self.app;
+        // The web app answers only what no API, MCP or module route did.
+        let router = router.fallback_service(bizkit_web::router());
         writeln!(out, "listening on http://{addr}")?;
         out.flush()?;
         let stopping = platform.clone();
@@ -148,6 +150,11 @@ mod tests {
         assert_eq!(body["modules"], serde_json::json!([]), "no modules yet");
         let missing = get(&format!("http://{addr}"), "/api/v1/nope").await.unwrap();
         assert_eq!(missing.status, 404, "unknown API path");
+        let page = get(&format!("http://{addr}"), "/w/acme/p/site/forms").await.unwrap();
+        assert_eq!(page.status, 200, "an app path");
+        assert!(page.body.contains("<html"), "serves the web app");
+        let absent = get(&format!("http://{addr}"), "/auth/nope").await.unwrap();
+        assert_eq!(absent.status, 404, "unmatched /auth is not the app");
 
         shutdown.cancel();
         let out = task.await.unwrap().unwrap();
