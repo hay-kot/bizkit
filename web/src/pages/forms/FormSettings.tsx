@@ -1,10 +1,10 @@
 import { Show, createSignal } from "solid-js";
-import { type Form, api } from "../../api";
+import { type BotCheck, type Form, api } from "../../api";
 import { Switch } from "../../ui/Switch";
 import { act, createSubmit } from "../../ui/submit";
-import { validRedirect } from "./model";
+import { fillMs, fillSeconds, validFillSeconds, validRedirect } from "./model";
 
-/** Name, redirect, on/off and delete. */
+/** Name, bot check, redirect, on/off and delete. */
 export function FormSettings(props: {
   ws: string;
   p: string;
@@ -15,18 +15,28 @@ export function FormSettings(props: {
   const [name, setName] = createSignal(props.form.name);
   const [redirect, setRedirect] = createSignal(props.form.redirect_url ?? "");
   const [enabled, setEnabled] = createSignal(props.form.enabled);
+  const [botCheck, setBotCheck] = createSignal<BotCheck>(props.form.bot_check);
+  const [fill, setFill] = createSignal(fillSeconds(props.form.min_fill_ms));
+  const challenge = () => botCheck() === "challenge";
 
   const dirty = () =>
     name() !== props.form.name ||
     redirect().trim() !== (props.form.redirect_url ?? "") ||
-    enabled() !== props.form.enabled;
-  const valid = () => name().trim().length > 0 && validRedirect(redirect());
+    enabled() !== props.form.enabled ||
+    botCheck() !== props.form.bot_check ||
+    (challenge() && fillMs(fill()) !== props.form.min_fill_ms);
+  const valid = () =>
+    name().trim().length > 0 &&
+    validRedirect(redirect()) &&
+    (!challenge() || validFillSeconds(fill()));
 
   const save = createSubmit("Saving...", async () => {
     await api.updateForm(props.ws, props.p, props.form.id, {
       name: name().trim(),
       redirect_url: redirect().trim(),
       enabled: enabled(),
+      bot_check: botCheck(),
+      ...(challenge() ? { min_fill_ms: fillMs(fill()) } : {}),
     });
     props.onSaved();
   });
@@ -69,6 +79,55 @@ export function FormSettings(props: {
           />
           <p class="field-hint">Where a browser goes after a post. Empty shows a thank-you page.</p>
         </label>
+        <fieldset class="settings-choice">
+          <legend>bot check</legend>
+          <label class="radio-row">
+            <input
+              type="radio"
+              name="bot-check"
+              value="honeypot"
+              checked={botCheck() === "honeypot"}
+              onChange={() => setBotCheck("honeypot")}
+            />
+            <div>
+              <span class="setting-name">Honeypot</span>
+              <p class="field-hint">
+                A hidden field only bots fill. No script runs on your page. It stops simple bots.
+              </p>
+            </div>
+          </label>
+          <label class="radio-row">
+            <input
+              type="radio"
+              name="bot-check"
+              value="challenge"
+              checked={botCheck() === "challenge"}
+              onChange={() => setBotCheck("challenge")}
+            />
+            <div>
+              <span class="setting-name">Challenge</span>
+              <p class="field-hint">
+                The honeypot plus an ALTCHA proof of work the visitor's browser solves. It needs the
+                widget script on your page and stops more bots.
+              </p>
+            </div>
+          </label>
+        </fieldset>
+        <Show when={challenge()}>
+          <label class="field">
+            <span>minimum fill time (seconds)</span>
+            <input
+              inputmode="decimal"
+              autocomplete="off"
+              value={fill()}
+              onInput={(e) => setFill(e.currentTarget.value)}
+            />
+            <p class="field-hint">
+              A post that comes sooner than this after the challenge loaded is stored as spam. Use 0
+              to turn it off, up to 600.
+            </p>
+          </label>
+        </Show>
         <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
         <Show when={save.error()}>
           <p class="error" role="alert">

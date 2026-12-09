@@ -37,6 +37,10 @@ export type TargetKind = Schemas["ScriptsTargetKind"];
 export type TargetOption = Schemas["ScriptsTargetOption"];
 export type Form = Schemas["Form"];
 export type Submission = Schemas["Submission"];
+export type SubmissionStatus = Schemas["SubmissionStatus"];
+export type FieldDef = Schemas["FieldDef"];
+export type FieldKind = Schemas["FieldKind"];
+export type BotCheck = Schemas["BotCheck"];
 export type TokenLevel = Schemas["TokenLevel"];
 export type TokenExpiry = Schemas["TokenExpiry"];
 
@@ -274,19 +278,52 @@ export const api = {
   createForm: (
     workspace_id: string,
     project_id: string,
-    body: { name: string; redirect_url?: string; enabled?: boolean },
+    body: { name: string; redirect_url?: string; enabled?: boolean; fields?: FieldDef[] },
   ) => call("post", `${FORMS}`, { path: { workspace_id, project_id }, body }),
   updateForm: (
     workspace_id: string,
     project_id: string,
     form_id: string,
-    body: { name?: string; redirect_url?: string; enabled?: boolean },
+    body: {
+      name?: string;
+      redirect_url?: string;
+      enabled?: boolean;
+      fields?: FieldDef[];
+      bot_check?: BotCheck;
+      min_fill_ms?: number;
+    },
   ) => call("patch", `${FORMS}/{form_id}`, { path: { workspace_id, project_id, form_id }, body }),
   deleteForm: (workspace_id: string, project_id: string, form_id: string) =>
     call("delete", `${FORMS}/{form_id}`, { path: { workspace_id, project_id, form_id } }),
-  submissions: (workspace_id: string, project_id: string, form_id: string, before?: string) =>
+  submissions: (
+    workspace_id: string,
+    project_id: string,
+    form_id: string,
+    status: SubmissionStatus,
+    before?: string,
+  ) =>
     call("get", `${FORMS}/{form_id}/submissions`, {
       path: { workspace_id, project_id, form_id },
-      query: { before: before ?? null, status: "all" },
+      query: { before: before ?? null, status },
+    }),
+  setSubmissionStatus: (
+    workspace_id: string,
+    project_id: string,
+    form_id: string,
+    submission_id: string,
+    status: SubmissionStatus,
+  ) =>
+    call("patch", `${FORMS}/{form_id}/submissions/{submission_id}`, {
+      path: { workspace_id, project_id, form_id, submission_id },
+      body: { status },
+    }),
+  deleteSubmission: (
+    workspace_id: string,
+    project_id: string,
+    form_id: string,
+    submission_id: string,
+  ) =>
+    call("delete", `${FORMS}/{form_id}/submissions/{submission_id}`, {
+      path: { workspace_id, project_id, form_id, submission_id },
     }),
 };

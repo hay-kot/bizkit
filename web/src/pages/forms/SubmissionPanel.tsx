@@ -1,10 +1,15 @@
 import { For, Show } from "solid-js";
-import type { Submission } from "../../api";
+import type { Submission, SubmissionStatus } from "../../api";
 import { formatTime } from "../../format";
 import { valueText } from "./model";
 
-/** One submission in full: every field, how it was sent and, for spam, why it was flagged. */
-export function SubmissionPanel(props: { submission: Submission; onClose: () => void }) {
+/** One submission in full: every field, how it was sent and, for spam, why it was flagged, with its actions. */
+export function SubmissionPanel(props: {
+  submission: Submission;
+  onClose: () => void;
+  onStatus: (status: SubmissionStatus) => void;
+  onDelete: () => void;
+}) {
   const fields = () => Object.entries(props.submission.data);
   return (
     <div class="detail-panel">
@@ -12,6 +17,23 @@ export function SubmissionPanel(props: { submission: Submission; onClose: () => 
         <h3>Submission details</h3>
         <button type="button" class="quiet" onClick={props.onClose}>
           Close
+        </button>
+      </div>
+      <div class="panel-actions">
+        <Show
+          when={props.submission.status === "inbox"}
+          fallback={
+            <button type="button" class="quiet" onClick={() => props.onStatus("inbox")}>
+              Not spam
+            </button>
+          }
+        >
+          <button type="button" class="quiet" onClick={() => props.onStatus("spam")}>
+            Mark as spam
+          </button>
+        </Show>
+        <button type="button" class="danger" onClick={props.onDelete}>
+          Delete
         </button>
       </div>
       <dl class="facts">

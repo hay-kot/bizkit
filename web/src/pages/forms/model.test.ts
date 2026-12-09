@@ -1,29 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { absoluteEndpoint, embedSnippet, pickTab, previewText, validRedirect } from "./model";
+import {
+  absoluteEndpoint,
+  exportPath,
+  fillMs,
+  fillSeconds,
+  pickTab,
+  previewText,
+  validFillSeconds,
+  validRedirect,
+} from "./model";
 
-describe("embed snippet", () => {
-  const html = embedSnippet("https://hub.example/f/abc123");
-
-  test("posts to the endpoint with the three fields", () => {
-    expect(html).toContain('<form method="post" action="https://hub.example/f/abc123">');
-    for (const name of ["name", "email", "message"]) expect(html).toContain(`name="${name}"`);
-  });
-
-  test("carries a honeypot that sits off-screen and is skipped by keyboards and readers", () => {
-    const line = html.split("\n").filter((l) => l.includes("_gotcha") || l.includes("-9999px"));
-    expect(line.join(" ")).toContain('tabindex="-1"');
-    expect(line.join(" ")).toContain('aria-hidden="true"');
-    expect(line.join(" ")).toContain("left: -9999px");
-  });
-
-  test("escapes quotes in the address", () => {
-    expect(embedSnippet('/f/a"b')).toContain('action="/f/a&quot;b"');
-  });
-
+describe("addresses", () => {
   test("a bare path gets the origin", () => {
     expect(absoluteEndpoint("/f/abc", "http://127.0.0.1:80")).toBe("http://127.0.0.1:80/f/abc");
     expect(absoluteEndpoint("https://hub.example/f/abc", "http://x")).toBe(
       "https://hub.example/f/abc",
+    );
+  });
+
+  test("the export link names the form and the status", () => {
+    expect(exportPath("w1", "p1", "f 1", "spam")).toBe(
+      "/m/forms/workspaces/w1/projects/p1/forms/f%201/export.csv?status=spam",
     );
   });
 });
@@ -47,5 +44,20 @@ describe("tabs and redirect", () => {
     expect(validRedirect("https://example.com/thanks")).toBe(true);
     expect(validRedirect("/thanks")).toBe(false);
     expect(validRedirect("javascript:alert(1)")).toBe(false);
+  });
+});
+
+describe("minimum fill time", () => {
+  test("seconds and milliseconds convert both ways", () => {
+    expect(fillSeconds(2000)).toBe("2");
+    expect(fillSeconds(1500)).toBe("1.5");
+    expect(fillMs("1.5")).toBe(1500);
+    expect(fillMs(" 0 ")).toBe(0);
+  });
+
+  test("a time is 0 to 600 seconds", () => {
+    for (const ok of ["0", "2", "0.5", "600"]) expect(validFillSeconds(ok)).toBe(true);
+    for (const bad of ["", "-1", "601", "abc", "1.2345", "1e3"])
+      expect(validFillSeconds(bad)).toBe(false);
   });
 });

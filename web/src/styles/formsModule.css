@@ -52,3 +52,107 @@
   justify-content: center;
   padding: 16px 0 0;
 }
+
+/* The field builder: one bordered card per field, its inputs in a grid that wraps on a phone. */
+.field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.field-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+}
+.field-card > .field {
+  align-self: stretch;
+}
+.field-card-head {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.field-card-head h3 {
+  margin: 0;
+  font: var(--text-sm) var(--mono);
+  color: var(--muted);
+  text-transform: lowercase;
+}
+.field-grid {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+.field-options {
+  min-height: 90px;
+  padding: 8px 12px;
+  font: var(--text-field) var(--sans);
+  color: var(--text);
+  background: var(--chrome);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  resize: vertical;
+}
+.field-options:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+.field-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The status filter over the submissions and the panel's actions. */
+.submission-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.settings-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.settings-choice legend {
+  font: var(--text-sm) var(--mono);
+  color: var(--dim);
+  text-transform: lowercase;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.radio-row input {
+  margin-top: 4px;
+}
+.radio-row p {
+  margin: 0;
+}
+a.quiet {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

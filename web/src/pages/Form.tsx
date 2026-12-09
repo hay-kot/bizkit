@@ -10,6 +10,7 @@ import { SectionHost } from "../ui/SectionHost";
 import { Skeleton } from "../ui/Skeleton";
 import { Tabs } from "../ui/Tabs";
 import { Embed } from "./forms/Embed";
+import { Fields } from "./forms/FieldsEditor";
 import { FormSettings } from "./forms/FormSettings";
 import { formIds } from "./forms/ids";
 import { pickTab } from "./forms/model";
@@ -47,8 +48,9 @@ export default function FormPage() {
   };
   const tabs = () => [
     { id: "submissions", label: "Submissions" },
-    { id: "embed", label: "Embed" },
+    { id: "fields", label: "Fields" },
     { id: "settings", label: "Settings" },
+    { id: "embed", label: "Embed" },
     ...sections().map((section) => ({ id: section.key, label: section.label })),
   ];
   const tab = () =>
@@ -111,7 +113,20 @@ export default function FormPage() {
                 }
               >
                 <Match when={tab() === "submissions"}>
-                  <Submissions ws={at()?.ws ?? ""} p={at()?.p ?? ""} id={form().id} />
+                  <Submissions
+                    ws={at()?.ws ?? ""}
+                    p={at()?.p ?? ""}
+                    form={form()}
+                    onChanged={() => loaded.reload()}
+                  />
+                </Match>
+                <Match when={tab() === "fields"}>
+                  <Fields
+                    ws={at()?.ws ?? ""}
+                    p={at()?.p ?? ""}
+                    form={form()}
+                    onSaved={() => loaded.reload()}
+                  />
                 </Match>
                 <Match when={tab() === "embed"}>
                   <Embed form={form()} />

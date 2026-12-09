@@ -1,6 +1,6 @@
 import { Show, createSignal } from "solid-js";
 import { type Form, api } from "../api";
-import { formatDate } from "../format";
+import { formatAgo, formatDate } from "../format";
 import { createLoad } from "../load";
 import { follow, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
@@ -72,6 +72,27 @@ export default function Forms() {
                 {f.enabled ? "Enabled" : "Disabled"}
               </span>
             ),
+          },
+          {
+            key: "inbox",
+            label: "Inbox",
+            width: "80px",
+            end: true,
+            cell: (f) => f.counts.inbox,
+          },
+          {
+            key: "spam",
+            label: "Spam",
+            width: "80px",
+            end: true,
+            cell: (f) => f.counts.spam,
+          },
+          {
+            key: "last",
+            label: "Last submission",
+            width: "150px",
+            end: true,
+            cell: (f) => (f.last_submission_at ? formatAgo(f.last_submission_at) : "None"),
           },
           {
             key: "created",

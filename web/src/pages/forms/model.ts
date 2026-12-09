@@ -1,29 +1,8 @@
-import type { Submission } from "../../api";
+import type { Submission, SubmissionStatus } from "../../api";
 
 /** The form's address as a page can post to it: a bare path gets the origin the app is served from. */
 export function absoluteEndpoint(endpoint: string, origin: string): string {
   return endpoint.startsWith("/") ? `${origin}${endpoint}` : endpoint;
-}
-
-const escapeAttribute = (value: string) =>
-  value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-
-/**
- * Ready-to-paste HTML for a contact form. The `_gotcha` input is the honeypot: people never see it, bots fill
- * it, and the server stores their post as spam.
- */
-export function embedSnippet(action: string): string {
-  return [
-    `<form method="post" action="${escapeAttribute(action)}">`,
-    '  <label>Name <input type="text" name="name" required></label>',
-    '  <label>Email <input type="email" name="email" required></label>',
-    '  <label>Message <textarea name="message" required></textarea></label>',
-    '  <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true"',
-    '    style="position: absolute; left: -9999px;">',
-    '  <button type="submit">Send</button>',
-    "</form>",
-    "",
-  ].join("\n");
 }
 
 /** A submitted value as text: a list reads comma-separated. */
@@ -53,4 +32,30 @@ export function validRedirect(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The CSV export for a status: a plain link, since the session cookie authorizes it and the server sets the filename. */
+export function exportPath(ws: string, p: string, form: string, status: SubmissionStatus): string {
+  const enc = encodeURIComponent;
+  return `/m/forms/workspaces/${enc(ws)}/projects/${enc(p)}/forms/${enc(form)}/export.csv?status=${status}`;
+}
+
+/** The most the server takes for the minimum fill time. */
+export const MAX_FILL_SECONDS = 600;
+
+/** Milliseconds as the seconds a person types: "2" or "1.5". */
+export function fillSeconds(ms: number): string {
+  return String(ms / 1000);
+}
+
+/** Whether the text is a number of seconds from 0 to 600, in steps of a millisecond at most. */
+export function validFillSeconds(text: string): boolean {
+  const value = text.trim();
+  if (!/^\d+(\.\d{1,3})?$/.test(value)) return false;
+  return Number(value) <= MAX_FILL_SECONDS;
+}
+
+/** Seconds as the server's milliseconds. */
+export function fillMs(text: string): number {
+  return Math.round(Number(text.trim()) * 1000);
 }

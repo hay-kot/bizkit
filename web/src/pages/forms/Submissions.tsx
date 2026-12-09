@@ -1,11 +1,13 @@
 import { Show, createEffect, createSignal } from "solid-js";
-import { type Submission, api } from "../../api";
+import { type Form, type Submission, type SubmissionStatus, api } from "../../api";
 import { formatTime } from "../../format";
 import { createLoad } from "../../load";
 import { EmptyState } from "../../ui/EmptyState";
 import { SidePanel } from "../../ui/SidePanel";
+import { act } from "../../ui/submit";
+import { Tabs } from "../../ui/Tabs";
 import { Table } from "../../ui/Table";
-import { previewText } from "./model";
+import { exportPath, previewText } from "./model";
 import { SubmissionPanel } from "./SubmissionPanel";
 
 const PANEL = {
@@ -18,11 +20,16 @@ const PANEL = {
 
 type Tail = { items: Submission[]; next: string | null };
 
-/** A form's submissions, newest first, a page at a time, with a side panel for the one picked. */
-export function Submissions(props: { ws: string; p: string; id: string }) {
+/**
+ * A form's submissions, newest first, a page at a time: the inbox or the spam folder, with a side panel for the
+ * one picked. `onChanged` runs when a move or delete changes the form's counts.
+ */
+export function Submissions(props: { ws: string; p: string; form: Form; onChanged: () => void }) {
+  const [status, setStatus] = createSignal<SubmissionStatus>("inbox");
+  const id = () => props.form.id;
   const first = createLoad(
-    () => `${props.ws}/${props.p}/${props.id}`,
-    () => api.submissions(props.ws, props.p, props.id),
+    () => `${props.ws}/${props.p}/${id()}/${status()}`,
+    () => api.submissions(props.ws, props.p, id(), status()),
   );
   // Pages after the first. The first page reloads on its own, which drops these.
   const [tail, setTail] = createSignal<Tail | undefined>(undefined);
@@ -31,7 +38,7 @@ export function Submissions(props: { ws: string; p: string; id: string }) {
   const [open, setOpen] = createSignal<string | undefined>(undefined);
 
   createEffect(
-    () => props.id,
+    () => `${id()}/${status()}`,
     () => {
       setTail(undefined);
       setOpen(undefined);
@@ -50,13 +57,38 @@ export function Submissions(props: { ws: string; p: string; id: string }) {
     setMoreError(undefined);
     first.reload();
   };
+  const changed = () => {
+    setOpen(undefined);
+    refresh();
+    props.onChanged();
+  };
+  const moveTo = async (row: Submission, to: SubmissionStatus) => {
+    const done = await act({
+      failed: to === "spam" ? "Couldn't mark it as spam" : "Couldn't move it to the inbox",
+      run: () => api.setSubmissionStatus(props.ws, props.p, id(), row.id, to),
+    });
+    if (done) changed();
+  };
+  const remove = async (row: Submission) => {
+    const done = await act({
+      confirm: {
+        title: "Delete submission",
+        body: "This submission will be deleted. This can't be undone.",
+        action: "Delete submission",
+        danger: true,
+      },
+      failed: "Couldn't delete the submission",
+      run: () => api.deleteSubmission(props.ws, props.p, id(), row.id),
+    });
+    if (done) changed();
+  };
   const loadMore = async () => {
     const cursor = before();
     if (!cursor || loadingMore()) return;
     setLoadingMore(true);
     setMoreError(undefined);
     try {
-      const page = await api.submissions(props.ws, props.p, props.id, cursor);
+      const page = await api.submissions(props.ws, props.p, id(), status(), cursor);
       setTail({ items: [...(tail()?.items ?? []), ...page.items], next: page.next_before ?? null });
     } catch (failure) {
       setMoreError(failure instanceof Error ? failure.message : String(failure));
@@ -69,9 +101,25 @@ export function Submissions(props: { ws: string; p: string; id: string }) {
     <div class="block">
       <div class="runs-head">
         <h2>Submissions</h2>
-        <button type="button" class="quiet" onClick={refresh}>
-          Refresh submissions
-        </button>
+        <div class="row">
+          <a class="quiet" href={exportPath(props.ws, props.p, id(), status())} download>
+            Export CSV
+          </a>
+          <button type="button" class="quiet" onClick={refresh}>
+            Refresh submissions
+          </button>
+        </div>
+      </div>
+      <div class="submission-tools">
+        <Tabs
+          label="Submission folders"
+          items={[
+            { id: "inbox", label: `Inbox (${props.form.counts.inbox})` },
+            { id: "spam", label: `Spam (${props.form.counts.spam})` },
+          ]}
+          value={status()}
+          onChange={setStatus}
+        />
       </div>
       <div class="with-panel">
         <div class="panel-main">
@@ -80,9 +128,15 @@ export function Submissions(props: { ws: string; p: string; id: string }) {
             rows={rows()}
             error={first.error()}
             empty={
-              <EmptyState title="No submissions yet">
-                Posts to this form show up here. The Embed tab has the address and a snippet.
-              </EmptyState>
+              status() === "spam" ? (
+                <EmptyState title="No spam">
+                  Posts that fail the bot check or a script land here. Nothing has so far.
+                </EmptyState>
+              ) : (
+                <EmptyState title="No submissions yet">
+                  Posts to this form show up here. The Embed tab has the address and a snippet.
+                </EmptyState>
+              )
             }
             columns={[
               {
@@ -110,6 +164,16 @@ export function Submissions(props: { ws: string; p: string; id: string }) {
                   </span>
                 ),
               },
+              ...(status() === "spam"
+                ? [
+                    {
+                      key: "reason",
+                      label: "Reason",
+                      width: "minmax(0, 2fr)",
+                      cell: (row: Submission) => row.spam_reason ?? "",
+                    },
+                  ]
+                : []),
               {
                 key: "preview",
                 label: "Fields",
@@ -139,7 +203,12 @@ export function Submissions(props: { ws: string; p: string; id: string }) {
         <Show when={picked()}>
           {(submission) => (
             <SidePanel spec={PANEL} label="Submission details">
-              <SubmissionPanel submission={submission()} onClose={() => setOpen(undefined)} />
+              <SubmissionPanel
+                submission={submission()}
+                onClose={() => setOpen(undefined)}
+                onStatus={(to) => void moveTo(submission(), to)}
+                onDelete={() => void remove(submission())}
+              />
             </SidePanel>
           )}
         </Show>
