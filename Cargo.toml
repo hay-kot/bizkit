@@ -31,6 +31,8 @@ bytes = "1.12.1"
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
 clap = { version = "4", features = ["derive", "env", "string", "wrap_help"] }
 futures = "0.3.34"
+hex = "0.4.3"
+hmac = "0.13.0"
 http = "1.5.0"
 insta = { version = "1.49.0", features = ["filters", "json", "redactions"] }
 jsonschema = { version = "=0.61.2", default-features = false }
@@ -40,10 +42,12 @@ proptest = "1.12.0"
 rand = "0.10.4"
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls"] }
 rmcp = { version = "=3.10.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+rquickjs = { version = "=0.14.0", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = "2"
 serde_json = "1.0.154"
 serde_path_to_error = "0.1.20"
+sha1 = "0.11.0"
 sha2 = "0.11.1"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "macros", "migrate", "json", "uuid"] }
 tempfile = "3.27.0"
