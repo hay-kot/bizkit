@@ -2,12 +2,14 @@
 //! redirect or a small HTML page. Those pages share the app's origin, so
 //! every echoed value is escaped and the responses forbid everything.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use axum::Json;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use bizkit_core::ApiError;
+use bizkit_core::validate::FieldErrors;
 use serde::Serialize;
 use url::Url;
 use utoipa::ToSchema;
@@ -19,6 +21,16 @@ const CSP: &str = "default-src 'none'";
 pub(crate) struct SubmissionAccepted {
     /// Always true.
     pub ok: bool,
+}
+
+/// A submission failed field validation.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub(crate) struct SubmissionInvalid {
+    /// Always false.
+    pub ok: bool,
+    /// What is wrong, by field name. A field with several problems gets
+    /// them joined with `; `.
+    pub errors: BTreeMap<String, String>,
 }
 
 /// How the caller wants its answer.
@@ -54,6 +66,34 @@ impl Reply {
                     response
                 },
             ),
+        }
+    }
+
+    /// The answer to a submission that failed validation or was rejected by
+    /// a script: 422 with the message of each field.
+    pub(crate) fn invalid(self, errors: &FieldErrors, headers: &HeaderMap) -> Response {
+        match self {
+            Self::Json => {
+                let errors = errors
+                    .as_map()
+                    .iter()
+                    .map(|(field, messages)| (field.clone(), messages.join("; ")))
+                    .collect();
+                let body = SubmissionInvalid { ok: false, errors };
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
+            }
+            Self::Html => {
+                let mut body = String::from("<ul>");
+                for (field, messages) in errors.as_map() {
+                    for message in messages {
+                        let _written =
+                            write!(body, "<li><b>{}</b> {}</li>", escape(field), escape(message));
+                    }
+                }
+                body.push_str("</ul>");
+                body.push_str(&back_link(headers));
+                html(StatusCode::UNPROCESSABLE_ENTITY, "Your submission didn't go through", &body)
+            }
         }
     }
 
@@ -129,6 +169,23 @@ mod tests {
     #[test]
     fn escaping_covers_markup_and_quotes() {
         assert_eq!(escape("<a href=\"x\">&'"), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
+    }
+
+    #[test]
+    fn invalid_answers_list_each_field_and_escape_it() {
+        let mut errors = FieldErrors::default();
+        errors.add("email", "must be an email address");
+        errors.add("email", "is too short");
+        errors.add("<b>", "a & b");
+        let mut json_headers = HeaderMap::new();
+        json_headers.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
+        assert_eq!(
+            Reply::of(&json_headers).invalid(&errors, &json_headers).status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "json status"
+        );
+        let html = Reply::Html.invalid(&errors, &HeaderMap::new());
+        assert_eq!(html.status(), StatusCode::UNPROCESSABLE_ENTITY, "html status");
     }
 
     #[test]

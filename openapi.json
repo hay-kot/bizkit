@@ -47,6 +47,49 @@
         ],
         "type": "string"
       },
+      "BotCheck": {
+        "description": "How a form tells people from bots.",
+        "enum": [
+          "honeypot",
+          "challenge"
+        ],
+        "type": "string"
+      },
+      "Challenge": {
+        "description": "An ALTCHA v1 challenge.",
+        "properties": {
+          "algorithm": {
+            "description": "Always `SHA-256`.",
+            "type": "string"
+          },
+          "challenge": {
+            "description": "The hex SHA-256 of `salt` followed by the secret number.",
+            "type": "string"
+          },
+          "maxnumber": {
+            "description": "The secret number is at most this.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "salt": {
+            "description": "Random hex, then `?form=<id>&issued=<unix ms>&expires=<unix s>&`.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "The hex HMAC-SHA256 of `challenge` under the form's key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm",
+          "challenge",
+          "maxnumber",
+          "salt",
+          "signature"
+        ],
+        "type": "object"
+      },
       "CreatedInvite": {
         "description": "A new invite and its link.",
         "properties": {
@@ -433,6 +476,67 @@
         ],
         "type": "object"
       },
+      "FieldDef": {
+        "additionalProperties": false,
+        "description": "A field a form accepts.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind",
+            "description": "How values are checked."
+          },
+          "label": {
+            "description": "A label for the UI. The name when absent.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_length": {
+            "description": "The longest value, 1-10000 characters. Default 10000.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "multiple": {
+            "description": "A `choice` field may take several values.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The input's `name`: 1-64 of `a-z`, `A-Z`, `0-9`, `_` and `-`, not\nstarting with `_` and not `altcha`, unique in the form.",
+            "type": "string"
+          },
+          "options": {
+            "description": "The allowed values of a `choice` field, 1-50 of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "required": {
+            "description": "At least one non-blank value is needed.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "FieldKind": {
+        "description": "How a field's values are checked.",
+        "enum": [
+          "text",
+          "email",
+          "url",
+          "number",
+          "choice"
+        ],
+        "type": "string"
+      },
       "FieldValue": {
         "description": "One field's submitted value.",
         "oneOf": [
@@ -452,6 +556,14 @@
       "Form": {
         "description": "A form as the API shows it.",
         "properties": {
+          "bot_check": {
+            "$ref": "#/components/schemas/BotCheck",
+            "description": "The bot check."
+          },
+          "challenge_url": {
+            "description": "Where the ALTCHA widget loads its challenge: `<endpoint>/challenge`.\nOnly a form with `bot_check` `challenge` serves one.",
+            "type": "string"
+          },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When it was created."
@@ -464,9 +576,22 @@
             "description": "Where a page posts to: `<public_url>/f/<public_key>`, or just the\npath when the server has no public URL configured.",
             "type": "string"
           },
+          "fields": {
+            "description": "The fields the form accepts. Empty: every field is kept.",
+            "items": {
+              "$ref": "#/components/schemas/FieldDef"
+            },
+            "type": "array"
+          },
           "id": {
             "$ref": "#/components/schemas/FormId",
             "description": "The form ID."
+          },
+          "min_fill_ms": {
+            "description": "With `challenge`: the least time in ms between loading the challenge\nand submitting.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           },
           "name": {
             "description": "A display name.",
@@ -494,6 +619,10 @@
           "enabled",
           "public_key",
           "endpoint",
+          "challenge_url",
+          "fields",
+          "bot_check",
+          "min_fill_ms",
           "created_at",
           "updated_at"
         ],
@@ -1534,6 +1663,30 @@
       "SubmissionId": {
         "format": "uuid",
         "type": "string"
+      },
+      "SubmissionInvalid": {
+        "description": "A submission failed field validation.",
+        "properties": {
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What is wrong, by field name. A field with several problems gets\nthem joined with `; `.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "ok": {
+            "description": "Always false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "errors"
+        ],
+        "type": "object"
       },
       "SubmissionList": {
         "description": "A page of submissions.",
@@ -5242,10 +5395,40 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "bot_check": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/BotCheck",
+                        "description": "`honeypot` (default) or `challenge`, which adds an ALTCHA\nproof-of-work and the minimum fill time."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "enabled": {
                     "description": "Whether the form takes submissions. On when left out.",
                     "type": [
                       "boolean",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "The fields the form accepts, at most 50. Left out or empty: every\nfield a submission carries is kept.",
+                    "items": {
+                      "$ref": "#/components/schemas/FieldDef"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "min_fill_ms": {
+                    "description": "With `challenge`: the least time in ms between loading the challenge\nand submitting, at most 600,000. Default 2,000.",
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
                       "null"
                     ]
                   },
@@ -5595,10 +5778,40 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "bot_check": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/BotCheck",
+                        "description": "A new bot check."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "enabled": {
                     "description": "Turns the form on or off.",
                     "type": [
                       "boolean",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "New field definitions, replacing the old ones. An empty list keeps\nevery field.",
+                    "items": {
+                      "$ref": "#/components/schemas/FieldDef"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "min_fill_ms": {
+                    "description": "A new minimum fill time in ms, at most 600,000.",
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
                       "null"
                     ]
                   },
@@ -5693,7 +5906,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change a form's name, redirect URL or whether it takes submissions",
+        "summary": "Change a form's name, fields, bot check, redirect URL or whether it takes submissions",
         "tags": [
           "forms"
         ],
@@ -7788,7 +8001,7 @@
     },
     "/f/{public_key}": {
       "post": {
-        "description": "Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. A filled `_gotcha` field marks the submission as spam, and the answer is the same as for a real one.",
+        "description": "Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. Spam answers like a real submission: a filled `_gotcha` field, a missing, wrong, replayed or too fast ALTCHA proof, or a `forms.pre_validate` script that says spam. Field errors, and a script's reject, answer 422 with `{ok: false, errors: {field: message}}` for JSON clients and an HTML page for browsers.",
         "operationId": "forms.public.submit",
         "parameters": [
           {
@@ -7869,9 +8082,67 @@
               }
             },
             "description": "No enabled form has this key"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionInvalid"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The fields failed validation"
           }
         },
         "summary": "Submit a form",
+        "tags": [
+          "forms"
+        ]
+      }
+    },
+    "/f/{public_key}/challenge": {
+      "get": {
+        "description": "An ALTCHA v1 challenge, valid for one hour and for one submission. Point the widget's `challengeurl` at this route. Only forms with the `challenge` bot check serve it.",
+        "operationId": "forms.public.challenge",
+        "parameters": [
+          {
+            "description": "The form's public key",
+            "in": "path",
+            "name": "public_key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "description": "A challenge"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No enabled challenge form has this key"
+          }
+        },
+        "summary": "Get an ALTCHA challenge for a form",
         "tags": [
           "forms"
         ]

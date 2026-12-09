@@ -123,3 +123,25 @@ pub(crate) async fn get_submission(
     .await?;
     row.map(Row::into_submission).transpose()
 }
+
+/// How many spam rows the form stored since `since`.
+pub(crate) async fn count_recent_spam(
+    conn: &mut SqliteConnection,
+    scope: &ProjectScope,
+    form_id: FormId,
+    since: UnixMillis,
+) -> sqlx::Result<i64> {
+    let workspace_id = scope.workspace_id();
+    let project_id = scope.project_id();
+    sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: i64" FROM form_submissions
+           WHERE workspace_id = ? AND project_id = ? AND form_id = ? AND status = 'spam'
+             AND created_at >= ?"#,
+        workspace_id,
+        project_id,
+        form_id,
+        since
+    )
+    .fetch_one(conn)
+    .await
+}

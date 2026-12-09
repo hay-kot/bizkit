@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO form_used_challenges (challenge, workspace_id, project_id, form_id, expires_at)\n         VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "3829c2da422573797b46cdd865b25d20e8b44012652563303ae8ef3df019f5dc"
+}

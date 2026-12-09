@@ -7,7 +7,10 @@ use bizkit_core::validate::{FieldErrors, Validate, check_name};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::domain::{Form, FormId, clean_redirect_url};
+use crate::domain::{
+    BotCheck, DEFAULT_MIN_FILL_MS, FieldDef, Form, FormId, MAX_MIN_FILL_MS, check_defs,
+    clean_redirect_url,
+};
 use crate::store::{self, FormPatch, NewForm};
 
 fn show(cx: &OpCtx, form: crate::domain::StoredForm) -> Form {
@@ -109,6 +112,24 @@ pub(crate) struct CreateForm {
     pub redirect_url: Option<String>,
     /// Whether the form takes submissions. On when left out.
     pub enabled: Option<bool>,
+    /// The fields the form accepts, at most 50. Left out or empty: every
+    /// field a submission carries is kept.
+    pub fields: Option<Vec<FieldDef>>,
+    /// `honeypot` (default) or `challenge`, which adds an ALTCHA
+    /// proof-of-work and the minimum fill time.
+    pub bot_check: Option<BotCheck>,
+    /// With `challenge`: the least time in ms between loading the challenge
+    /// and submitting, at most 600,000. Default 2,000.
+    pub min_fill_ms: Option<u32>,
+}
+
+fn check_settings(errors: &mut FieldErrors, fields: Option<&[FieldDef]>, min_fill_ms: Option<u32>) {
+    if let Some(defs) = fields {
+        check_defs(errors, "fields", defs);
+    }
+    if min_fill_ms.is_some_and(|ms| ms > MAX_MIN_FILL_MS) {
+        errors.add("min_fill_ms", format!("must be at most {MAX_MIN_FILL_MS}"));
+    }
 }
 
 impl Validate for CreateForm {
@@ -116,6 +137,7 @@ impl Validate for CreateForm {
         let mut errors = FieldErrors::default();
         check_name(&mut errors, "name", &self.name);
         clean_redirect_url(&mut errors, self.redirect_url.as_deref());
+        check_settings(&mut errors, self.fields.as_deref(), self.min_fill_ms);
         errors.into_result()
     }
 }
@@ -142,6 +164,9 @@ impl Operation for FormsCreate {
             name: input.name.trim(),
             enabled: input.enabled.unwrap_or(true),
             redirect_url: redirect_url.as_deref(),
+            fields: input.fields.as_deref().unwrap_or_default(),
+            bot_check: input.bot_check.unwrap_or_default(),
+            min_fill_ms: input.min_fill_ms.unwrap_or(DEFAULT_MIN_FILL_MS),
         };
         let mut tx = cx.write().await?;
         let id = store::create_form(&mut tx, scope, &new, cx.now()).await?;
@@ -170,6 +195,13 @@ pub(crate) struct UpdateForm {
     pub redirect_url: Option<String>,
     /// Turns the form on or off.
     pub enabled: Option<bool>,
+    /// New field definitions, replacing the old ones. An empty list keeps
+    /// every field.
+    pub fields: Option<Vec<FieldDef>>,
+    /// A new bot check.
+    pub bot_check: Option<BotCheck>,
+    /// A new minimum fill time in ms, at most 600,000.
+    pub min_fill_ms: Option<u32>,
 }
 
 impl Validate for UpdateForm {
@@ -179,6 +211,7 @@ impl Validate for UpdateForm {
             check_name(&mut errors, "name", name);
         }
         clean_redirect_url(&mut errors, self.redirect_url.as_deref());
+        check_settings(&mut errors, self.fields.as_deref(), self.min_fill_ms);
         errors.into_result()
     }
 }
@@ -194,7 +227,7 @@ impl Operation for FormsUpdate {
     const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}";
     const ACCESS: Access = Access::Project(Level::Write);
     const SUMMARY: &'static str =
-        "Change a form's name, redirect URL or whether it takes submissions";
+        "Change a form's name, fields, bot check, redirect URL or whether it takes submissions";
     const TAGS: &'static [&'static str] = &["forms"];
 
     async fn call(&self, cx: OpCtx, input: UpdateForm) -> Result<Form, ApiError> {
@@ -206,6 +239,9 @@ impl Operation for FormsUpdate {
             name: input.name.as_deref().map(str::trim),
             enabled: input.enabled,
             redirect_url: redirect_url.as_deref(),
+            fields: input.fields.as_deref(),
+            bot_check: input.bot_check,
+            min_fill_ms: input.min_fill_ms,
         };
         let mut tx = cx.write().await?;
         if !store::update_form(&mut tx, scope, input.form_id, &patch, cx.now()).await? {

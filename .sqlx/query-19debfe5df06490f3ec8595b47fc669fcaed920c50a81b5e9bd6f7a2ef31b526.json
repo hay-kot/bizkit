@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: FormId\", project_id AS \"project_id: ProjectId\", public_key, name,\n                      enabled AS \"enabled: bool\", redirect_url,\n                      created_at AS \"created_at: UnixMillis\",\n                      updated_at AS \"updated_at: UnixMillis\"\n               FROM forms WHERE workspace_id = ? AND id = ?",
+  "query": "SELECT id AS \"id: FormId\", project_id AS \"project_id: ProjectId\", public_key, name,\n                  enabled AS \"enabled: bool\", fields, bot_check, min_fill_ms, redirect_url,\n                  challenge_key, created_at AS \"created_at: UnixMillis\",\n                  updated_at AS \"updated_at: UnixMillis\"\n           FROM forms WHERE workspace_id = ? AND project_id = ?\n           ORDER BY name COLLATE NOCASE, id",
   "describe": {
     "columns": [
       {
@@ -59,8 +59,41 @@
         }
       },
       {
-        "name": "redirect_url",
+        "name": "fields",
         "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "fields"
+          }
+        }
+      },
+      {
+        "name": "bot_check",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "bot_check"
+          }
+        }
+      },
+      {
+        "name": "min_fill_ms",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "min_fill_ms"
+          }
+        }
+      },
+      {
+        "name": "redirect_url",
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -70,8 +103,19 @@
         }
       },
       {
+        "name": "challenge_key",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "challenge_key"
+          }
+        }
+      },
+      {
         "name": "created_at: UnixMillis",
-        "ordinal": 6,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +126,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 7,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -101,10 +145,14 @@
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      true,
       true,
       false,
       false
     ]
   },
-  "hash": "f1c03dfd2d99e020cc68fca7ea9d80cd64614b75d2fdd2e53a02377d1965946a"
+  "hash": "19debfe5df06490f3ec8595b47fc669fcaed920c50a81b5e9bd6f7a2ef31b526"
 }

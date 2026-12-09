@@ -406,7 +406,7 @@ export interface paths {
         delete: operations["forms.delete"];
         options?: never;
         head?: never;
-        /** Change a form's name, redirect URL or whether it takes submissions */
+        /** Change a form's name, fields, bot check, redirect URL or whether it takes submissions */
         patch: operations["forms.update"];
         trace?: never;
     };
@@ -647,9 +647,29 @@ export interface paths {
         put?: never;
         /**
          * Submit a form
-         * @description Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. A filled `_gotcha` field marks the submission as spam, and the answer is the same as for a real one.
+         * @description Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. Spam answers like a real submission: a filled `_gotcha` field, a missing, wrong, replayed or too fast ALTCHA proof, or a `forms.pre_validate` script that says spam. Field errors, and a script's reject, answer 422 with `{ok: false, errors: {field: message}}` for JSON clients and an HTML page for browsers.
          */
         post: operations["forms.public.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/f/{public_key}/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an ALTCHA challenge for a form
+         * @description An ALTCHA v1 challenge, valid for one hour and for one submission. Point the widget's `challengeurl` at this route. Only forms with the `challenge` bot check serve it.
+         */
+        get: operations["forms.public.challenge"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -702,6 +722,27 @@ export interface components {
          * @enum {string}
          */
         BodyEncoding: "utf8" | "base64";
+        /**
+         * @description How a form tells people from bots.
+         * @enum {string}
+         */
+        BotCheck: "honeypot" | "challenge";
+        /** @description An ALTCHA v1 challenge. */
+        Challenge: {
+            /** @description Always `SHA-256`. */
+            algorithm: string;
+            /** @description The hex SHA-256 of `salt` followed by the secret number. */
+            challenge: string;
+            /**
+             * Format: int32
+             * @description The secret number is at most this.
+             */
+            maxnumber: number;
+            /** @description Random hex, then `?form=<id>&issued=<unix ms>&expires=<unix s>&`. */
+            salt: string;
+            /** @description The hex HMAC-SHA256 of `challenge` under the form's key. */
+            signature: string;
+        };
         /** @description A new invite and its link. */
         CreatedInvite: {
             /** @description The invite's record. */
@@ -860,10 +901,45 @@ export interface components {
             /** @description By name. */
             items: components["schemas"]["Feed"][];
         };
+        /** @description A field a form accepts. */
+        FieldDef: {
+            /** @description How values are checked. */
+            kind: components["schemas"]["FieldKind"];
+            /** @description A label for the UI. The name when absent. */
+            label?: string | null;
+            /**
+             * Format: int32
+             * @description The longest value, 1-10000 characters. Default 10000.
+             */
+            max_length?: number | null;
+            /** @description A `choice` field may take several values. */
+            multiple?: boolean;
+            /**
+             * @description The input's `name`: 1-64 of `a-z`, `A-Z`, `0-9`, `_` and `-`, not
+             *     starting with `_` and not `altcha`, unique in the form.
+             */
+            name: string;
+            /** @description The allowed values of a `choice` field, 1-50 of them. */
+            options?: string[];
+            /** @description At least one non-blank value is needed. */
+            required?: boolean;
+        };
+        /**
+         * @description How a field's values are checked.
+         * @enum {string}
+         */
+        FieldKind: "text" | "email" | "url" | "number" | "choice";
         /** @description One field's submitted value. */
         FieldValue: string | string[];
         /** @description A form as the API shows it. */
         Form: {
+            /** @description The bot check. */
+            bot_check: components["schemas"]["BotCheck"];
+            /**
+             * @description Where the ALTCHA widget loads its challenge: `<endpoint>/challenge`.
+             *     Only a form with `bot_check` `challenge` serves one.
+             */
+            challenge_url: string;
             /** @description When it was created. */
             created_at: components["schemas"]["Timestamp"];
             /** @description Whether the form takes submissions. A disabled form answers 404. */
@@ -873,8 +949,16 @@ export interface components {
              *     path when the server has no public URL configured.
              */
             endpoint: string;
+            /** @description The fields the form accepts. Empty: every field is kept. */
+            fields: components["schemas"]["FieldDef"][];
             /** @description The form ID. */
             id: components["schemas"]["FormId"];
+            /**
+             * Format: int32
+             * @description With `challenge`: the least time in ms between loading the challenge
+             *     and submitting.
+             */
+            min_fill_ms: number;
             /** @description A display name. */
             name: string;
             /** @description The random key in the form's public URL. */
@@ -1306,6 +1390,18 @@ export interface components {
         };
         /** Format: uuid */
         SubmissionId: string;
+        /** @description A submission failed field validation. */
+        SubmissionInvalid: {
+            /**
+             * @description What is wrong, by field name. A field with several problems gets
+             *     them joined with `; `.
+             */
+            errors: {
+                [key: string]: string;
+            };
+            /** @description Always false. */
+            ok: boolean;
+        };
         /** @description A page of submissions. */
         SubmissionList: {
             /** @description Newest first. */
@@ -3747,8 +3843,20 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    bot_check?: components["schemas"]["BotCheck"] | null;
                     /** @description Whether the form takes submissions. On when left out. */
                     enabled?: boolean | null;
+                    /**
+                     * @description The fields the form accepts, at most 50. Left out or empty: every
+                     *     field a submission carries is kept.
+                     */
+                    fields?: components["schemas"]["FieldDef"][] | null;
+                    /**
+                     * Format: int32
+                     * @description With `challenge`: the least time in ms between loading the challenge
+                     *     and submitting, at most 600,000. Default 2,000.
+                     */
+                    min_fill_ms?: number | null;
                     /** @description A display name, 1 to 120 characters. */
                     name: string;
                     /**
@@ -3966,8 +4074,19 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    bot_check?: components["schemas"]["BotCheck"] | null;
                     /** @description Turns the form on or off. */
                     enabled?: boolean | null;
+                    /**
+                     * @description New field definitions, replacing the old ones. An empty list keeps
+                     *     every field.
+                     */
+                    fields?: components["schemas"]["FieldDef"][] | null;
+                    /**
+                     * Format: int32
+                     * @description A new minimum fill time in ms, at most 600,000.
+                     */
+                    min_fill_ms?: number | null;
                     /** @description A new display name, 1 to 120 characters. */
                     name?: string | null;
                     /** @description A new redirect URL, checked like on create. An empty text removes it. */
@@ -5402,6 +5521,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                     "text/html": string;
+                };
+            };
+            /** @description The fields failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionInvalid"];
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    "forms.public.challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's public key */
+                public_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A challenge */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            /** @description No enabled challenge form has this key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

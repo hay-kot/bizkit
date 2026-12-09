@@ -4,14 +4,46 @@ use bizkit_core::id_type;
 use bizkit_core::time::UnixMillis;
 use bizkit_core::validate::FieldErrors;
 use rand::RngExt as _;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
+
+use super::FieldDef;
 
 id_type!(FormId, "The ID of a form.");
 
 const MAX_REDIRECT_CHARS: usize = 2000;
 const KEY_BYTES: usize = 16;
+const CHALLENGE_KEY_BYTES: usize = 32;
+/// The default `min_fill_ms` of a new form.
+pub(crate) const DEFAULT_MIN_FILL_MS: u32 = 2000;
+/// The largest `min_fill_ms`.
+pub(crate) const MAX_MIN_FILL_MS: u32 = 600_000;
+
+/// How a form tells people from bots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BotCheck {
+    /// Only the `_gotcha` honeypot field. Works with plain HTML forms.
+    #[default]
+    Honeypot,
+    /// The honeypot, plus an ALTCHA proof-of-work challenge that also
+    /// enforces the minimum fill time. Needs the widget script.
+    Challenge,
+}
+
+impl BotCheck {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Honeypot => "honeypot",
+            Self::Challenge => "challenge",
+        }
+    }
+
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        [Self::Honeypot, Self::Challenge].into_iter().find(|check| check.as_str() == text)
+    }
+}
 
 /// A form as stored.
 #[derive(Debug, Clone)]
@@ -21,6 +53,11 @@ pub(crate) struct StoredForm {
     pub name: String,
     pub enabled: bool,
     pub redirect_url: Option<String>,
+    pub fields: Vec<FieldDef>,
+    pub bot_check: BotCheck,
+    pub min_fill_ms: u32,
+    /// The HMAC key of the form's challenges. Never leaves the server.
+    pub challenge_key: Option<String>,
     pub created_at: UnixMillis,
     pub updated_at: UnixMillis,
 }
@@ -39,6 +76,16 @@ pub(crate) struct Form {
     /// Where a page posts to: `<public_url>/f/<public_key>`, or just the
     /// path when the server has no public URL configured.
     pub endpoint: String,
+    /// Where the ALTCHA widget loads its challenge: `<endpoint>/challenge`.
+    /// Only a form with `bot_check` `challenge` serves one.
+    pub challenge_url: String,
+    /// The fields the form accepts. Empty: every field is kept.
+    pub fields: Vec<FieldDef>,
+    /// The bot check.
+    pub bot_check: BotCheck,
+    /// With `challenge`: the least time in ms between loading the challenge
+    /// and submitting.
+    pub min_fill_ms: u32,
     /// Where a browser goes after a plain form post. Absent: a thank-you
     /// page.
     pub redirect_url: Option<String>,
@@ -60,7 +107,11 @@ impl Form {
             name: form.name,
             enabled: form.enabled,
             public_key: form.public_key,
+            challenge_url: format!("{endpoint}/challenge"),
             endpoint,
+            fields: form.fields,
+            bot_check: form.bot_check,
+            min_fill_ms: form.min_fill_ms,
             redirect_url: form.redirect_url,
             created_at: form.created_at,
             updated_at: form.updated_at,
@@ -72,6 +123,11 @@ impl Form {
 /// can't be guessed.
 pub(crate) fn new_public_key() -> String {
     hex::encode(rand::rng().random::<[u8; KEY_BYTES]>())
+}
+
+/// A new random HMAC key for a form's challenges: 256 bits as hex.
+pub(crate) fn new_challenge_key() -> String {
+    hex::encode(rand::rng().random::<[u8; CHALLENGE_KEY_BYTES]>())
 }
 
 /// Turns the redirect URL an input carries into what is stored: an empty
@@ -129,6 +185,21 @@ mod tests {
     }
 
     #[test]
+    fn challenge_keys_are_random_and_long() {
+        let key = new_challenge_key();
+        assert_eq!(key.len(), 64, "32 bytes as hex");
+        assert_ne!(key, new_challenge_key(), "random");
+    }
+
+    #[test]
+    fn bot_checks_round_trip() {
+        for check in [BotCheck::Honeypot, BotCheck::Challenge] {
+            assert_eq!(BotCheck::parse(check.as_str()), Some(check));
+        }
+        assert_eq!(BotCheck::parse("other"), None);
+    }
+
+    #[test]
     fn endpoints_follow_the_public_url() {
         let stored = StoredForm {
             id: FormId::new(),
@@ -136,6 +207,10 @@ mod tests {
             name: "Contact".to_owned(),
             enabled: true,
             redirect_url: None,
+            fields: Vec::new(),
+            bot_check: BotCheck::Honeypot,
+            min_fill_ms: 0,
+            challenge_key: None,
             created_at: UnixMillis(0),
             updated_at: UnixMillis(0),
         };
@@ -145,6 +220,7 @@ mod tests {
             "https://bizkit.example.com/f/abc",
             "absolute"
         );
-        assert_eq!(Form::new(stored, None).endpoint, "/f/abc", "relative");
+        assert_eq!(Form::new(stored.clone(), None).endpoint, "/f/abc", "relative");
+        assert_eq!(Form::new(stored, None).challenge_url, "/f/abc/challenge", "challenge");
     }
 }

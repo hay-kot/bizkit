@@ -5,14 +5,14 @@ use sqlx::migrate::Migrator;
 use utoipa::OpenApi as _;
 
 use crate::events::SubmissionCreated;
-use crate::hooks::{FORM, FormResolver, SUBMISSION_CREATED, SubmissionSource};
+use crate::hooks::{FORM, FormResolver, PRE_VALIDATE, SUBMISSION_CREATED, SubmissionSource};
 use crate::ops;
 use crate::public::{FormKeys, IngestDocs, router};
 
 /// The feature name, as workspaces toggle it.
 pub(crate) const FEATURE: &str = "forms";
 
-pub(crate) const TABLES: [&str; 2] = ["forms", "form_submissions"];
+pub(crate) const TABLES: [&str; 3] = ["forms", "form_submissions", "form_used_challenges"];
 
 /// Forms: stores them and their submissions, takes public posts and lets
 /// scripts react.
@@ -46,6 +46,7 @@ impl Module for FormsModule {
         ops::register(cx)?;
         cx.public_routes("/f", router(), FormKeys, IngestDocs::openapi())?;
         cx.hook_target_kind(&FORM, FormResolver)?;
+        cx.sync_hook(PRE_VALIDATE)?;
         cx.async_hook::<SubmissionCreated, _>(SUBMISSION_CREATED, SubmissionSource)
     }
 }
