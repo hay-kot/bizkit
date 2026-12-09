@@ -1,4 +1,5 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
+import { createFeed } from '../../fixtures/feeds'
 import { createForm, postSubmission } from '../../fixtures/forms'
 import { createScript } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
@@ -253,6 +254,42 @@ test.describe('forms, as an admin', () => {
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
       if (tab === 'Scripts') await expect(page.getByRole('heading', { name: 'No scripts for this form' })).toBeVisible()
+      await expectCleanPage(page, errors)
+    }
+  })
+})
+
+test.describe('feeds, as an admin', () => {
+  test.use({ persona: 'team' })
+
+  test('the empty feeds list is clean, with the create dialog open too', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    const list = `/w/${world.workspace.id}/p/${world.project.id}/feeds`
+    await page.goto(list)
+    await expect(page.getByRole('heading', { name: 'No feeds yet' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Feeds', exact: true })).toBeVisible()
+    await expectCleanPage(page, errors)
+    await page.goto(`${list}?new=1`)
+    await expect(page.getByRole('dialog', { name: 'New feed' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the feeds list and every tab of a feed are clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    const feed = await createFeed(page.request, world, { name: 'Repo events' })
+    const list = `/w/${world.workspace.id}/p/${world.project.id}/feeds`
+    await page.goto(list)
+    await expect(page.getByRole('link', { name: 'Repo events' })).toBeVisible()
+    await expect(page.getByRole('row', { name: /Repo events.*None/ })).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    await page.goto(`${list}/${feed.id}`)
+    await expect(page.getByRole('heading', { name: 'Repo events' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No events yet' })).toBeVisible()
+    await expectCleanPage(page, errors)
+    for (const tab of ['Setup', 'Consume', 'Settings']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
       await expectCleanPage(page, errors)
     }
   })
