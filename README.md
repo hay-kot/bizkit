@@ -1,6 +1,12 @@
 # bizkit
 
-bizkit v2 is a single Rust binary that serves the API, the web app and its feature modules: forms, feeds and scripts.
+bizkit v2 is a small self-hosted hub. One Rust binary serves the web app, a REST API, an MCP endpoint for agents, and three feature modules:
+
+- **Forms**: a public endpoint your pages post to, with typed fields, a honeypot or ALTCHA proof-of-work check, an inbox and spam folder, and CSV export.
+- **Feeds**: an ingest URL that takes webhooks, checks their signature (GitHub, Stripe, Slack, Standard Webhooks, Discord and more, or a script of your own) and keeps each delivery as an event that tokens read with a long-poll. A feed can also mirror a form's submissions.
+- **Scripts**: small JavaScript functions (QuickJS) that run on a form's or feed's hooks, for example to post to a Discord webhook. Each script belongs to one form or feed.
+
+People sign in with Google, limited to the Google Workspace domains in the config. Data lives in one SQLite database. The design is in `docs/design/2026-12-08-bizkit-v2.md`.
 
 ## Run locally
 
@@ -36,13 +42,24 @@ This setup uses a fake Google issuer that anyone who can reach the port can sign
 
 ## Deploying
 
-The release image is `ghcr.io/hay-kot/bizkit`, a single static binary on `scratch` for linux/amd64 and linux/arm64. It runs as uid 65532, listens on 8080 and keeps its data in `/data`. Tags are `vX.Y.Z` and `latest`.
+The release image is `ghcr.io/hay-kot/bizkit`, a single static binary on `scratch` for linux/amd64 and linux/arm64. It runs as uid 65532, listens on 8080 and keeps its data in `/data`. Releases are tagged `vX.Y.Z` and `latest`. Until the first release, only pre-release tags such as `2.0.0-alpha.1` exist: use one of those in place of `latest` below.
+
+### Google sign-in
+
+bizkit has no passwords. Everyone signs in with Google, and only accounts from the Google Workspace domains in `auth.google.allowed_domains` get in. The server checks the `hd` claim of the ID token, so a personal `@gmail.com` account is refused.
+
+1. In the Google Cloud console, open "APIs & Services", then "Credentials", and create an OAuth client ID of type "Web application".
+2. Add the authorized redirect URI `<public_url>/auth/google/callback`, for example `https://bizkit.example.com/auth/google/callback`.
+3. Put the client ID in the config as `auth.google.client_id`, and pass the client secret in the `GOOGLE_CLIENT_SECRET` environment variable.
+
+### Run it
 
 Put a config file next to your compose file, based on `config.example.yaml`, and generate the secrets key once. Keep the key: it seals the secrets stored in the database, so a new key cannot read the old ones.
 
 ```sh
 openssl rand -base64 32 > secrets.key
-chmod 644 bizkit.yaml secrets.key
+chmod 644 bizkit.yaml   # the container user (uid 65532) reads it
+chmod 600 secrets.key
 ```
 
 A compose file with Caddy as the reverse proxy on a VPS:
@@ -88,6 +105,53 @@ docker run -d --name bizkit --restart unless-stopped -p 127.0.0.1:8080:8080 \
 ```
 
 Check it with `curl http://127.0.0.1:8080/healthz`. The reply names the running version, commit and build date, and so does `docker run --rm ghcr.io/hay-kot/bizkit:latest --version` for the version. To update, pull the new tag and recreate the container. The volume keeps the database.
+
+### First sign-in
+
+Open the public URL and sign in with an account from an allowed domain. A new account has no workspace: create one from the home page, and you become its admin. Under the workspace's Settings, "Invites" makes a link to copy and send to a colleague (bizkit sends no mail), "Members" sets roles, "API tokens" makes tokens for scripts and agents, and "Features" turns forms and feeds on or off. Projects hold the forms, feeds and secrets.
+
+### Configuration
+
+The config file is YAML and rejects unknown keys. `config.example.yaml` has every key with comments. The server reads the file named by `--config` or `CONFIG_FILE` (the image sets `/data/bizkit.yaml`), and a missing file gives the defaults.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `listen` | `127.0.0.1:8080` | The address to listen on. Use `0.0.0.0:8080` in a container. `--listen` or `BIZKIT_LISTEN` overrides it. |
+| `public_url` | none | The URL people reach the server at. It builds links, the Google redirect URI and invite links, and the CSRF origin check compares against it. Must be https unless the host is loopback. Invites need it. |
+| `data_dir` | `./data` | Where the database lives. `--data-dir` or `BIZKIT_DATA_DIR` overrides it. |
+| `trusted_proxies` | `[]` | CIDR ranges or addresses whose `X-Forwarded-For` the server trusts: your reverse proxy. Rate limits and logs use the client address it gives. |
+| `secrets_key_env` | `BIZKIT_SECRETS_KEY` | The environment variable that holds the secrets key: 32 random bytes in base64. The server does not start without it. |
+| `auth.google.client_id` | none | The OAuth client ID. Without the `auth.google` section nobody can sign in. |
+| `auth.google.client_secret_env` | `GOOGLE_CLIENT_SECRET` | The environment variable that holds the OAuth client secret. |
+| `auth.google.allowed_domains` | none | The Google Workspace domains that may sign in. Must not be empty. |
+| `modules.<name>` | none | A module's own settings. No module needs any today. |
+
+Other environment variables: `LOG_LEVEL` (`trace` to `error`, default `info`) and `NO_COLOR`.
+
+Back up the volume (the SQLite database) and the secrets key together. A database without its key still has its forms, feeds and events, but its stored secrets can no longer be opened.
+
+## Using the API
+
+Everything the web app does is also an API operation. Each one is a REST route under `/api/v1`, an entry in `openapi.json` (in the repo, or `bizkit openapi` prints it) and a tool on the MCP endpoint at `/mcp`.
+
+- **Tokens**: make one under the workspace's Settings, "API tokens". A token starts with `bk_`, is stored hashed, belongs to one workspace and has the read or write scope. Send it as `Authorization: Bearer <token>`.
+- **Reading a feed**: `GET /api/v1/feeds/<feed id>/events?after=<cursor>&wait=25` holds the request until new events arrive or 25 seconds pass, and answers with the events and a `next_cursor` for the next call. The feed's Consume tab has a ready loop and an MCP config.
+- **Agents**: point an MCP client at `<public_url>/mcp` with the same bearer token.
+- **Terraform and OpenTofu**: the provider in `terraform-provider-bizkit/` manages projects, secrets, forms, feeds and scripts. Its docs are in `terraform-provider-bizkit/docs/` and its examples in `terraform-provider-bizkit/examples/`. Until it is in a registry, build it with `go install` in that directory and use a `dev_overrides` block in your CLI config.
+
+## Development
+
+`AGENTS.md` has the conventions. The main `mise` tasks:
+
+| Task | What it does |
+| --- | --- |
+| `mise run dev` | Runs the app with a fake Google issuer and sample data (see "Run locally"). |
+| `mise run check` | Every local check: formatting, clippy, Rust tests, docs, cargo-deny, unused dependencies, typos, file size, sqlx data, generated files, the web app and the provider. |
+| `mise run test:e2e` | The Playwright suite against a fresh server. |
+| `mise run test:tofu` | The provider's acceptance tests and an OpenTofu apply against a fresh server. |
+| `mise run gen` | Regenerates `openapi.json` and `web/src/api/schema.d.ts` after an operation changes. |
+| `mise run db:prepare` | Refreshes the sqlx query data in `.sqlx/` after a query changes. |
+| `mise run image` | Builds the Docker image from source as `bizkit:dev`. |
 
 ## Releasing
 
