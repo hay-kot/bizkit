@@ -448,7 +448,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the project's forms */
+        /** List the project's forms with their submission counts */
         get: operations["forms.list"];
         put?: never;
         /** Create a form and its public endpoint */
@@ -474,7 +474,7 @@ export interface paths {
         delete: operations["forms.delete"];
         options?: never;
         head?: never;
-        /** Change a form's name, redirect URL or whether it takes submissions */
+        /** Change a form's name, fields, bot check, redirect URL or whether it takes submissions */
         patch: operations["forms.update"];
         trace?: never;
     };
@@ -485,7 +485,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List a form's submissions, newest first */
+        /** List a form's submissions, newest first. Inbox only unless `status` says otherwise */
         get: operations["forms.submissions.list"];
         put?: never;
         post?: never;
@@ -506,10 +506,12 @@ export interface paths {
         get: operations["forms.submissions.get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete one submission */
+        delete: operations["forms.submissions.delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Mark a submission as spam or move it to the inbox */
+        patch: operations["forms.submissions.update"];
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts": {
@@ -715,9 +717,29 @@ export interface paths {
         put?: never;
         /**
          * Submit a form
-         * @description Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. A filled `_gotcha` field marks the submission as spam, and the answer is the same as for a real one.
+         * @description Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. Spam answers like a real submission: a filled `_gotcha` field, a missing, wrong, replayed or too fast ALTCHA proof, or a `forms.pre_validate` script that says spam. Field errors, and a script's reject, answer 422 with `{ok: false, errors: {field: message}}` for JSON clients and an HTML page for browsers.
          */
         post: operations["forms.public.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/f/{public_key}/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an ALTCHA challenge for a form
+         * @description An ALTCHA v1 challenge, valid for one hour and for one submission. Point the widget's `challengeurl` at this route. Only forms with the `challenge` bot check serve it.
+         */
+        get: operations["forms.public.challenge"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -738,6 +760,26 @@ export interface paths {
          * @description Verifies the delivery with the feed's verifier, then stores the method, query, headers and body. `Authorization` and `Cookie` are never stored. A delivery the feed already holds, by the sender's event ID, answers 200 and is not stored again. A feed with the `discord` preset answers a verified PING with `{"type":1}` and does not store it. Each feed takes a burst of 120 deliveries and 60 a minute after that.
          */
         post: operations["feeds.public.ingest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/m/forms/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a form's submissions as CSV
+         * @description Needs read access to the project, through a session or a token. Streams `text/csv; charset=utf-8` as an attachment, newest submission first, at most 50,000 rows and 8 MiB. An export over a limit ends at the last whole row that fits, without a marker. The columns are `id`, `created_at`, `status`, the form's field names in definition order, then the sorted names of other keys in the data. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` so spreadsheets do not run it as a formula. Several values of one field join with `; `.
+         */
+        get: operations["forms.submissions.export"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -770,6 +812,27 @@ export interface components {
          * @enum {string}
          */
         BodyEncoding: "utf8" | "base64";
+        /**
+         * @description How a form tells people from bots.
+         * @enum {string}
+         */
+        BotCheck: "honeypot" | "challenge";
+        /** @description An ALTCHA v1 challenge. */
+        Challenge: {
+            /** @description Always `SHA-256`. */
+            algorithm: string;
+            /** @description The hex SHA-256 of `salt` followed by the secret number. */
+            challenge: string;
+            /**
+             * Format: int32
+             * @description The secret number is at most this.
+             */
+            maxnumber: number;
+            /** @description Random hex, then `?form=<id>&issued=<unix ms>&expires=<unix s>&`. */
+            salt: string;
+            /** @description The hex HMAC-SHA256 of `challenge` under the form's key. */
+            signature: string;
+        };
         /** @description A new invite and its link. */
         CreatedInvite: {
             /** @description The invite's record. */
@@ -1030,10 +1093,47 @@ export interface components {
             /** @description Why it was refused. For a verifier script that failed, how it failed. */
             reason: string;
         };
+        /** @description A field a form accepts. */
+        FieldDef: {
+            /** @description How values are checked. */
+            kind: components["schemas"]["FieldKind"];
+            /** @description A label for the UI. The name when absent. */
+            label?: string | null;
+            /**
+             * Format: int32
+             * @description The longest value, 1-10000 characters. Default 10000.
+             */
+            max_length?: number | null;
+            /** @description A `choice` field may take several values. */
+            multiple?: boolean;
+            /**
+             * @description The input's `name`: 1-64 of `a-z`, `A-Z`, `0-9`, `_` and `-`, not
+             *     starting with `_` and not `altcha`, unique in the form.
+             */
+            name: string;
+            /** @description The allowed values of a `choice` field, 1-50 of them. */
+            options?: string[];
+            /** @description At least one non-blank value is needed. */
+            required?: boolean;
+        };
+        /**
+         * @description How a field's values are checked.
+         * @enum {string}
+         */
+        FieldKind: "text" | "email" | "url" | "number" | "choice";
         /** @description One field's submitted value. */
         FieldValue: string | string[];
         /** @description A form as the API shows it. */
         Form: {
+            /** @description The bot check. */
+            bot_check: components["schemas"]["BotCheck"];
+            /**
+             * @description Where the ALTCHA widget loads its challenge: `<endpoint>/challenge`.
+             *     Only a form with `bot_check` `challenge` serves one.
+             */
+            challenge_url: string;
+            /** @description How many submissions the form holds in the inbox and in spam. */
+            counts: components["schemas"]["SubmissionCounts"];
             /** @description When it was created. */
             created_at: components["schemas"]["Timestamp"];
             /** @description Whether the form takes submissions. A disabled form answers 404. */
@@ -1043,8 +1143,17 @@ export interface components {
              *     path when the server has no public URL configured.
              */
             endpoint: string;
+            /** @description The fields the form accepts. Empty: every field is kept. */
+            fields: components["schemas"]["FieldDef"][];
             /** @description The form ID. */
             id: components["schemas"]["FormId"];
+            last_submission_at?: components["schemas"]["Timestamp"] | null;
+            /**
+             * Format: int32
+             * @description With `challenge`: the least time in ms between loading the challenge
+             *     and submitting.
+             */
+            min_fill_ms: number;
             /** @description A display name. */
             name: string;
             /** @description The random key in the form's public URL. */
@@ -1523,6 +1632,11 @@ export interface components {
             /** @description Names of project secrets that may hold the token. */
             secrets: string[];
         };
+        /**
+         * @description Which submissions a list or an export takes.
+         * @enum {string}
+         */
+        StatusFilter: "inbox" | "spam" | "all";
         /** @description What someone sent through a form. */
         Submission: {
             /** @description When it arrived. */
@@ -1549,8 +1663,33 @@ export interface components {
             /** @description Always true. */
             ok: boolean;
         };
+        /** @description How many submissions a form holds in each status. */
+        SubmissionCounts: {
+            /**
+             * Format: int64
+             * @description Submissions in the inbox.
+             */
+            inbox: number;
+            /**
+             * Format: int64
+             * @description Submissions marked or flagged as spam.
+             */
+            spam: number;
+        };
         /** Format: uuid */
         SubmissionId: string;
+        /** @description A submission failed field validation. */
+        SubmissionInvalid: {
+            /**
+             * @description What is wrong, by field name. A field with several problems gets
+             *     them joined with `; `.
+             */
+            errors: {
+                [key: string]: string;
+            };
+            /** @description Always false. */
+            ok: boolean;
+        };
         /** @description A page of submissions. */
         SubmissionList: {
             /** @description Newest first. */
@@ -4363,8 +4502,20 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    bot_check?: components["schemas"]["BotCheck"] | null;
                     /** @description Whether the form takes submissions. On when left out. */
                     enabled?: boolean | null;
+                    /**
+                     * @description The fields the form accepts, at most 50. Left out or empty: every
+                     *     field a submission carries is kept.
+                     */
+                    fields?: components["schemas"]["FieldDef"][] | null;
+                    /**
+                     * Format: int32
+                     * @description With `challenge`: the least time in ms between loading the challenge
+                     *     and submitting, at most 600,000. Default 2,000.
+                     */
+                    min_fill_ms?: number | null;
                     /** @description A display name, 1 to 120 characters. */
                     name: string;
                     /**
@@ -4582,8 +4733,19 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    bot_check?: components["schemas"]["BotCheck"] | null;
                     /** @description Turns the form on or off. */
                     enabled?: boolean | null;
+                    /**
+                     * @description New field definitions, replacing the old ones. An empty list keeps
+                     *     every field.
+                     */
+                    fields?: components["schemas"]["FieldDef"][] | null;
+                    /**
+                     * Format: int32
+                     * @description A new minimum fill time in ms, at most 600,000.
+                     */
+                    min_fill_ms?: number | null;
                     /** @description A new display name, 1 to 120 characters. */
                     name?: string | null;
                     /** @description A new redirect URL, checked like on create. An empty text removes it. */
@@ -4653,6 +4815,7 @@ export interface operations {
             query?: {
                 before?: components["schemas"]["SubmissionId"] | null;
                 limit?: number | null;
+                status?: components["schemas"]["StatusFilter"] | null;
             };
             header?: never;
             path: {
@@ -4733,6 +4896,156 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Submission"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "forms.submissions.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                form_id: components["schemas"]["FormId"];
+                submission_id: components["schemas"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "forms.submissions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                form_id: components["schemas"]["FormId"];
+                submission_id: components["schemas"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `spam` marks the submission as spam. `inbox` moves it back and clears
+                     *     its spam reason. A move to the inbox does not publish
+                     *     `forms.submission_created` or capture a contact afterwards: only a
+                     *     submission that arrives in the inbox does.
+                     */
+                    status: components["schemas"]["SubmissionStatus"];
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -6020,6 +6333,48 @@ export interface operations {
                     "text/html": string;
                 };
             };
+            /** @description The fields failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionInvalid"];
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    "forms.public.challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's public key */
+                public_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A challenge */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            /** @description No enabled challenge form has this key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     "feeds.public.ingest": {
@@ -6098,6 +6453,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    "forms.submissions.export": {
+        parameters: {
+            query?: {
+                /** @description `inbox` (default), `spam` or `all` */
+                status?: components["schemas"]["StatusFilter"];
+            };
+            header?: never;
+            path: {
+                /** @description The workspace */
+                workspace_id: string;
+                /** @description The project */
+                project_id: string;
+                /** @description The form */
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description An unknown status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The token or role cannot read, or the forms feature is off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such workspace, project or form for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
