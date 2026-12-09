@@ -36,7 +36,7 @@ test('a visitor submission reaches Discord, the inbox and the script runs', asyn
   await expect(dialog.getByLabel('name', { exact: true })).toHaveValue('Notify on Discord')
   await expect(dialog.getByLabel('Source')).toHaveValue(/submission\.data/)
   await dialog.getByRole('button', { name: 'Create script' }).click()
-  await expect(page.getByRole('row', { name: /Notify on Discord.*forms\.submission_created.*This form.*Enabled/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Notify on Discord.*forms\.submission_created.*Enabled/ })).toBeVisible()
 
   await page.getByRole('tab', { name: 'Embed' }).click()
   const snippet = await page.getByLabel('HTML snippet').innerText()

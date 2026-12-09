@@ -20,16 +20,6 @@ export function groupByHook(scripts: ScriptSummary[], hooks: HookInfo[]): Group[
   return groups.filter((g) => g.scripts.length > 0);
 }
 
-export const EVERY = "*";
-
-/** What a script runs for, in words: "Every form", "2 forms", or "Whole project" for a point with no target kind. */
-export function targetsLabel(targets: string[], hook: HookInfo | undefined): string {
-  const kind = hook?.target;
-  if (!kind) return "Whole project";
-  if (targets.includes(EVERY)) return `Every ${kind.noun}`;
-  return `${targets.length} ${targets.length === 1 ? kind.noun : kind.plural}`;
-}
-
 /** How a point runs, in words: "In the request, 50 ms" or "In the background". */
 export function kindWords(hook: HookInfo): string {
   if (hook.kind === "async") return "In the background";
@@ -131,30 +121,4 @@ export function attemptWords(attempt: number | null | undefined): string {
 /** A run's output as text: JSON, indented; empty when the script returned nothing. */
 export function outputText(output: unknown): string {
   return output === undefined || output === null ? "" : JSON.stringify(output, null, 2);
-}
-
-/** Whether the targets picked are allowed to save: "every" or at least one entity. */
-export function validTargets(every: boolean, picked: string[]): boolean {
-  return every || picked.length > 0;
-}
-
-/** The `targets` field for the API. */
-export function targetsBody(every: boolean, picked: string[]): string[] {
-  return every ? [EVERY] : picked;
-}
-
-/**
- * The scripts that run for one entity of a kind: on a point that targets the kind, and naming the entity or
- * every one of the kind.
- */
-export function scriptsForEntity(
-  scripts: ScriptSummary[],
-  hooks: HookInfo[],
-  kind: string,
-  entityId: string,
-): ScriptSummary[] {
-  const points = new Set(hooks.filter((h) => h.target?.id === kind).map((h) => h.id));
-  return scripts.filter(
-    (s) => points.has(s.hook) && (s.targets.includes(EVERY) || s.targets.includes(entityId)),
-  );
 }

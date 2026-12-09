@@ -3,20 +3,20 @@ import { type HookInfo, api } from "../../api";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
 import { createSubmit } from "../../ui/submit";
-import { kindWords, targetsBody, templatesFor, validTargets } from "./model";
-import { Targets } from "./Targets";
+import { kindWords, templatesFor } from "./model";
+import { OwnerPicker } from "./OwnerPicker";
 
 /** What the dialog starts with, for a button that already knows what the script is for. */
 export type ScriptDefaults = {
   hook: string;
   name: string;
   template: string;
-  /** The entities the script runs for; left out, every one. */
-  targets?: string[];
+  /** The item that owns the script; left out, the dialog asks. */
+  owner?: string;
 };
 
 /**
- * The create dialog: a hook point, a name, a starting source and, when the point has them, targets. `defaults`
+ * The create dialog: a hook point, the item that owns the script, a name and a starting source. `defaults`
  * opens it filled in.
  */
 export function CreateScript(props: {
@@ -39,8 +39,7 @@ export function CreateScript(props: {
   const [templateId, setTemplateId] = createSignal(start?.id ?? "minimal");
   const [name, setName] = createSignal(props.defaults?.name ?? "");
   const [source, setSource] = createSignal(start?.source ?? "");
-  const [every, setEvery] = createSignal(!props.defaults?.targets);
-  const [picked, setPicked] = createSignal<string[]>(props.defaults?.targets ?? []);
+  const [owner, setOwner] = createSignal(props.defaults?.owner ?? "");
 
   const useTemplate = (id: string) => {
     setTemplateId(id);
@@ -48,8 +47,7 @@ export function CreateScript(props: {
   };
   const pickHook = (id: string) => {
     setHookId(id);
-    setEvery(true);
-    setPicked([]);
+    if (!props.defaults?.owner) setOwner("");
     useTemplate("minimal");
   };
 
@@ -57,19 +55,17 @@ export function CreateScript(props: {
     const h = hook();
     if (!h) return;
     const created = await api.createScript(props.ws, props.p, {
+      target_kind: h.target.id,
+      target_id: owner(),
       hook: h.id,
       name: name().trim(),
       source: source(),
-      ...(h.target ? { targets: targetsBody(every(), picked()) } : {}),
     });
     props.onDone(created.id);
   });
 
   const valid = () =>
-    !!hook() &&
-    name().trim().length > 0 &&
-    source().trim().length > 0 &&
-    (!hook()?.target || validTargets(every(), picked()));
+    !!hook() && name().trim().length > 0 && source().trim().length > 0 && owner().length > 0;
 
   return (
     <Dialog
@@ -107,18 +103,14 @@ export function CreateScript(props: {
           onInput={(e) => setName(e.currentTarget.value)}
         />
       </label>
-      <Show when={hook()?.target}>
-        {(kind) => (
-          <Targets
-            ws={props.ws}
-            p={props.p}
-            kind={kind()}
-            every={every()}
-            picked={picked()}
-            onEvery={setEvery}
-            onPicked={setPicked}
-          />
-        )}
+      <Show when={hook()?.target && !props.defaults?.owner}>
+        <OwnerPicker
+          ws={props.ws}
+          p={props.p}
+          kind={hook()!.target}
+          owner={owner()}
+          onOwner={setOwner}
+        />
       </Show>
       <Show when={templates().length > 1}>
         <label class="field">

@@ -10,7 +10,8 @@ import { Skeleton } from "../ui/Skeleton";
 import { Table } from "../ui/Table";
 import { CreateScript } from "./scripts/CreateScript";
 import { scriptIds } from "./scripts/ids";
-import { groupByHook, kindWords, targetsLabel } from "./scripts/model";
+import { groupByHook, kindWords } from "./scripts/model";
+import { projectScripts } from "./scripts/owners";
 
 const enc = encodeURIComponent;
 
@@ -22,12 +23,11 @@ export default function Scripts() {
     },
     async () => {
       const at = scriptIds();
-      if (!at) return { hooks: [], scripts: [] };
-      const [hooks, scripts] = await Promise.all([
-        api.hooks(at.ws, at.p),
-        api.scripts(at.ws, at.p),
-      ]);
-      return { hooks: hooks.items, scripts: scripts.items };
+      if (!at) return { hooks: [], scripts: [], owners: new Map<string, string>() };
+      const hooks = (await api.hooks(at.ws, at.p)).items;
+      const owned = await projectScripts(at.ws, at.p, hooks);
+      const owners = new Map(owned.map((o) => [o.script.id, o.owner]));
+      return { hooks, scripts: owned.map((o) => o.script), owners };
     },
   );
   const [creating, setCreating] = createSignal(false);
@@ -99,10 +99,10 @@ export default function Scripts() {
                           ),
                         },
                         {
-                          key: "runs-for",
-                          label: "Runs for",
+                          key: "owner",
+                          label: "Belongs to",
                           width: "minmax(0, 2fr)",
-                          cell: (s) => targetsLabel(s.targets, group.hook),
+                          cell: (s) => loaded.data()?.owners.get(s.id) ?? s.target_id,
                         },
                         {
                           key: "state",

@@ -8,9 +8,8 @@ import { Skeleton } from "../ui/Skeleton";
 import { Switch } from "../ui/Switch";
 import { act, createSubmit } from "../ui/submit";
 import { scriptIds } from "./scripts/ids";
-import { EVERY, kindWords, targetsBody, validTargets } from "./scripts/model";
+import { kindWords } from "./scripts/model";
 import { Runs } from "./scripts/Runs";
-import { Targets } from "./scripts/Targets";
 
 const enc = encodeURIComponent;
 
@@ -80,10 +79,6 @@ export default function ScriptPage() {
   );
 }
 
-function sameSet(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((x) => b.includes(x));
-}
-
 function Editor(props: {
   ws: string;
   p: string;
@@ -96,25 +91,18 @@ function Editor(props: {
   const [name, setName] = createSignal(start.name);
   const [source, setSource] = createSignal(start.source);
   const [enabled, setEnabled] = createSignal(start.enabled);
-  const [every, setEvery] = createSignal(start.targets.includes(EVERY));
-  const [picked, setPicked] = createSignal(start.targets.filter((t) => t !== EVERY));
-  const kind = () => props.hook?.target;
 
   const dirty = () =>
     name() !== props.script.name ||
     source() !== props.script.source ||
-    enabled() !== props.script.enabled ||
-    (!!kind() &&
-      (every() !== props.script.targets.includes(EVERY) ||
-        (!every() && !sameSet(picked(), props.script.targets))));
-  const valid = () => name().trim().length > 0 && (!kind() || validTargets(every(), picked()));
+    enabled() !== props.script.enabled;
+  const valid = () => name().trim().length > 0;
 
   const save = createSubmit("Saving...", async () => {
     await api.updateScript(props.ws, props.p, props.script.id, {
       name: name().trim(),
       source: source(),
       enabled: enabled(),
-      ...(kind() ? { targets: targetsBody(every(), picked()) } : {}),
     });
     props.onSaved();
   });
@@ -170,19 +158,10 @@ function Editor(props: {
             <input value={props.script.hook} disabled />
           </label>
           <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
-          <Show when={kind()}>
-            {(k) => (
-              <Targets
-                ws={props.ws}
-                p={props.p}
-                kind={k()}
-                every={every()}
-                picked={picked()}
-                onEvery={setEvery}
-                onPicked={setPicked}
-              />
-            )}
-          </Show>
+          <label class="field">
+            <span>belongs to</span>
+            <input value={`${props.script.target_kind} ${props.script.target_id}`} disabled />
+          </label>
           <label class="field">
             <span>source</span>
             <textarea

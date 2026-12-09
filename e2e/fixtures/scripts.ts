@@ -4,7 +4,7 @@ import type { World } from './personas'
 
 const SOURCE = 'export default function (input, ctx) {\n  ctx.log("seen")\n}\n'
 
-/** Creates a `test.event` script through the API, with the seeded write token. */
+/** Creates the project's `test.event` script through the API, with the seeded write token. */
 export async function createScript(
   request: APIRequestContext,
   world: World,
@@ -14,7 +14,7 @@ export async function createScript(
     `/api/v1/workspaces/${world.workspace.id}/projects/${world.project.id}/scripts`,
     {
       headers: { Authorization: `Bearer ${world.write_token.secret}` },
-      data: { hook: 'test.event', name, source },
+      data: { target_kind: 'test.thing', target_id: world.project.id, hook: 'test.event', name, source },
     },
   )
   if (!response.ok()) throw new Error(`creating a script answered ${response.status()}: ${await response.text()}`)

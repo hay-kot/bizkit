@@ -6,11 +6,7 @@ import {
   groupByHook,
   kindWords,
   outputText,
-  targetsBody,
-  targetsLabel,
   templatesFor,
-  scriptsForEntity,
-  validTargets,
 } from "./model";
 
 const hook = (over: Partial<HookInfo> & { id: string }): HookInfo => ({
@@ -18,15 +14,17 @@ const hook = (over: Partial<HookInfo> & { id: string }): HookInfo => ({
   kind: "async",
   caps: { secrets: true, fetch: true },
   sample: {},
+  target: { id: "test.thing", noun: "thing", plural: "things" },
   ...over,
 });
 
-const script = (id: string, hookId: string, targets = ["*"]): ScriptSummary => ({
+const script = (id: string, hookId: string): ScriptSummary => ({
   id,
+  target_kind: "test.thing",
+  target_id: "t1",
   hook: hookId,
   name: id,
   enabled: true,
-  targets,
   created_at: "2026-12-08T10:00:00Z",
   updated_at: "2026-12-08T10:00:00Z",
 });
@@ -51,14 +49,6 @@ describe("grouping", () => {
 });
 
 describe("labels", () => {
-  test("targets read as every, a count or the whole project", () => {
-    const forms = hook({ id: "forms.x", target: form });
-    expect(targetsLabel(["*"], forms)).toBe("Every form");
-    expect(targetsLabel(["a"], forms)).toBe("1 form");
-    expect(targetsLabel(["a", "b"], forms)).toBe("2 forms");
-    expect(targetsLabel(["*"], hook({ id: "test.event" }))).toBe("Whole project");
-  });
-
   test("point kinds, durations and attempts", () => {
     expect(kindWords(hook({ id: "x", kind: "sync", budget_ms: 50 }))).toBe("In the request, 50 ms");
     expect(kindWords(hook({ id: "x" }))).toBe("In the background");
@@ -136,31 +126,5 @@ describe("the forms Discord template", () => {
       },
     );
     expect(posts).toEqual([{ content: "New submission on Contact\na: x\nb: y, z" }]);
-  });
-});
-
-describe("scripts for one entity", () => {
-  const hooks = [hook({ id: "forms.a", target: form }), hook({ id: "test.event" })];
-  test("keeps scripts on the kind that name the entity or every one", () => {
-    const list = [
-      script("every", "forms.a"),
-      script("mine", "forms.a", ["f1"]),
-      script("other", "forms.a", ["f2"]),
-      script("event", "test.event"),
-    ];
-    expect(scriptsForEntity(list, hooks, "forms.form", "f1").map((s) => s.id)).toEqual([
-      "every",
-      "mine",
-    ]);
-  });
-});
-
-describe("targets", () => {
-  test("every, or at least one picked", () => {
-    expect(validTargets(true, [])).toBe(true);
-    expect(validTargets(false, [])).toBe(false);
-    expect(validTargets(false, ["a"])).toBe(true);
-    expect(targetsBody(true, ["a"])).toEqual(["*"]);
-    expect(targetsBody(false, ["a"])).toEqual(["a"]);
   });
 });

@@ -34,7 +34,6 @@ export type ScriptRunSummary = Schemas["ScriptRunSummary"];
 export type RunStatus = Schemas["RunStatus"];
 export type HookInfo = Schemas["ScriptsHookInfo"];
 export type TargetKind = Schemas["ScriptsTargetKind"];
-export type TargetOption = Schemas["ScriptsTargetOption"];
 export type Form = Schemas["Form"];
 export type Submission = Schemas["Submission"];
 export type SubmissionStatus = Schemas["SubmissionStatus"];
@@ -239,24 +238,37 @@ export const api = {
       path: { workspace_id, project_id, name },
     }),
 
-  hooks: (workspace_id: string, project_id: string) =>
-    call("get", `${SCRIPTS}/hooks`, { path: { workspace_id, project_id } }),
-  targets: (workspace_id: string, project_id: string, kind: string) =>
-    call("get", `${SCRIPTS}/targets`, { path: { workspace_id, project_id }, query: { kind } }),
-  scripts: (workspace_id: string, project_id: string) =>
-    call("get", `${SCRIPTS}`, { path: { workspace_id, project_id } }),
+  hooks: (workspace_id: string, project_id: string, target_kind?: string) =>
+    call("get", `${SCRIPTS}/hooks`, {
+      path: { workspace_id, project_id },
+      query: target_kind ? { target_kind } : {},
+    }),
+  feeds: (workspace_id: string, project_id: string) =>
+    call("get", `${WS}/projects/{project_id}/feeds`, { path: { workspace_id, project_id } }),
+  scripts: (workspace_id: string, project_id: string, target_kind: string, target_id: string) =>
+    call("get", `${SCRIPTS}`, {
+      path: { workspace_id, project_id },
+      query: { target_kind, target_id },
+    }),
   script: (workspace_id: string, project_id: string, script_id: string) =>
     call("get", `${SCRIPTS}/{script_id}`, { path: { workspace_id, project_id, script_id } }),
   createScript: (
     workspace_id: string,
     project_id: string,
-    body: { hook: string; name: string; source: string; targets?: string[]; enabled?: boolean },
+    body: {
+      target_kind: string;
+      target_id: string;
+      hook: string;
+      name: string;
+      source: string;
+      enabled?: boolean;
+    },
   ) => call("post", `${SCRIPTS}`, { path: { workspace_id, project_id }, body }),
   updateScript: (
     workspace_id: string,
     project_id: string,
     script_id: string,
-    body: { name?: string; source?: string; targets?: string[]; enabled?: boolean },
+    body: { name?: string; source?: string; enabled?: boolean },
   ) =>
     call("patch", `${SCRIPTS}/{script_id}`, {
       path: { workspace_id, project_id, script_id },

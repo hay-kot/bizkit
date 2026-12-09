@@ -6,26 +6,23 @@ import { follow } from "../../router";
 import { EmptyState } from "../../ui/EmptyState";
 import { Table } from "../../ui/Table";
 import { CreateScript } from "./CreateScript";
-import { EVERY, FORM_SUBMISSION_HOOK, scriptsForEntity } from "./model";
+import { FORM_SUBMISSION_HOOK } from "./model";
 
 const enc = encodeURIComponent;
 
 /**
- * The scripts that run for one entity (a form): the ones naming it and the ones for every entity of its kind.
- * Offers the Discord notification for the entity's submissions.
+ * The scripts that belong to one entity (a form), one per hook point. Offers the Discord notification for
+ * the entity's submissions.
  */
 export default function EntityScripts(props: EntitySectionProps) {
   const loaded = createLoad(
     () => `${props.ws}/${props.project}/${props.kind}/${props.entityId}`,
     async () => {
       const [hooks, scripts] = await Promise.all([
-        api.hooks(props.ws, props.project),
-        api.scripts(props.ws, props.project),
+        api.hooks(props.ws, props.project, props.kind),
+        api.scripts(props.ws, props.project, props.kind, props.entityId),
       ]);
-      return {
-        hooks: hooks.items,
-        scripts: scriptsForEntity(scripts.items, hooks.items, props.kind, props.entityId),
-      };
+      return { hooks: hooks.items, scripts: scripts.items };
     },
   );
   const [creating, setCreating] = createSignal(false);
@@ -69,16 +66,6 @@ export default function EntityScripts(props: EntitySectionProps) {
           },
           { key: "hook", label: "Hook point", width: "minmax(0, 3fr)", cell: (s) => s.hook },
           {
-            key: "runs-for",
-            label: "Runs for",
-            width: "minmax(0, 2fr)",
-            cell: (s) => {
-              const noun =
-                loaded.data()?.hooks.find((h) => h.id === s.hook)?.target?.noun ?? "item";
-              return s.targets.includes(EVERY) ? `Every ${noun}` : `This ${noun}`;
-            },
-          },
-          {
             key: "state",
             label: "State",
             width: "110px",
@@ -101,7 +88,7 @@ export default function EntityScripts(props: EntitySectionProps) {
               hook: FORM_SUBMISSION_HOOK,
               name: "Notify on Discord",
               template: "discord",
-              targets: [props.entityId],
+              owner: props.entityId,
             }}
             onCancel={() => setCreating(false)}
             onDone={() => {
