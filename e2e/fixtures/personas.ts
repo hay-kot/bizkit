@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 
 const run = promisify(execFile)
 
-export type PersonaName = 'team'
+export type PersonaName = 'team' | 'demo'
 
 export type Named = { id: string; slug: string; name: string }
 export type Person = { id: string; email: string }

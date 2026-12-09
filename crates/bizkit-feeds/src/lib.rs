@@ -12,6 +12,8 @@ mod ops;
 mod public;
 mod resolve;
 mod retention;
+#[cfg(feature = "test-hooks")]
+mod seed;
 mod store;
 
 pub use crate::module::FeedsModule;

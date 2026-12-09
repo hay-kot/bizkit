@@ -21,6 +21,8 @@ Then open http://localhost:8080 and choose "Sign in with Google". The fake issue
 
 The first run builds the web app and the binary, so it takes a while. Set `PORT` to listen on another port, for example `PORT=9000 mise run dev`.
 
+The seed is the `demo` persona: the workspace `team-dev` has a `Contact` form and a `Webhooks` feed. Each has scripts that post to the local test sink (`/__test/sink/seed-dev-form` and `/__test/sink/seed-dev-feed`), and the form also has a `forms.pre_validate` script that rejects the words "casino" and "crypto". The seed prints the form's submit URL and the feed's ingest URL under `modules` in `dev/data/seed.json`. The sample data does not exist in a data dir that an earlier version seeded: delete `dev/data` to seed again.
+
 ### Try the forms and feeds slices
 
 Forms: create a form, then on its Scripts tab choose "Notify on Discord". The script reads the project secret `DISCORD_WEBHOOK_URL`. Set it on the Secrets page to a real Discord webhook URL, or to `http://localhost:8080/__test/sink/discord` to keep it local: the dev server lets scripts reach itself, and `curl http://localhost:8080/__test/sink/discord` lists what the script sent. Paste the snippet from the form's Embed tab into any HTML page and submit it. The submission shows on the form page, and the run shows on the script page.

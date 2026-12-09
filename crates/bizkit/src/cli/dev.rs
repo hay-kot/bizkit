@@ -31,6 +31,8 @@ enum Persona {
     /// A workspace with an admin, a member, a project, two tokens and an invite
     #[default]
     Team,
+    /// The team, plus a form and a feed with their scripts
+    Demo,
 }
 
 #[derive(Debug, clap::Args)]
@@ -66,11 +68,19 @@ fn run_seed(args: &SeedArgs, ctx: &Context, out: &mut impl Write) -> anyhow::Res
             .with_context(|| format!("creating {}", config.data_dir.display()))?;
         let db = Db::open(&config.data_dir.join("bizkit.db")).await?;
         db.migrate(bizkit_core::migrators(&modules())).await?;
-        let manifest = match args.persona {
-            Persona::Team => seed::team(&db, &config, SystemClock.now(), &args.ns).await?,
-        };
+        let now = SystemClock.now();
+        let json = match args.persona {
+            Persona::Team => {
+                let manifest = seed::team(&db, &config, now, &args.ns).await?;
+                serde_json::to_string_pretty(&manifest)
+            }
+            Persona::Demo => {
+                let manifest = seed::demo(&db, &config, now, &args.ns, &modules()).await?;
+                serde_json::to_string_pretty(&manifest)
+            }
+        }
+        .context("writing the manifest")?;
         db.close().await;
-        let json = serde_json::to_string_pretty(&manifest).context("writing the manifest")?;
         writeln!(out, "{json}")?;
         Ok(())
     })
@@ -83,11 +93,12 @@ mod tests {
     use super::*;
 
     fn seed_into(dir: &tempfile::TempDir, ns: &str) -> anyhow::Result<Value> {
-        let args = SeedArgs {
-            persona: Persona::Team,
-            ns: ns.to_owned(),
-            data_dir: Some(dir.path().to_path_buf()),
-        };
+        seed_persona(dir, Persona::Team, ns)
+    }
+
+    fn seed_persona(dir: &tempfile::TempDir, persona: Persona, ns: &str) -> anyhow::Result<Value> {
+        let args =
+            SeedArgs { persona, ns: ns.to_owned(), data_dir: Some(dir.path().to_path_buf()) };
         let mut out = Vec::new();
         run_seed(&args, &Context::default(), &mut out)?;
         Ok(serde_json::from_slice(&out)?)
@@ -104,6 +115,25 @@ mod tests {
         assert!(manifest["write_token"]["secret"].as_str().unwrap().starts_with("bk_"));
         assert!(manifest["invite"]["url"].as_str().unwrap().contains("/invite/"));
         assert!(manifest["project"]["id"].is_string());
+    }
+
+    #[test]
+    fn the_team_persona_adds_no_module_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = seed_into(&dir, "t1").unwrap();
+        assert!(manifest.get("modules").is_none());
+    }
+
+    #[test]
+    fn the_demo_persona_adds_a_form_a_feed_and_their_scripts() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = seed_persona(&dir, Persona::Demo, "d1").unwrap();
+        assert_eq!(manifest["workspace"]["slug"], "team-d1", "the team keys stay at the top");
+        let sections: Vec<_> = manifest["modules"].as_object().unwrap().keys().collect();
+        assert_eq!(sections, ["feeds", "forms", "scripts"]);
+        assert_eq!(manifest["modules"]["scripts"]["scripts"].as_array().unwrap().len(), 3);
+        let repeat = seed_persona(&dir, Persona::Demo, "d1").unwrap_err();
+        assert!(format!("{repeat:#}").contains("seeded before"), "{repeat:#}");
     }
 
     #[test]

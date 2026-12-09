@@ -46,4 +46,22 @@ pub trait Module: Send + Sync + fmt::Debug + 'static {
     fn startup<'a>(&'a self, _platform: &'a Platform) -> BoxFuture<'a, anyhow::Result<()>> {
         Box::pin(async { Ok(()) })
     }
+
+    /// Adds sample rows to the project `seed` names, for development and
+    /// end-to-end tests. Modules run in registration order, so a module
+    /// that needs another's rows must come after it. Write rows through the
+    /// module's own store functions, and describe them with
+    /// [`Seed::record`](crate::seed::Seed::record).
+    ///
+    /// # Errors
+    ///
+    /// Anything that makes the sample data unusable.
+    #[cfg(feature = "test-hooks")]
+    fn seed<'a>(
+        &'a self,
+        _db: &'a crate::db::Db,
+        _seed: &'a mut crate::seed::Seed,
+    ) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
 }

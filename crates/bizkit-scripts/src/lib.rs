@@ -8,6 +8,8 @@ mod ops;
 mod redact;
 mod runner;
 mod sandbox;
+#[cfg(feature = "test-hooks")]
+mod seed;
 mod store;
 
 pub use crate::domain::{RunId, ScriptId};

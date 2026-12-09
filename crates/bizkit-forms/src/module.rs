@@ -51,6 +51,15 @@ impl Module for FormsModule {
         cx.sync_hook(PRE_VALIDATE)?;
         cx.async_hook::<SubmissionCreated, _>(SUBMISSION_CREATED, SubmissionSource)
     }
+
+    #[cfg(feature = "test-hooks")]
+    fn seed<'a>(
+        &'a self,
+        db: &'a bizkit_core::db::Db,
+        seed: &'a mut bizkit_core::seed::Seed,
+    ) -> futures::future::BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(crate::seed::seed(db, seed))
+    }
 }
 
 #[cfg(test)]

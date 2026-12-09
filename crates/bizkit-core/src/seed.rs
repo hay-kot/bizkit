@@ -17,6 +17,11 @@ use crate::ops::TokenLevel;
 use crate::tenancy::new_invite_token;
 use crate::time::UnixMillis;
 
+mod plan;
+
+pub use self::plan::{DemoManifest, ScriptRequest, Seed};
+use crate::module::Module;
+
 /// The domain seeded users get when the config names no allowed domain.
 const DEFAULT_DOMAIN: &str = "bizkit.test";
 
@@ -112,10 +117,7 @@ pub async fn team(
         .as_ref()
         .and_then(|google| google.domains().into_iter().next())
         .unwrap_or_else(|| DEFAULT_DOMAIN.to_owned());
-    let base = config.public_url.as_ref().map_or_else(
-        || format!("http://{}", config.listen),
-        |url| url.as_str().trim_end_matches('/').to_owned(),
-    );
+    let base = base_url(config);
     let invite_token = new_invite_token();
     let read = (TokenId::new(), NewToken::generate());
     let write = (TokenId::new(), NewToken::generate());
@@ -147,6 +149,39 @@ pub async fn team(
     insert_invite(&mut tx, &manifest, &invite_token.hash, now).await?;
     tx.commit().await?;
     Ok(manifest)
+}
+
+fn base_url(config: &Config) -> String {
+    config.public_url.as_ref().map_or_else(
+        || format!("http://{}", config.listen),
+        |url| url.as_str().trim_end_matches('/').to_owned(),
+    )
+}
+
+/// Seeds the `demo` persona: the `team` rows, then whatever each module's
+/// `seed` adds, in the order of `modules`.
+///
+/// Modules that request scripts must come before the scripts module.
+///
+/// # Errors
+///
+/// When the `team` seed fails, or any module's seed does.
+pub async fn demo(
+    db: &Db,
+    config: &Config,
+    now: UnixMillis,
+    ns: &str,
+    modules: &[Box<dyn Module>],
+) -> anyhow::Result<DemoManifest> {
+    let team = team(db, config, now, ns).await?;
+    let mut seed = Seed::new(team, base_url(config), now);
+    for module in modules {
+        module
+            .seed(db, &mut seed)
+            .await
+            .with_context(|| format!("seeding the {} module", module.name()))?;
+    }
+    Ok(seed.finish())
 }
 
 fn person(role: &str, ns: &str, domain: &str) -> Person {

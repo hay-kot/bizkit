@@ -9,6 +9,8 @@ mod hooks;
 mod module;
 mod ops;
 mod public;
+#[cfg(feature = "test-hooks")]
+mod seed;
 mod store;
 
 pub use crate::domain::{FormId, SubmissionId};

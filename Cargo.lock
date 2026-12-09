@@ -519,6 +519,7 @@ dependencies = [
  "hex",
  "hmac 0.13.0",
  "http",
+ "insta",
  "jsonschema",
  "serde",
  "serde_json",

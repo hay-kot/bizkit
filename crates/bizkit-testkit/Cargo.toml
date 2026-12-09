@@ -23,9 +23,9 @@ sqlx.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
-bizkit-feeds = { path = "../bizkit-feeds" }
-bizkit-forms = { path = "../bizkit-forms" }
-bizkit-scripts = { path = "../bizkit-scripts" }
+bizkit-feeds = { path = "../bizkit-feeds", features = ["test-hooks"] }
+bizkit-forms = { path = "../bizkit-forms", features = ["test-hooks"] }
+bizkit-scripts = { path = "../bizkit-scripts", features = ["test-hooks"] }
 tokio.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
@@ -33,6 +33,7 @@ base64.workspace = true
 futures.workspace = true
 ed25519-dalek.workspace = true
 hex.workspace = true
+insta.workspace = true
 hmac.workspace = true
 sha2.workspace = true
 utoipa.workspace = true

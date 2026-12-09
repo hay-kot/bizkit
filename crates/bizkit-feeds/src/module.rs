@@ -55,6 +55,15 @@ impl Module for FeedsModule {
         cx.sync_hook(VERIFY)?;
         cx.async_hook::<EventReceived, _>(EVENT_RECEIVED, EventSource)
     }
+
+    #[cfg(feature = "test-hooks")]
+    fn seed<'a>(
+        &'a self,
+        db: &'a bizkit_core::db::Db,
+        seed: &'a mut bizkit_core::seed::Seed,
+    ) -> futures::future::BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(crate::seed::seed(db, seed))
+    }
 }
 
 #[cfg(test)]

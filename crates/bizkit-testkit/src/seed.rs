@@ -73,6 +73,28 @@ impl TestApp {
         .unwrap_or_else(|err| panic!("seeding team {ns}: {err:#}"))
     }
 
+    /// Seeds the `demo` persona under `ns`, as `bizkit dev seed --persona
+    /// demo` does. Pass the modules in the app's order, scripts last.
+    ///
+    /// # Panics
+    ///
+    /// When `ns` is invalid or was seeded before, or a module's seed fails.
+    pub async fn seed_demo(
+        &self,
+        ns: &str,
+        modules: &[Box<dyn bizkit_core::Module>],
+    ) -> bizkit_core::seed::DemoManifest {
+        bizkit_core::seed::demo(
+            self.platform().db(),
+            self.platform().config(),
+            self.clock_now(),
+            ns,
+            modules,
+        )
+        .await
+        .unwrap_or_else(|err| panic!("seeding demo {ns}: {err:#}"))
+    }
+
     /// Inserts a workspace and a membership for each of `members`.
     ///
     /// # Panics

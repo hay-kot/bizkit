@@ -137,4 +137,34 @@ mod cli {
         assert_eq!(manifest["admin"]["email"], "admin-e2e1@bizkit.test");
         assert!(manifest["invite"]["url"].as_str().unwrap().starts_with("http://"));
     }
+
+    #[cfg(feature = "test-hooks")]
+    #[test]
+    fn dev_seed_demo_adds_a_form_and_a_feed_with_scripts_without_a_secrets_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = bin()
+            .env_remove("BIZKIT_SECRETS_KEY")
+            .args(["dev", "seed", "--persona", "demo", "--ns", "d1", "--data-dir"])
+            .arg(dir.path())
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let manifest: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(manifest["workspace"]["slug"], "team-d1", "the team keys stay at the top");
+        let modules = &manifest["modules"];
+        assert!(modules["forms"]["submit_url"].as_str().unwrap().contains("/f/"));
+        assert!(modules["feeds"]["ingest_url"].as_str().unwrap().contains("/in/"));
+        let hooks: Vec<_> = modules["scripts"]["scripts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|script| script["hook"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            hooks,
+            ["feeds.event_received", "forms.pre_validate", "forms.submission_created"]
+        );
+    }
 }

@@ -42,8 +42,8 @@ export BIZKIT_TEST_LOOPBACK_EGRESS=1
 # Seeding a namespace twice fails, so the manifest marks it as done.
 manifest="$data/seed.json"
 if [[ ! -s "$manifest" ]]; then
-  log "seeding the team persona"
-  "$bin" --no-color --config "$config" dev seed --persona team --ns dev >"$manifest.tmp"
+  log "seeding the demo persona"
+  "$bin" --no-color --config "$config" dev seed --persona demo --ns dev >"$manifest.tmp"
   mv "$manifest.tmp" "$manifest"
 fi
 

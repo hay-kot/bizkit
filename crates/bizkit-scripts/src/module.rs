@@ -46,6 +46,15 @@ impl Module for ScriptsModule {
         self.runner.start(platform);
         Box::pin(std::future::ready(Ok(())))
     }
+
+    #[cfg(feature = "test-hooks")]
+    fn seed<'a>(
+        &'a self,
+        db: &'a bizkit_core::db::Db,
+        seed: &'a mut bizkit_core::seed::Seed,
+    ) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(crate::seed::seed(db, seed))
+    }
 }
 
 #[cfg(test)]
