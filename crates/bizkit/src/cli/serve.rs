@@ -124,6 +124,11 @@ impl Server {
         writeln!(out, "listening on http://{addr}")?;
         out.flush()?;
         let stopping = platform.clone();
+        let worker = tokio::spawn({
+            let worker = platform.worker();
+            let stop = platform.shutdown_token();
+            async move { worker.run(stop).await }
+        });
         let served =
             axum::serve(self.listener, router.into_make_service_with_connect_info::<SocketAddr>())
                 .with_graceful_shutdown(async move {
@@ -132,6 +137,12 @@ impl Server {
                 })
                 .await
                 .context("serving HTTP");
+        // A server that failed to serve still stops the worker, so the
+        // database closes only after in-flight jobs finish or release.
+        platform.begin_shutdown();
+        if let Err(err) = worker.await {
+            tracing::error!(error = %err, "the job worker stopped abnormally");
+        }
         platform.db().close().await;
         served
     }
