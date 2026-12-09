@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feeds/{feed_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a feed's events after a position, oldest first */
+        get: operations["feeds.events.list.alias"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invites/accept": {
         parameters: {
             query?: never;
@@ -300,6 +317,60 @@ export interface paths {
         head?: never;
         /** Rename a project or change its slug */
         patch: operations["projects.update"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the project's feeds */
+        get: operations["feeds.list"];
+        put?: never;
+        /** Create a feed */
+        post: operations["feeds.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a feed with its verifier and ingest URL */
+        get: operations["feeds.get"];
+        put?: never;
+        post?: never;
+        /** Delete a feed and its events */
+        delete: operations["feeds.delete"];
+        options?: never;
+        head?: never;
+        /** Change a feed */
+        patch: operations["feeds.update"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a feed's events after a position, oldest first */
+        get: operations["feeds.events.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/forms": {
@@ -585,6 +656,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/in/{public_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a delivery to a feed
+         * @description Verifies the delivery with the feed's verifier, then stores the method, query, headers and body. `Authorization` and `Cookie` are never stored. A delivery the feed already holds, by the sender's event ID, answers 200 and is not stored again.
+         */
+        post: operations["feeds.public.ingest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -596,6 +687,21 @@ export interface components {
             /** @description The workspace the user now belongs to. */
             workspace_id: components["schemas"]["WorkspaceId"];
         };
+        /** @description The answer to a delivery. It never echoes request data. */
+        Ack: {
+            /** @description True when the feed took the delivery, or already had it. */
+            ok: boolean;
+        };
+        /**
+         * @description The signature algorithm of an HMAC verifier.
+         * @enum {string}
+         */
+        Algorithm: "sha256";
+        /**
+         * @description How an event's body is spelled in the API.
+         * @enum {string}
+         */
+        BodyEncoding: "utf8" | "base64";
         /** @description A new invite and its link. */
         CreatedInvite: {
             /** @description The invite's record. */
@@ -637,6 +743,34 @@ export interface components {
             /** @description A human-readable message. */
             message: string;
         };
+        /** Format: uuid */
+        EventId: string;
+        /** @description Where a sender puts its own ID for a delivery. */
+        EventIdSource: {
+            /** @description A request header, such as `X-GitHub-Delivery`. */
+            header: string;
+        } | {
+            /** @description A JSON pointer into the body, such as `/id`. */
+            pointer: string;
+        };
+        /** @description One page of a feed's events. */
+        EventPage: {
+            /** @description The events after the requested position, oldest first. */
+            items: components["schemas"]["FeedEvent"][];
+            /** @description True when more events wait past this page. */
+            more: boolean;
+            /**
+             * Format: int64
+             * @description The last returned `seq`, or `after` when the page is empty. Pass it as
+             *     the next `after`.
+             */
+            next_cursor: number;
+            /**
+             * Format: int64
+             * @description The `seq` of the oldest stored event, `null` when the feed has none.
+             */
+            oldest_seq?: number | null;
+        };
         /** @description One compiled-in module and whether the workspace has it on. */
         Feature: {
             /** @description What the module provides. */
@@ -657,6 +791,74 @@ export interface components {
         FeatureList: {
             /** @description One per compiled-in module, in registration order. */
             items: components["schemas"]["Feature"][];
+        };
+        /** @description A feed as the API shows it. */
+        Feed: {
+            /** @description When it was created. */
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * @description Whether the ingest URL accepts deliveries. A disabled feed answers 404
+             *     there and keeps its events.
+             */
+            enabled: boolean;
+            event_id_from?: components["schemas"]["EventIdSource"] | null;
+            /** @description The feed ID. */
+            id: components["schemas"]["FeedId"];
+            /** @description Where the sender posts deliveries. */
+            ingest_url: string;
+            /**
+             * Format: int64
+             * @description The largest body the feed accepts, in bytes.
+             */
+            max_body_bytes: number;
+            /** @description A display name. */
+            name: string;
+            /** @description When it last changed. */
+            updated_at: components["schemas"]["Timestamp"];
+            /** @description How deliveries are verified. */
+            verifier: components["schemas"]["Verifier"];
+        };
+        /** @description An event as the API shows it. */
+        FeedEvent: {
+            /** @description The raw body: UTF-8 text, or base64 when `body_encoding` says so. */
+            body: string;
+            /** @description How `body` is spelled. */
+            body_encoding: components["schemas"]["BodyEncoding"];
+            /** @description The `Content-Type` header, if any. */
+            content_type?: string | null;
+            /**
+             * @description The stored headers by lowercase name; a repeated name's values are
+             *     joined with `, `. Credentials and hop-by-hop headers are not kept.
+             */
+            headers: {
+                [key: string]: string;
+            };
+            /** @description The event ID. */
+            id: components["schemas"]["EventId"];
+            /** @description The HTTP method of the delivery. */
+            method: string;
+            /** @description Where the event came from: `http` for a delivery. */
+            origin: string;
+            /** @description The sender's own ID for the delivery, if the feed knows where to look. */
+            provider_event_id?: string | null;
+            /** @description The raw query string, if any. */
+            query?: string | null;
+            /** @description When the feed received the delivery. */
+            received_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description The position in the feed. Starts at 1 and has no gaps.
+             */
+            seq: number;
+            /** @description What vouched for the delivery: `none` or `hmac_body:<SECRET_NAME>`. */
+            verified_by: string;
+        };
+        /** Format: uuid */
+        FeedId: string;
+        /** @description The feeds of a project. */
+        FeedList: {
+            /** @description By name. */
+            items: components["schemas"]["Feed"][];
         };
         /** @description One field's submitted value. */
         FieldValue: string | string[];
@@ -691,6 +893,27 @@ export interface components {
         FormList: {
             /** @description By name. */
             items: components["schemas"]["Form"][];
+        };
+        /** @description A signature over the raw body, such as GitHub's `X-Hub-Signature-256`. */
+        HmacBody: {
+            /** @description The algorithm. Only `sha256` for now. */
+            algorithm: components["schemas"]["Algorithm"];
+            /** @description How the header spells the signature. */
+            encoding: components["schemas"]["SignatureEncoding"];
+            /** @description The header that carries the signature. */
+            header: string;
+            /**
+             * @description Text the header value starts with before the signature, such as
+             *     `sha256=`. Empty when left out.
+             */
+            prefix?: string;
+            preset?: components["schemas"]["Preset"] | null;
+            /**
+             * @description Names of project secrets that may hold the key. A delivery passes when
+             *     any of them matches, so rotation is: add the new name, later remove
+             *     the old one.
+             */
+            secrets: string[];
         };
         /**
          * @description When a hook point runs.
@@ -796,6 +1019,18 @@ export interface components {
          * @enum {string}
          */
         OnFailureName: "open" | "closed";
+        /**
+         * @description A provider with a known signature scheme.
+         * @enum {string}
+         */
+        Preset: "github";
+        /** @description A preset and the secrets that hold its key. */
+        PresetInput: {
+            /** @description The provider. */
+            preset: components["schemas"]["Preset"];
+            /** @description Names of project secrets that may hold the key. */
+            secrets: string[];
+        };
         /** @description A project. */
         Project: {
             /** @description When it was created. */
@@ -1038,6 +1273,11 @@ export interface components {
             /** @description The browser that signed in. */
             user_agent?: string | null;
         };
+        /**
+         * @description How the signature header spells the signature bytes.
+         * @enum {string}
+         */
+        SignatureEncoding: "hex" | "base64";
         /** @description What someone sent through a form. */
         Submission: {
             /** @description When it arrived. */
@@ -1126,6 +1366,19 @@ export interface components {
         };
         /** Format: uuid */
         UserId: string;
+        /** @description How a feed verifies deliveries. */
+        Verifier: {
+            /** @enum {string} */
+            kind: "none";
+        } | (components["schemas"]["HmacBody"] & {
+            /** @enum {string} */
+            kind: "hmac_body";
+        });
+        /**
+         * @description What a request may say about a verifier: a preset with its secrets, or a
+         *     full config such as an earlier answer.
+         */
+        VerifierInput: components["schemas"]["PresetInput"] | components["schemas"]["Verifier"];
         /** @description A workspace. */
         Workspace: {
             /** @description When it was created. */
@@ -1180,6 +1433,76 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.events.list.alias": {
+        parameters: {
+            query?: {
+                after?: number | null;
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2867,6 +3190,455 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Whether the ingest URL accepts deliveries. On when left out. */
+                    enabled?: boolean | null;
+                    event_id_from?: components["schemas"]["EventIdSource"] | null;
+                    /**
+                     * Format: int64
+                     * @description The largest accepted body in bytes, 1 to 8388608. 1 MiB when left out.
+                     */
+                    max_body_bytes?: number | null;
+                    /** @description A display name, 1 to 120 characters. */
+                    name: string;
+                    /**
+                     * @description How to verify deliveries: `{"preset": "github", "secrets": [names]}`
+                     *     or a full config. A preset also sets `event_id_from`.
+                     */
+                    verifier: components["schemas"]["VerifierInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feed"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feed"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Turns the ingest URL on or off. */
+                    enabled?: boolean | null;
+                    event_id_from?: components["schemas"]["EventIdSource"] | null;
+                    /**
+                     * Format: int64
+                     * @description A new body size limit in bytes, 1 to 8388608.
+                     */
+                    max_body_bytes?: number | null;
+                    /** @description A new display name, 1 to 120 characters. */
+                    name?: string | null;
+                    verifier?: components["schemas"]["VerifierInput"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feed"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.events.list": {
+        parameters: {
+            query?: {
+                after?: number | null;
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4630,6 +5402,68 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                     "text/html": string;
+                };
+            };
+        };
+    };
+    "feeds.public.ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The key in the feed's ingest URL */
+                public_key: string;
+            };
+            cookie?: never;
+        };
+        /** @description Any body, up to the feed's size limit */
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Stored, or already stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+            /** @description The verifier rejected the delivery; nothing is stored */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+            /** @description No enabled feed has this key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only POST is accepted */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is over the feed's size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
                 };
             };
         };

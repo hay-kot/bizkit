@@ -19,6 +19,34 @@
         ],
         "type": "object"
       },
+      "Ack": {
+        "description": "The answer to a delivery. It never echoes request data.",
+        "properties": {
+          "ok": {
+            "description": "True when the feed took the delivery, or already had it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "Algorithm": {
+        "description": "The signature algorithm of an HMAC verifier.",
+        "enum": [
+          "sha256"
+        ],
+        "type": "string"
+      },
+      "BodyEncoding": {
+        "description": "How an event's body is spelled in the API.",
+        "enum": [
+          "utf8",
+          "base64"
+        ],
+        "type": "string"
+      },
       "CreatedInvite": {
         "description": "A new invite and its link.",
         "properties": {
@@ -116,6 +144,76 @@
         ],
         "type": "object"
       },
+      "EventId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "EventIdSource": {
+        "description": "Where a sender puts its own ID for a delivery.",
+        "oneOf": [
+          {
+            "description": "A request header, such as `X-GitHub-Delivery`.",
+            "properties": {
+              "header": {
+                "description": "A request header, such as `X-GitHub-Delivery`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "header"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A JSON pointer into the body, such as `/id`.",
+            "properties": {
+              "pointer": {
+                "description": "A JSON pointer into the body, such as `/id`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pointer"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "EventPage": {
+        "description": "One page of a feed's events.",
+        "properties": {
+          "items": {
+            "description": "The events after the requested position, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/FeedEvent"
+            },
+            "type": "array"
+          },
+          "more": {
+            "description": "True when more events wait past this page.",
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "description": "The last returned `seq`, or `after` when the page is empty. Pass it as\nthe next `after`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "oldest_seq": {
+            "description": "The `seq` of the oldest stored event, `null` when the feed has none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "more"
+        ],
+        "type": "object"
+      },
       "Feature": {
         "description": "One compiled-in module and whether the workspace has it on.",
         "properties": {
@@ -165,6 +263,167 @@
             "description": "One per compiled-in module, in registration order.",
             "items": {
               "$ref": "#/components/schemas/Feature"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Feed": {
+        "description": "A feed as the API shows it.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was created."
+          },
+          "enabled": {
+            "description": "Whether the ingest URL accepts deliveries. A disabled feed answers 404\nthere and keeps its events.",
+            "type": "boolean"
+          },
+          "event_id_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventIdSource",
+                "description": "Where the sender puts its own event ID. A delivery with an ID the feed\nalready stored is acknowledged and dropped."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/FeedId",
+            "description": "The feed ID."
+          },
+          "ingest_url": {
+            "description": "Where the sender posts deliveries.",
+            "type": "string"
+          },
+          "max_body_bytes": {
+            "description": "The largest body the feed accepts, in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "A display name.",
+            "type": "string"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it last changed."
+          },
+          "verifier": {
+            "$ref": "#/components/schemas/Verifier",
+            "description": "How deliveries are verified."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "ingest_url",
+          "verifier",
+          "max_body_bytes",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "FeedEvent": {
+        "description": "An event as the API shows it.",
+        "properties": {
+          "body": {
+            "description": "The raw body: UTF-8 text, or base64 when `body_encoding` says so.",
+            "type": "string"
+          },
+          "body_encoding": {
+            "$ref": "#/components/schemas/BodyEncoding",
+            "description": "How `body` is spelled."
+          },
+          "content_type": {
+            "description": "The `Content-Type` header, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The stored headers by lowercase name; a repeated name's values are\njoined with `, `. Credentials and hop-by-hop headers are not kept.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "id": {
+            "$ref": "#/components/schemas/EventId",
+            "description": "The event ID."
+          },
+          "method": {
+            "description": "The HTTP method of the delivery.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "Where the event came from: `http` for a delivery.",
+            "type": "string"
+          },
+          "provider_event_id": {
+            "description": "The sender's own ID for the delivery, if the feed knows where to look.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "description": "The raw query string, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the feed received the delivery."
+          },
+          "seq": {
+            "description": "The position in the feed. Starts at 1 and has no gaps.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "verified_by": {
+            "description": "What vouched for the delivery: `none` or `hmac_body:<SECRET_NAME>`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "id",
+          "received_at",
+          "origin",
+          "method",
+          "headers",
+          "body",
+          "body_encoding",
+          "verified_by"
+        ],
+        "type": "object"
+      },
+      "FeedId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "FeedList": {
+        "description": "The feeds of a project.",
+        "properties": {
+          "items": {
+            "description": "By name.",
+            "items": {
+              "$ref": "#/components/schemas/Feed"
             },
             "type": "array"
           }
@@ -257,6 +516,52 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "HmacBody": {
+        "description": "A signature over the raw body, such as GitHub's `X-Hub-Signature-256`.",
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm",
+            "description": "The algorithm. Only `sha256` for now."
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/SignatureEncoding",
+            "description": "How the header spells the signature."
+          },
+          "header": {
+            "description": "The header that carries the signature.",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "Text the header value starts with before the signature, such as\n`sha256=`. Empty when left out.",
+            "type": "string"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset",
+                "description": "The preset this config came from, kept as a label. Changing a preset\nlater never changes a stored feed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secrets": {
+            "description": "Names of project secrets that may hold the key. A delivery passes when\nany of them matches, so rotation is: add the new name, later remove\nthe old one.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "header",
+          "algorithm",
+          "encoding",
+          "secrets"
         ],
         "type": "object"
       },
@@ -527,6 +832,35 @@
           "closed"
         ],
         "type": "string"
+      },
+      "Preset": {
+        "description": "A provider with a known signature scheme.",
+        "enum": [
+          "github"
+        ],
+        "type": "string"
+      },
+      "PresetInput": {
+        "additionalProperties": false,
+        "description": "A preset and the secrets that hold its key.",
+        "properties": {
+          "preset": {
+            "$ref": "#/components/schemas/Preset",
+            "description": "The provider."
+          },
+          "secrets": {
+            "description": "Names of project secrets that may hold the key.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "preset",
+          "secrets"
+        ],
+        "type": "object"
       },
       "Project": {
         "description": "A project.",
@@ -1116,6 +1450,14 @@
         ],
         "type": "object"
       },
+      "SignatureEncoding": {
+        "description": "How the signature header spells the signature bytes.",
+        "enum": [
+          "hex",
+          "base64"
+        ],
+        "type": "string"
+      },
       "Submission": {
         "description": "What someone sent through a form.",
         "properties": {
@@ -1364,6 +1706,62 @@
         "format": "uuid",
         "type": "string"
       },
+      "Verifier": {
+        "description": "How a feed verifies deliveries.",
+        "oneOf": [
+          {
+            "description": "Trust every delivery. The key in the ingest URL is the only gate.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "none"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HmacBody",
+                "description": "An HMAC of the raw body in a header."
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "hmac_body"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "An HMAC of the raw body in a header."
+          }
+        ]
+      },
+      "VerifierInput": {
+        "description": "What a request may say about a verifier: a preset with its secrets, or a\nfull config such as an earlier answer.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PresetInput",
+            "description": "A preset, expanded when the feed is saved."
+          },
+          {
+            "$ref": "#/components/schemas/Verifier",
+            "description": "A full config."
+          }
+        ]
+      },
       "Workspace": {
         "description": "A workspace.",
         "properties": {
@@ -1482,6 +1880,125 @@
         ],
         "x-bizkit-access": "user",
         "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/feeds/{feed_id}/events": {
+      "get": {
+        "operationId": "feeds.events.list.alias",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "Return events with a `seq` above this. 0 when left out, which starts\nat the oldest event.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "The most events to return, 1 to 500. 100 when left out.",
+              "format": "int32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a feed's events after a position, oldest first",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
       }
     },
     "/api/v1/invites/accept": {
@@ -3831,6 +4348,770 @@
         ],
         "x-bizkit-access": "project:write",
         "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds": {
+      "get": {
+        "operationId": "feeds.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the project's feeds",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
+      },
+      "post": {
+        "operationId": "feeds.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "Whether the ingest URL accepts deliveries. On when left out.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "event_id_from": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/EventIdSource",
+                        "description": "Where the sender puts its own event ID, to drop repeated deliveries.\nOverrides what a preset says."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "max_body_bytes": {
+                    "description": "The largest accepted body in bytes, 1 to 8388608. 1 MiB when left out.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "A display name, 1 to 120 characters.",
+                    "type": "string"
+                  },
+                  "verifier": {
+                    "$ref": "#/components/schemas/VerifierInput",
+                    "description": "How to verify deliveries: `{\"preset\": \"github\", \"secrets\": [names]}`\nor a full config. A preset also sets `event_id_from`."
+                  }
+                },
+                "required": [
+                  "name",
+                  "verifier"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a feed",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "feeds"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}": {
+      "delete": {
+        "operationId": "feeds.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a feed and its events",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "feeds"
+      },
+      "get": {
+        "operationId": "feeds.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a feed with its verifier and ingest URL",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
+      },
+      "patch": {
+        "operationId": "feeds.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "Turns the ingest URL on or off.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "event_id_from": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/EventIdSource",
+                        "description": "Where the sender puts its own event ID. Overrides what a preset says."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "max_body_bytes": {
+                    "description": "A new body size limit in bytes, 1 to 8388608.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "A new display name, 1 to 120 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "verifier": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/VerifierInput",
+                        "description": "A new verifier; see `feeds.create`. A preset also sets\n`event_id_from`."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a feed",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "feeds"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/events": {
+      "get": {
+        "operationId": "feeds.events.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "Return events with a `seq` above this. 0 when left out, which starts\nat the oldest event.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "The most events to return, 1 to 500. 100 when left out.",
+              "format": "int32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a feed's events after a position, oldest first",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/forms": {
@@ -6593,6 +7874,83 @@
         "summary": "Submit a form",
         "tags": [
           "forms"
+        ]
+      }
+    },
+    "/in/{public_key}": {
+      "post": {
+        "description": "Verifies the delivery with the feed's verifier, then stores the method, query, headers and body. `Authorization` and `Cookie` are never stored. A delivery the feed already holds, by the sender's event ID, answers 200 and is not stored again.",
+        "operationId": "feeds.public.ingest",
+        "parameters": [
+          {
+            "description": "The key in the feed's ingest URL",
+            "in": "path",
+            "name": "public_key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Any body, up to the feed's size limit",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            },
+            "description": "Stored, or already stored"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            },
+            "description": "The verifier rejected the delivery; nothing is stored"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No enabled feed has this key"
+          },
+          "405": {
+            "description": "Only POST is accepted"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            },
+            "description": "The body is over the feed's size limit"
+          }
+        },
+        "summary": "Send a delivery to a feed",
+        "tags": [
+          "feeds"
         ]
       }
     }
