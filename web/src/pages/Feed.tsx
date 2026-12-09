@@ -1,8 +1,11 @@
-import { Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import { createLoad } from "../load";
-import { follow, navigate } from "../router";
+import { sectionsFor } from "../modules/sections";
+import { follow, location, navigate } from "../router";
+import { featureOn, roleIn } from "../session";
 import { EmptyState } from "../ui/EmptyState";
 import { Page } from "../ui/Page";
+import { SectionHost } from "../ui/SectionHost";
 import { Skeleton } from "../ui/Skeleton";
 import { Tabs } from "../ui/Tabs";
 import { feedsApi } from "./feeds/api";
@@ -10,6 +13,7 @@ import { Consume } from "./feeds/Consume";
 import { Events } from "./feeds/Events";
 import { FeedSettings } from "./feeds/FeedSettings";
 import { feedIds } from "./feeds/ids";
+import { pickTab } from "./forms/model";
 import { Setup } from "./feeds/Setup";
 import "../styles/feeds.css";
 
@@ -21,7 +25,7 @@ const TABS = [
   { id: "consume", label: "Consume" },
   { id: "settings", label: "Settings" },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
+const FEED_KIND = "feeds.feed";
 
 export default function FeedPage() {
   const at = () => {
@@ -43,7 +47,23 @@ export default function FeedPage() {
     const ids = at();
     return ids ? `/w/${enc(ids.ws)}/p/${enc(ids.p)}/feeds` : "/";
   };
-  const [tab, setTab] = createSignal<Tab>("events");
+  const sections = () => {
+    const ws = at()?.ws;
+    return sectionsFor(FEED_KIND, {
+      featureOn: (name) => featureOn(ws, name),
+      admin: roleIn(ws) === "admin",
+    });
+  };
+  const tabs = () => [
+    ...TABS,
+    ...sections().map((section) => ({ id: section.key, label: section.label })),
+  ];
+  const tab = () =>
+    pickTab(
+      location().query.get("tab"),
+      tabs().map((t) => t.id),
+    );
+  const showTab = (id: string) => navigate(`${location().path}?tab=${enc(id)}`, { replace: true });
 
   return (
     <Show
@@ -76,9 +96,23 @@ export default function FeedPage() {
             title={feed().name}
             lede={feed().enabled ? undefined : "This feed is disabled. Its URL answers 404."}
           >
-            <Tabs<Tab> label="Feed sections" items={[...TABS]} value={tab()} onChange={setTab} />
-            <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab())?.label}>
-              <Switch>
+            <Tabs label="Feed sections" items={tabs()} value={tab()} onChange={showTab} />
+            <div role="tabpanel" aria-label={tabs().find((t) => t.id === tab())?.label}>
+              <Switch
+                fallback={
+                  <For each={sections().filter((s) => s.key === tab())}>
+                    {(section) => (
+                      <SectionHost
+                        section={section}
+                        ws={at()?.ws ?? ""}
+                        project={at()?.p ?? ""}
+                        kind={FEED_KIND}
+                        entityId={feed().id}
+                      />
+                    )}
+                  </For>
+                }
+              >
                 <Match when={tab() === "events"}>
                   <Events ws={at()?.ws ?? ""} p={at()?.p ?? ""} id={feed().id} />
                 </Match>
