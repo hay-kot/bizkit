@@ -1927,6 +1927,14 @@ export interface components {
             logs_contain?: string | null;
             /** @description A name, 1 to 120 characters, unique in the script. */
             name: string;
+            /**
+             * @description Test values for `ctx.secrets`, by name, in place of the `<NAME>`
+             *     placeholder. Use them where the script needs a real shape, such as a
+             *     URL. They are test data, not project secrets.
+             */
+            secrets?: {
+                [key: string]: string;
+            };
         };
         /** @description The saved test cases of one script. */
         TestCaseList: {

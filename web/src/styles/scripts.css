@@ -219,3 +219,54 @@
 .ref-panel .field-hint {
   color: var(--muted);
 }
+
+.case-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+.case-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  min-width: 0;
+}
+.case-list li + li {
+  border-top: 1px solid var(--line);
+}
+.case-list .link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.case-list .link[aria-pressed="true"] {
+  color: var(--text);
+}
+.case-detail {
+  margin-top: 20px;
+}
+.case-delete {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.test-result {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.test-result h4 {
+  margin: 18px 0 6px;
+  font: var(--text-sm) var(--mono);
+  color: var(--muted);
+  text-transform: lowercase;
+}
+.test-result .facts dt {
+  color: var(--muted);
+}
+.test-result .run-text + .run-text {
+  margin-top: 8px;
+}

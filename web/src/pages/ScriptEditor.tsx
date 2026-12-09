@@ -21,6 +21,8 @@ import {
 import { CodeEditor } from "./scripts/CodeEditor";
 import { ApiReference } from "./scripts/ApiReference";
 import { Runs } from "./scripts/Runs";
+import { Tests } from "./scripts/Tests";
+import { type DraftCase, fromSaved, sameCases, toSavedList } from "./scripts/testCases";
 
 async function itemName(at: EditorAt): Promise<string> {
   if (at.kind === "forms.form") return (await api.form(at.ws, at.p, at.id)).name;
@@ -45,7 +47,8 @@ export default function ScriptEditorPage() {
       if (!hook) throw new Error(`This ${OWNER_KINDS[at.kind].noun} has no hook point ${at.hook}.`);
       const summary = scripts.items.find((s) => s.hook === at.hook);
       const script = summary ? await api.script(at.ws, at.p, summary.id) : undefined;
-      return { name, hook, script };
+      const saved = script ? (await api.tests(at.ws, at.p, script.id)).items : [];
+      return { name, hook, script, cases: saved.map(fromSaved) };
     },
   );
   const back = () => {
@@ -87,6 +90,7 @@ export default function ScriptEditorPage() {
                 itemName={data().name}
                 hook={data().hook}
                 script={data().script}
+                savedCases={data().cases}
                 back={back()}
                 onChanged={() => loaded.reload()}
               />
@@ -104,6 +108,7 @@ function Editor(props: {
   itemName: string;
   hook: HookInfo;
   script: Script | undefined;
+  savedCases: DraftCase[];
   back: string;
   onChanged: () => void;
 }) {
@@ -116,6 +121,7 @@ function Editor(props: {
   );
   const [source, setSource] = createSignal(props.script?.source ?? start?.source ?? "");
   const [enabled, setEnabled] = createSignal(props.script?.enabled ?? true);
+  const [cases, setCases] = createSignal(props.savedCases);
   const [showReference, setShowReference] = createSignal(false);
 
   const useTemplate = (id: string) => {
@@ -130,8 +136,10 @@ function Editor(props: {
     !props.script ||
     name() !== props.script.name ||
     source() !== props.script.source ||
-    enabled() !== props.script.enabled;
-  const valid = () => name().trim().length > 0 && source().trim().length > 0;
+    enabled() !== props.script.enabled ||
+    !sameCases(cases(), props.savedCases);
+  const valid = () =>
+    name().trim().length > 0 && source().trim().length > 0 && "cases" in toSavedList(cases());
 
   const save = createSubmit("Saving...", async () => {
     const { ws, p } = props.at;
@@ -141,6 +149,14 @@ function Editor(props: {
         source: source(),
         enabled: enabled(),
       });
+      if (!sameCases(cases(), props.savedCases)) {
+        const list = toSavedList(cases());
+        if ("error" in list) throw new Error(list.error);
+        await api.putTests(ws, p, props.script.id, list.cases);
+        // Show the cases as the server returns them, so the editor is clean again.
+        const keys = cases().map((c) => c.key);
+        setCases(list.cases.map((c, i) => ({ ...fromSaved(c), key: keys[i] ?? fromSaved(c).key })));
+      }
       props.onChanged();
       return;
     }
@@ -246,11 +262,25 @@ function Editor(props: {
               </Show>
               <Show when={!props.script}>
                 <p class="field-hint">
-                  The script belongs to this {noun()}. Deleting the {noun()} deletes it.
+                  The script belongs to this {noun()}. Deleting the {noun()} deletes it. Create it
+                  to add test cases.
                 </p>
               </Show>
             </div>
           </div>
+          <Show when={props.script}>
+            {(script) => (
+              <Tests
+                ws={props.at.ws}
+                p={props.at.p}
+                scriptId={script().id}
+                hook={props.hook}
+                source={source()}
+                cases={cases()}
+                onCases={setCases}
+              />
+            )}
+          </Show>
           <Show when={props.script}>
             {(script) => <Runs ws={props.at.ws} p={props.at.p} id={script().id} />}
           </Show>

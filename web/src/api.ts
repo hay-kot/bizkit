@@ -33,6 +33,9 @@ export type ScriptRun = Schemas["ScriptRun"];
 export type ScriptRunSummary = Schemas["ScriptRunSummary"];
 export type RunStatus = Schemas["RunStatus"];
 export type HookInfo = Schemas["ScriptsHookInfo"];
+export type TestCase = Schemas["TestCase"];
+export type CaseResult = Schemas["CaseResult"];
+export type TestRun = Schemas["TestRun"];
 export type Form = Schemas["Form"];
 export type Submission = Schemas["Submission"];
 export type SubmissionStatus = Schemas["SubmissionStatus"];
@@ -279,6 +282,19 @@ export const api = {
     call("get", `${SCRIPTS}/{script_id}/runs/{run_id}`, {
       path: { workspace_id, project_id, script_id, run_id },
     }),
+
+  tests: (workspace_id: string, project_id: string, script_id: string) =>
+    call("get", `${SCRIPTS}/{script_id}/tests`, { path: { workspace_id, project_id, script_id } }),
+  putTests: (workspace_id: string, project_id: string, script_id: string, cases: TestCase[]) =>
+    call("put", `${SCRIPTS}/{script_id}/tests`, {
+      path: { workspace_id, project_id, script_id },
+      body: { cases },
+    }),
+  testScript: (
+    workspace_id: string,
+    project_id: string,
+    body: { script_id: string; source: string; cases: TestCase[] },
+  ) => call("post", `${SCRIPTS}/test`, { path: { workspace_id, project_id }, body }),
 
   forms: (workspace_id: string, project_id: string) =>
     call("get", `${FORMS}`, { path: { workspace_id, project_id } }),
