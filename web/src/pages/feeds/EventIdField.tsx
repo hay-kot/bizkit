@@ -19,7 +19,7 @@ export function EventIdField(props: {
   ];
   const none = () => props.draft.kind === "none";
   return (
-    <div class="stack-tight">
+    <div class="stack">
       <label class="field">
         <span>event ID from</span>
         <Select<Kind>

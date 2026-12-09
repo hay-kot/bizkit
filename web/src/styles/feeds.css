@@ -67,3 +67,22 @@
 .verify-answer.is-ok {
   border-left-color: var(--ok);
 }
+
+.outlined {
+  border-color: var(--line-strong);
+}
+
+.runs-head.tight {
+  margin-bottom: 8px;
+}
+
+.secret-row {
+  flex-wrap: nowrap;
+}
+.secret-row input {
+  flex: 1;
+}
+.dialog-body .field + .secret-names,
+.dialog-body .field-hint + .secret-names {
+  margin-top: 14px;
+}

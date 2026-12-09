@@ -21,7 +21,7 @@ test('the Consume snippets read the feed: the curl loop URL and the MCP tool cal
 
   await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/feeds/${feed.id}?tab=consume`)
   const loop = (await page.getByLabel('curl loop').textContent())!
-  const url = /"(http[^"]+)"/.exec(loop)![1]!.replace('$after', '0').replace('wait=25', 'wait=0')
+  const url = `${/^url="([^"]+)"/m.exec(loop)![1]}?after=0&wait=0`
   const headers = { Authorization: `Bearer ${world.read_token.secret}` }
   const read = await fetch(url, { headers })
   expect(read.status).toBe(200)

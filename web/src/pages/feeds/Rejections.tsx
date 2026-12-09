@@ -25,7 +25,7 @@ export function Rejections(props: { ws: string; p: string; id: string }) {
 
   return (
     <div class="block">
-      <div class="runs-head">
+      <div class="runs-head tight">
         <h2>Rejections</h2>
         <button type="button" class="quiet" onClick={() => loaded.reload()}>
           Refresh rejections

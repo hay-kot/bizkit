@@ -65,9 +65,10 @@ test("headers sort by name", () => {
 
 test("the consume loop follows next_cursor and holds each read", () => {
   const loop = consumeLoop("https://bk.example", "f1");
-  expect(loop).toContain('"https://bk.example/api/v1/feeds/f1/events?after=$after&wait=25"');
+  expect(loop).toContain('url="https://bk.example/api/v1/feeds/f1/events"');
+  expect(loop).toContain('"$url?after=$after&wait=25"');
   expect(loop).toContain("after=$(printf '%s' \"$page\" | jq -r '.next_cursor')");
-  expect(loop.split("\n")[0]).toBe("after=0");
+  expect(loop.split("\n")[1]).toBe("after=0");
 });
 
 test("the MCP snippets", () => {

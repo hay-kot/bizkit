@@ -95,3 +95,42 @@ test('a Standard Webhooks delivery lands, and the test box accepts a good reques
   await expect(page.getByRole('alert')).toContainText('Line 1 is not "Name: value"')
   await expectCleanPage(page, errors)
 })
+
+test('a feed with a script verifier refuses until the script exists, then accepts and rejects as the script says', async ({
+  page,
+  world,
+  baseURL,
+}) => {
+  const errors = trackPageErrors(page)
+  await putSecret(page.request, world, 'FEED_TOKEN', 'let-me-in')
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  await page.goto(`${base}/feeds?new=1`)
+  const dialog = page.getByRole('dialog', { name: 'New feed' })
+  await dialog.getByLabel('name', { exact: true }).fill('Scripted')
+  await dialog.getByLabel('Verifier').selectOption({ label: 'Script' })
+  await expect(dialog.getByText(/Create it on the Scripts tab/)).toBeVisible()
+  await expect(dialog.getByLabel('Secret 1', { exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Create feed' }).click()
+  await expect(page.getByRole('heading', { name: 'Scripted' })).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Setup' }).click()
+  const ingest = ingestOf((await page.getByLabel('Ingest URL').textContent())!, baseURL!)
+  const post = (token?: string) =>
+    fetch(ingest, { method: 'POST', headers: token ? { 'x-webhook-token': token } : {}, body: '{}' })
+  expect((await post('let-me-in')).status).toBe(503)
+
+  await page.getByRole('tab', { name: 'Scripts' }).click()
+  await page.getByRole('article', { name: 'feeds.verify' }).getByRole('link', { name: 'Add script' }).click()
+  await page.getByLabel('Template').selectOption({ label: 'Check a shared token header' })
+  await page.getByRole('button', { name: 'Create script' }).click()
+  await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
+
+  expect((await post('let-me-in')).status).toBe(200)
+  expect((await post('wrong')).status).toBe(401)
+  expect((await post()).status).toBe(401)
+
+  await page.goto(`${base}/feeds/${page.url().split('/feeds/')[1]!.split('/')[0]}?tab=rejections`)
+  await expect(page.getByRole('table', { name: 'Rejections' }).getByRole('row')).toHaveCount(4)
+  await expect(page.getByRole('cell', { name: /token does not match/ })).toHaveCount(2)
+  await expectCleanPage(page, errors)
+})

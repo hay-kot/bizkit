@@ -16,7 +16,7 @@ export function LimitField(props: {
 }) {
   const bad = () => !props.limit.keepAll && !inRange(props.limit.value, props.max);
   return (
-    <div class="stack-tight">
+    <div class="stack">
       <Switch
         label={props.keepLabel}
         checked={props.limit.keepAll}
@@ -33,6 +33,7 @@ export function LimitField(props: {
           inputmode="numeric"
           autocomplete="off"
           disabled={props.limit.keepAll}
+          placeholder={props.limit.keepAll ? "Keep all" : undefined}
           aria-invalid={bad() ? "true" : undefined}
           value={props.limit.value}
           onInput={(e) => props.onChange({ keepAll: false, value: e.currentTarget.value })}

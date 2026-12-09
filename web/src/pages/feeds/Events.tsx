@@ -16,9 +16,7 @@ export function Events(props: { ws: string; p: string; id: string }) {
 
   return (
     <div class="block">
-      <div class="runs-head">
-        <h2>Events</h2>
-      </div>
+      <h2>Events</h2>
       <p class="fine" aria-live="polite">
         {stream.problem()
           ? `Can't reach the server (${stream.problem()}). Trying again.`

@@ -41,10 +41,11 @@ export function verifierSummary(verifier: Verifier): string {
  */
 export function consumeLoop(origin: string, feedId: string): string {
   return [
+    `url="${origin}/api/v1/feeds/${feedId}/events"`,
     "after=0",
     "while true; do",
     '  page=$(curl -sS --fail-with-body -H "Authorization: Bearer $BIZKIT_TOKEN" \\',
-    `    "${origin}/api/v1/feeds/${feedId}/events?after=$after&wait=25") || { sleep 5; continue; }`,
+    '    "$url?after=$after&wait=25") || { sleep 5; continue; }',
     "  printf '%s\\n' \"$page\" | jq -c '.items[]'",
     "  after=$(printf '%s' \"$page\" | jq -r '.next_cursor')",
     "done",

@@ -47,7 +47,11 @@ export function SecretNames(props: {
         )}
       </For>
       <div>
-        <button type="button" class="quiet" onClick={() => props.onChange([...props.names, ""])}>
+        <button
+          type="button"
+          class="quiet outlined"
+          onClick={() => props.onChange([...props.names, ""])}
+        >
           Add another secret
         </button>
       </div>

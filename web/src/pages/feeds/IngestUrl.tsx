@@ -34,7 +34,7 @@ export function IngestUrl(props: { ws: string; p: string; feed: Feed; onChanged:
       <div class="stack">
         <CopyField label="Ingest URL" value={props.feed.ingest_url} />
         <div class="row">
-          <button type="button" class="quiet" onClick={() => void rotate()}>
+          <button type="button" class="danger" onClick={() => void rotate()}>
             Rotate key
           </button>
           <span class="fine">{rotatedWords()}</span>

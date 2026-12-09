@@ -68,7 +68,7 @@ export function VerifierBlock(props: {
             <div>
               <button
                 type="button"
-                class="quiet"
+                class="quiet outlined"
                 disabled={!stored()}
                 title={stored() ? undefined : CUSTOM_WHY}
                 onClick={edit}
