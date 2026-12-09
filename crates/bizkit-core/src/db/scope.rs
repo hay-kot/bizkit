@@ -1,11 +1,16 @@
 //! Tenant scopes. Store functions take one of these instead of bare IDs, and
 //! only core can make one: after an access check, from a public key lookup,
 //! or (in tests) through `for_tests`.
+//!
+//! They serialize so events and job payloads can carry the scope they were
+//! made for. Only deserialize one from a row core wrote.
+
+use serde::{Deserialize, Serialize};
 
 use crate::ids::{ProjectId, WorkspaceId};
 
 /// Proof that the caller may act in one workspace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct WorkspaceScope {
     workspace_id: WorkspaceId,
 }
@@ -31,7 +36,7 @@ impl WorkspaceScope {
 
 /// Proof that the caller may act in one project, which belongs to the
 /// workspace the scope names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ProjectScope {
     workspace_id: WorkspaceId,
     project_id: ProjectId,

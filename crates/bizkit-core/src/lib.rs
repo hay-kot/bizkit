@@ -11,6 +11,7 @@ mod core_module;
 pub mod db;
 pub mod egress;
 pub mod error;
+pub mod hooks;
 pub mod ids;
 pub mod jobs;
 pub mod limit;

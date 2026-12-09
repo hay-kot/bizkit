@@ -7,6 +7,10 @@ use serde::de::DeserializeOwned;
 
 use super::{Module, PublicResolver, PublicRoutes};
 use crate::core_module::CoreModule;
+use crate::hooks::{
+    HookKind, HookPoint, HookRegistry, HookRunner, HookSource, MAX_SYNC_BUDGET, TargetKind,
+    TargetResolver,
+};
 use crate::jobs::{Event, EventFanOut, Handlers, Job, JobHandler, Subscriber, check_lane_owner};
 use crate::ops::{Operation, Owner, Registry};
 
@@ -22,6 +26,7 @@ pub(crate) struct Registration {
     /// Each tenant table with the module that named it.
     pub(crate) tenant_tables: Vec<(&'static str, &'static str)>,
     pub(crate) handlers: Handlers,
+    pub(crate) hooks: HookRegistry,
 }
 
 /// A module's authenticated raw routes and their docs.
@@ -185,6 +190,125 @@ impl<'a> ModuleContext<'a> {
             bail!("module {} can't add an event fan-out: only core may", self.module);
         }
         self.registration.handlers.fan_outs.push(std::sync::Arc::new(fan_out));
+        Ok(())
+    }
+
+    /// Declares a sync hook point. Its ID starts with the module name, its
+    /// budget is above zero and at most [`MAX_SYNC_BUDGET`], and it can't
+    /// declare `fetch`: a request must not wait on the network.
+    ///
+    /// # Errors
+    ///
+    /// When the point is async, its ID is taken or outside the module, its
+    /// target kind isn't declared, its budget is out of range or it declares
+    /// `fetch`.
+    pub fn sync_hook(&mut self, point: HookPoint) -> anyhow::Result<()> {
+        let HookKind::Sync { budget, .. } = point.kind else {
+            bail!("hook point {} is async; declare it with async_hook", point.id);
+        };
+        if budget.is_zero() || budget > MAX_SYNC_BUDGET {
+            bail!(
+                "hook point {} has budget {budget:?}; it must be above zero and at most {MAX_SYNC_BUDGET:?}",
+                point.id
+            );
+        }
+        if point.caps.fetch {
+            bail!("hook point {} is sync, so it can't declare fetch", point.id);
+        }
+        self.check_point(&point)?;
+        self.registration.hooks.add_point(point);
+        Ok(())
+    }
+
+    /// Declares an async hook point on event `E`. When an `E` is published,
+    /// core asks `source` for the target and has the runner queue the
+    /// scripts in the publisher's transaction. Runs rebuild their input
+    /// through `source` too.
+    ///
+    /// # Errors
+    ///
+    /// When the point is sync, its event isn't `E`, `E` already has an async
+    /// point, its ID is taken or outside the module, or its target kind isn't
+    /// declared.
+    pub fn async_hook<E: Event, S: HookSource<E>>(
+        &mut self,
+        point: HookPoint,
+        source: S,
+    ) -> anyhow::Result<()> {
+        let HookKind::Async { event } = point.kind else {
+            bail!("hook point {} is sync; declare it with sync_hook", point.id);
+        };
+        if event != E::NAME {
+            bail!("hook point {} names event {event} but is declared for {}", point.id, E::NAME);
+        }
+        if let Some(other) = self.registration.hooks.async_point_for(event) {
+            bail!("event {event} already has async hook point {}", other.id);
+        }
+        self.check_point(&point)?;
+        self.registration.hooks.add_source::<E, S>(&point, source);
+        self.registration.hooks.add_point(point);
+        Ok(())
+    }
+
+    fn check_point(&self, point: &HookPoint) -> anyhow::Result<()> {
+        if !self.owns(point.id) {
+            bail!(
+                "module {} can't declare hook point {}: IDs must start with the module name",
+                self.module,
+                point.id
+            );
+        }
+        if self.registration.hooks.has_point(point.id) {
+            bail!("hook point {} is already declared", point.id);
+        }
+        if let Some(kind) = point.target
+            && !self.registration.hooks.has_kind(kind.id)
+        {
+            bail!(
+                "hook point {} targets {}, which isn't declared yet; call hook_target_kind first",
+                point.id,
+                kind.id
+            );
+        }
+        Ok(())
+    }
+
+    /// Declares a kind of entity that scripts on this module's hook points
+    /// can bind to. Declare it before the points that target it.
+    ///
+    /// # Errors
+    ///
+    /// When the kind's ID is taken or doesn't start with the module name.
+    pub fn hook_target_kind(
+        &mut self,
+        kind: &'static TargetKind,
+        resolver: impl TargetResolver,
+    ) -> anyhow::Result<()> {
+        if !self.owns(kind.id) {
+            bail!(
+                "module {} can't declare target kind {}: IDs must start with the module name",
+                self.module,
+                kind.id
+            );
+        }
+        if self.registration.hooks.has_kind(kind.id) {
+            bail!("target kind {} is already declared", kind.id);
+        }
+        self.registration.hooks.add_kind(kind, std::sync::Arc::new(resolver));
+        Ok(())
+    }
+
+    /// Provides the runner that runs scripts for every hook point. Only one
+    /// module may.
+    ///
+    /// # Errors
+    ///
+    /// When a runner is already registered.
+    pub fn hook_runner(&mut self, runner: impl HookRunner) -> anyhow::Result<()> {
+        if self.registration.hooks.has_runner() {
+            bail!("module {} provides a hook runner, but one is already registered", self.module);
+        }
+        self.registration.hooks.set_runner(std::sync::Arc::new(runner));
         Ok(())
     }
 

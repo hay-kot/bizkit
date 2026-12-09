@@ -15,6 +15,7 @@ use crate::auth::{Oidc, OidcHttp, ReqwestOidc};
 use crate::config::Config;
 use crate::db::{Db, Owned};
 use crate::egress::{HttpClient, ReqwestHttp};
+use crate::hooks::{HookFanOut, Hooks};
 use crate::jobs::{Bus, Handlers, Worker};
 use crate::limit::{Limits, Prefix, client_ip, limit_key};
 use crate::module::{Module, Registration, register_all};
@@ -52,6 +53,7 @@ struct PlatformInner {
     secrets: ProjectSecrets,
     bus: Bus,
     handlers: Arc<Handlers>,
+    hooks: Arc<Hooks>,
     shutdown: CancellationToken,
 }
 
@@ -142,6 +144,10 @@ impl Platform {
     #[must_use]
     pub fn worker(&self) -> Worker {
         Worker::new(self.clone(), Arc::clone(&self.0.handlers))
+    }
+
+    pub(crate) fn hooks(&self) -> &Hooks {
+        &self.0.hooks
     }
 
     pub(crate) fn oidc(&self) -> Option<&Oidc> {
@@ -286,7 +292,11 @@ impl App {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|err| anyhow::anyhow!("trusted_proxies: {err}"))?;
 
-        let Registration { registry, routes, public, handlers, .. } = registration;
+        let Registration { registry, routes, public, mut handlers, hooks, .. } = registration;
+        let hooks = Arc::new(hooks.finish());
+        if hooks.has_async_points() {
+            handlers.fan_outs.push(Arc::new(HookFanOut::new(Arc::clone(&hooks))));
+        }
         let handlers = Arc::new(handlers);
         let bus = Bus::new(Arc::clone(&handlers), Arc::clone(&options.clock));
         let infos = modules
@@ -308,6 +318,7 @@ impl App {
             secrets,
             bus,
             handlers,
+            hooks,
             shutdown: CancellationToken::new(),
         }));
         for module in &modules {

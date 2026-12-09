@@ -19,6 +19,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+pub use bizkit_core::hooks::RunStatus;
 use tokio::sync::oneshot;
 
 use self::fetch::FetchEndpoint;
@@ -55,35 +56,6 @@ pub struct PoolLimits {
     pub stack: usize,
     /// How many runs can wait for a thread. Past it, runs are `Busy`.
     pub queue: usize,
-}
-
-/// How a run ended. The names match the `script_runs.status` values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunStatus {
-    /// The script returned.
-    Ok,
-    /// The script threw, failed to load, or broke a limit.
-    Error,
-    /// The script ran past its budget or its hard deadline.
-    Timeout,
-    /// The script returned a value the hook point can't use.
-    InvalidOutput,
-    /// The queue was full or too many threads were still overrunning.
-    Busy,
-}
-
-impl RunStatus {
-    /// The stored name.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Error => "error",
-            Self::Timeout => "timeout",
-            Self::InvalidOutput => "invalid_output",
-            Self::Busy => "busy",
-        }
-    }
 }
 
 /// One script run on a pool.
