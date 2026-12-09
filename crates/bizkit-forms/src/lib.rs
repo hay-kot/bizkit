@@ -2,6 +2,7 @@
 //! its public endpoint, the submission is stored and scripts on
 //! `forms.submission_created` run.
 
+mod cleanup;
 mod domain;
 mod download;
 mod events;

@@ -417,7 +417,7 @@ mod pipeline {
     }
 
     #[tokio::test]
-    async fn used_challenges_are_pruned_once_expired() {
+    async fn used_challenges_are_deleted_by_the_periodic_job_once_expired() {
         let f = fixture().await;
         let form =
             f.create(json!({ "name": "Signup", "bot_check": "challenge", "min_fill_ms": 0 })).await;
@@ -430,10 +430,14 @@ mod pipeline {
         let first: Value = f.challenge(&form).await.json();
         f.post_json(&form, &json!({ "a": "1", "altcha": solve(&first) })).await;
         assert_eq!(count().await, 1);
+        f.app.run_jobs().await;
+        assert_eq!(count().await, 1, "a live challenge stays");
         f.app.clock.advance(Duration::from_hours(2));
         let second: Value = f.challenge(&form).await.json();
         f.post_json(&form, &json!({ "a": "1", "altcha": solve(&second) })).await;
-        assert_eq!(count().await, 1, "the first row was pruned by the second insert");
+        assert_eq!(count().await, 2, "a post does not clean up");
+        f.app.run_jobs().await;
+        assert_eq!(count().await, 1, "the job deleted the first row, which expired");
     }
 
     #[tokio::test]

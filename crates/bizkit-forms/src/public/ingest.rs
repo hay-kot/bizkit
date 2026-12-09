@@ -222,7 +222,7 @@ async fn store_submission(
     let now = platform.now();
     let mut tx = platform.db().write().await?;
     if let Some(proof) = &decision.proof
-        && !store::use_challenge(&mut tx, &owner.scope, form.id, proof, now).await?
+        && !store::use_challenge(&mut tx, &owner.scope, form.id, proof).await?
     {
         decision.mark_replayed();
     }

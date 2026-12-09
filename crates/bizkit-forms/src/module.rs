@@ -1,9 +1,12 @@
 //! The module definition.
 
+use std::time::Duration;
+
 use bizkit_core::{Module, ModuleContext};
 use sqlx::migrate::Migrator;
 use utoipa::OpenApi as _;
 
+use crate::cleanup::ChallengeCleanup;
 use crate::download::{DownloadDocs, router as download_router};
 use crate::events::SubmissionCreated;
 use crate::hooks::{FORM, FormResolver, PRE_VALIDATE, SUBMISSION_CREATED, SubmissionSource};
@@ -45,6 +48,7 @@ impl Module for FormsModule {
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
         cx.tenant_tables(&TABLES)?;
         ops::register(cx)?;
+        cx.periodic("forms.challenge_cleanup", Duration::from_mins(10), ChallengeCleanup)?;
         cx.routes(download_router(), DownloadDocs::openapi())?;
         cx.public_routes("/f", router(), FormKeys, IngestDocs::openapi())?;
         cx.hook_target_kind(&FORM, FormResolver)?;
@@ -74,7 +78,11 @@ mod tests {
     fn queries_on_forms_tables_filter_on_workspace_id() {
         let report = assert_tenancy(Path::new(env!("CARGO_MANIFEST_DIR")), &TABLES);
         assert!(report.checked >= 10, "the lint saw {} queries", report.checked);
-        assert_eq!(report.exceptions.len(), 1, "only the public key lookup is unscoped");
+        assert_eq!(
+            report.exceptions.len(),
+            2,
+            "only the public key lookup and the cleanup are unscoped"
+        );
     }
 
     #[test]

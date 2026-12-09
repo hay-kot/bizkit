@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: challenge cleanup runs across all workspaces\n         DELETE FROM form_used_challenges WHERE expires_at < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "4da6193986c2a134cbc1c30c9630a0fbb2e7cdd57dab3b2ae7126dc6de2e78d6"
+}
