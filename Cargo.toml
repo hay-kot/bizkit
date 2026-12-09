@@ -23,9 +23,11 @@ bizkit-core = { path = "crates/bizkit-core" }
 
 anyhow = "1.0.104"
 assert_cmd = "2"
+async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros"] }
 axum-test = "21.1.0"
 base64 = "0.23.1"
+bytes = "1.12.1"
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
 clap = { version = "4", features = ["derive", "env", "string", "wrap_help"] }
 futures = "0.3.34"

@@ -9,15 +9,19 @@ pub mod auth;
 pub mod config;
 mod core_module;
 pub mod db;
+pub mod egress;
 pub mod error;
 pub mod ids;
 pub mod limit;
 mod module;
+pub mod net;
 pub mod ops;
 pub mod secrets;
 #[cfg(feature = "test-hooks")]
 pub mod seed;
 mod tenancy;
+#[cfg(feature = "test-hooks")]
+mod test_sink;
 pub mod time;
 pub mod validate;
 

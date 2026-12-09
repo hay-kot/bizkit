@@ -58,6 +58,9 @@ BIZKIT_SECRETS_KEY="$(random_secrets_key)"
 export BIZKIT_SECRETS_KEY
 # The fake issuer ignores the client secret, but the config needs one to load.
 export GOOGLE_CLIENT_SECRET=e2e-not-a-secret
+# Lets script fetches reach the test sink on this machine. Only a test-hooks
+# build reads it.
+export BIZKIT_TEST_LOOPBACK_EGRESS=1
 
 log "starting bizkit on $port"
 "$bin" --no-color --config "$workdir/bizkit.yaml" serve >"$workdir/bizkit.log" 2>&1 &

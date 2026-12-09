@@ -14,6 +14,7 @@ use crate::auth::cookie;
 use crate::auth::{Oidc, OidcHttp, ReqwestOidc};
 use crate::config::Config;
 use crate::db::{Db, Owned};
+use crate::egress::{HttpClient, ReqwestHttp};
 use crate::limit::{Limits, Prefix, client_ip, limit_key};
 use crate::module::{Module, Registration, register_all};
 use crate::ops::{AccessLookup, Registry, SqlAccess};
@@ -40,6 +41,7 @@ struct PlatformInner {
     config: Config,
     db: Db,
     clock: Arc<dyn Clock>,
+    http: Arc<dyn HttpClient>,
     registry: Arc<Registry>,
     access: Arc<dyn AccessLookup>,
     modules: Vec<ModuleInfo>,
@@ -67,6 +69,12 @@ impl Platform {
     #[must_use]
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.0.clock
+    }
+
+    /// Outbound HTTP to user-supplied URLs. It reaches public addresses only.
+    #[must_use]
+    pub fn http(&self) -> &Arc<dyn HttpClient> {
+        &self.0.http
     }
 
     /// The current time.
@@ -159,6 +167,13 @@ pub struct AppOptions {
     /// How the `OpenID Connect` flow reaches the provider. `None` makes real
     /// HTTP requests.
     pub oidc_http: Option<Arc<dyn OidcHttp>>,
+    /// The client for outbound HTTP to user-supplied URLs. `None` makes the
+    /// public-only client.
+    pub http: Option<Arc<dyn HttpClient>>,
+    /// Lets the default outbound client reach loopback addresses, for
+    /// end-to-end tests. Ignored when `http` is set.
+    #[cfg(feature = "test-hooks")]
+    pub allow_loopback_egress: bool,
     /// The fake issuer to serve at `<public_url>/__test/oidc` when
     /// `auth.google.issuer` names that address. `None` makes a fresh one.
     #[cfg(feature = "test-hooks")]
@@ -173,6 +188,9 @@ impl Default for AppOptions {
             secrets_key: None,
             google_client_secret: None,
             oidc_http: None,
+            http: None,
+            #[cfg(feature = "test-hooks")]
+            allow_loopback_egress: false,
             #[cfg(feature = "test-hooks")]
             fake_issuer: None,
         }
@@ -241,6 +259,7 @@ impl App {
         let db = open_db(&config.data_dir, &modules).await?;
         let secrets = build_secrets(&config, &mut options, &db)?;
         let oidc = build_oidc(&config, &options)?;
+        let http = build_http(&options)?;
         let extra = extra_public(&config, &mut options);
         let trusted_proxies = config
             .trusted_proxies
@@ -259,6 +278,7 @@ impl App {
             config,
             db,
             clock: options.clock,
+            http,
             registry: Arc::new(registry),
             access,
             modules: infos,
@@ -324,10 +344,23 @@ fn build_oidc(config: &Config, options: &AppOptions) -> anyhow::Result<Option<Oi
     Oidc::new(google, secret, &redirect, http).map(Some)
 }
 
+/// The option, else the public-only client.
+fn build_http(options: &AppOptions) -> anyhow::Result<Arc<dyn HttpClient>> {
+    if let Some(http) = &options.http {
+        return Ok(Arc::clone(http));
+    }
+    #[cfg(feature = "test-hooks")]
+    if options.allow_loopback_egress {
+        return Ok(Arc::new(ReqwestHttp::allowing_loopback()?));
+    }
+    Ok(Arc::new(ReqwestHttp::new()?))
+}
+
 /// Routes that sit outside authentication and the CSRF guard.
 #[cfg(feature = "test-hooks")]
 fn extra_public(config: &Config, options: &mut AppOptions) -> axum::Router {
     crate::auth::fake_issuer::mount(config, options.fake_issuer.take())
+        .merge(crate::test_sink::router())
 }
 
 /// Routes that sit outside authentication and the CSRF guard.

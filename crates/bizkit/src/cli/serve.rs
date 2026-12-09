@@ -33,9 +33,27 @@ pub(crate) fn run(args: &Args, ctx: &Context, out: &mut impl Write) -> anyhow::R
             tracing::info!("shutting down");
             signal.cancel();
         });
-        let server = Server::start(args, ctx, AppOptions::default()).await?;
+        let server = Server::start(args, ctx, startup_options()).await?;
         server.serve(out, shutdown).await
     })
+}
+
+/// The options the real server starts with. A `test-hooks` build reads
+/// `BIZKIT_TEST_LOOPBACK_EGRESS=1` here, so the end-to-end suite can fetch
+/// from a server on loopback. Release builds have no such switch.
+fn startup_options() -> AppOptions {
+    #[cfg(feature = "test-hooks")]
+    {
+        AppOptions {
+            allow_loopback_egress: std::env::var("BIZKIT_TEST_LOOPBACK_EGRESS").as_deref()
+                == Ok("1"),
+            ..AppOptions::default()
+        }
+    }
+    #[cfg(not(feature = "test-hooks"))]
+    {
+        AppOptions::default()
+    }
 }
 
 async fn wait_for_signal() {
