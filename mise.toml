@@ -6,6 +6,8 @@ cargo-insta = "1.49.0"
 "github:Boshen/cargo-shear" = "1.14.1"
 # Matches the bun stage in deploy/Dockerfile.
 bun = "1.4.4"
+go = "1.27.4"
+opentofu = "1.13.9"
 typos = "1.52.2"
 
 [env]
@@ -113,8 +115,26 @@ run = ["bun install --frozen-lockfile", "bun run check"]
 description = "Run the Playwright end-to-end tests against a fresh server (flags go after --)"
 run = "scripts/test-e2e.sh"
 
+[tasks."tf:check"]
+description = "Check the Terraform provider: gofmt, go vet, unit and spec tests, tofu fmt (acceptance tests need test:tofu)"
+dir = "terraform-provider-bizkit"
+run = [
+    "test -z \"$(gofmt -l .)\" || { gofmt -l .; echo 'run gofmt -w terraform-provider-bizkit' >&2; exit 1; }",
+    "go vet ./...",
+    "go test -count=1 ./...",
+    "tofu fmt -check -recursive examples",
+]
+
+[tasks."tf:docs"]
+description = "Regenerate the Terraform provider's docs with tfplugindocs"
+run = "scripts/tf-docs.sh"
+
+[tasks."test:tofu"]
+description = "Run the Terraform provider's acceptance tests and an OpenTofu apply against a fresh server"
+run = "scripts/test-tofu.sh"
+
 [tasks.check]
-description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen, web, e2e types)"
+description = "Run every local check (fmt, lint, test, docs, deny, tidy, typos, file size, sqlx data, gen, web, e2e types, tf)"
 run = [
     { task = "fmt:check" },
     { task = "lint" },
@@ -128,6 +148,7 @@ run = [
     { task = "gen:check" },
     { task = "web:check" },
     { task = "e2e:check" },
+    { task = "tf:check" },
 ]
 
 [tasks.image]
