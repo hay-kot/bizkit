@@ -19,6 +19,8 @@ use crate::time::UnixMillis;
 /// at most `MAX_POLL`.
 const POLL: Duration = Duration::from_secs(1);
 const MAX_POLL: Duration = Duration::from_secs(8);
+/// How often the periodic loop checks for a due handler.
+const PERIODIC_POLL: Duration = Duration::from_secs(5);
 /// How often the housekeeping loop deletes old done jobs.
 const CLEANUP_EVERY: Duration = Duration::from_hours(1);
 const MAX_BACKOFF_SECS: u64 = 60 * 60;
@@ -31,15 +33,15 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 /// up the default one, which runs one job at a time.
 #[derive(Debug, Clone)]
 pub struct Worker {
-    inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
 }
 
 #[derive(Debug)]
-struct Inner {
-    platform: Platform,
-    handlers: Arc<Handlers>,
+pub(super) struct Inner {
+    pub(super) platform: Platform,
+    pub(super) handlers: Arc<Handlers>,
     lanes: Vec<LaneClaim>,
-    grace: Duration,
+    pub(super) grace: Duration,
 }
 
 /// What a drain did.
@@ -51,6 +53,8 @@ pub struct RunStats {
     pub retried: u32,
     /// Jobs that failed for the last time, or had no handler.
     pub dead: u32,
+    /// Periodic handlers that ran, whether they succeeded or failed.
+    pub periodic: u32,
 }
 
 impl AddAssign<Outcome> for RunStats {
@@ -111,7 +115,8 @@ impl Worker {
     /// loops. Loops wake on commits that queued jobs, and poll for rows other
     /// processes wrote: every second after work, backing off to every
     /// `MAX_POLL` while idle. One loop also deletes done jobs older than
-    /// 7 days, at most once an hour.
+    /// 7 days, at most once an hour. A separate loop runs periodic handlers
+    /// when they come due.
     pub async fn run(&self, shutdown: CancellationToken) {
         if let Err(err) = self.requeue_stale().await {
             tracing::error!(error = format!("{err:#}"), "requeuing stale jobs");
@@ -126,7 +131,26 @@ impl Worker {
                 loops.spawn(async move { worker.lane_loop(lane, housekeeping, shutdown).await });
             }
         }
+        if !self.inner.handlers.periodic.is_empty() {
+            let worker = self.clone();
+            let shutdown = shutdown.clone();
+            loops.spawn(async move { worker.periodic_loop(shutdown).await });
+        }
         while loops.join_next().await.is_some() {}
+    }
+
+    /// Runs due periodic handlers. It has its own loop so a slow handler
+    /// never holds up the default lane.
+    async fn periodic_loop(&self, shutdown: CancellationToken) {
+        while !shutdown.is_cancelled() {
+            if let Err(err) = self.run_periodic_due(Some(&shutdown)).await {
+                tracing::error!(error = format!("{err:#}"), "running periodic handlers");
+            }
+            tokio::select! {
+                () = shutdown.cancelled() => break,
+                () = tokio::time::sleep(PERIODIC_POLL) => {}
+            }
+        }
     }
 
     async fn lane_loop(&self, lane: usize, housekeeping: bool, shutdown: CancellationToken) {
@@ -157,8 +181,8 @@ impl Worker {
         }
     }
 
-    /// Runs every job that is due now in every lane, one at a time, then
-    /// returns what happened. Jobs that fail and come due later, such as a
+    /// Runs every job that is due now in every lane, one at a time, then each
+    /// periodic handler that is due, and returns what happened. Jobs that fail and come due later, such as a
     /// retry after its backoff, wait for a later call. Tests use it instead
     /// of the background loops.
     ///
@@ -176,12 +200,13 @@ impl Worker {
                 }
             }
             if !ran {
+                stats.periodic += self.run_periodic_due(None).await?;
                 return Ok(stats);
             }
         }
     }
 
-    fn now(&self) -> UnixMillis {
+    pub(super) fn now(&self) -> UnixMillis {
         self.inner.platform.now()
     }
 
@@ -337,7 +362,7 @@ fn backoff(attempts: i64) -> Duration {
     Duration::from_secs(2_u64.pow(exponent).min(MAX_BACKOFF_SECS))
 }
 
-fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
+pub(super) fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
     panic
         .downcast_ref::<&str>()
         .map(|s| (*s).to_owned())

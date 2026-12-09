@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::{Context as _, bail};
 
 use super::bus::EventFanOut;
+use super::periodic::PeriodicEntry;
 use super::{Event, Job, JobCtx, JobHandler, Lane, MAX_TIMEOUT, Subscriber};
 
 type BoxFuture = Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>;
@@ -73,6 +74,8 @@ pub(crate) struct Handlers {
     pub(crate) by_kind: BTreeMap<String, KindEntry>,
     /// Event name -> delivery kinds.
     pub(crate) subscribers: BTreeMap<&'static str, Vec<String>>,
+    /// Periodic handlers by name.
+    pub(crate) periodic: BTreeMap<&'static str, PeriodicEntry>,
     /// Extra writers `Bus::publish` calls for every event.
     pub(crate) fan_outs: Vec<Arc<dyn EventFanOut>>,
 }

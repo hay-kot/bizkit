@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE periodic_runs SET locked_until = ?\n           WHERE name = ? AND next_at <= ? AND (locked_until IS NULL OR locked_until < ?)\n           RETURNING name AS \"name!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "name!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "periodic_runs",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "69d2cbb5a5882f4cddaa8f0294ae5067d14c5cfadd2723cc2ab56996057aa0a5"
+}

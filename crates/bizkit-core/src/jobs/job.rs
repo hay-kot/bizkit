@@ -77,3 +77,21 @@ pub struct JobCtx {
     /// The request that enqueued the job, if any.
     pub request_id: Option<String>,
 }
+
+/// Maintenance work that runs on a schedule, across all workspaces.
+///
+/// It keeps running while a workspace turns the module's feature off.
+pub trait PeriodicHandler: Send + Sync + 'static {
+    /// Runs once. An error or panic is logged, and the next run waits a full
+    /// interval: a failing handler never retries early.
+    fn run(&self, cx: PeriodicCtx) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+/// What a periodic handler knows about its run.
+#[derive(Debug, Clone)]
+pub struct PeriodicCtx {
+    /// The platform.
+    pub platform: Platform,
+    /// The name the handler registered with.
+    pub name: &'static str,
+}

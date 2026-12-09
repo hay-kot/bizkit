@@ -1,11 +1,13 @@
 //! Core's own registration: the operations no module owns.
 
+use std::time::Duration;
+
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::auth::{
-    MeGet, SessionsList, SessionsRevoke, SignOut, TokensCreate, TokensList, TokensRevoke,
-    TokensSelf,
+    AuthSweep, MeGet, SessionsList, SessionsRevoke, SignOut, TokensCreate, TokensList,
+    TokensRevoke, TokensSelf,
 };
 use crate::error::ApiError;
 use crate::module::{Module, ModuleContext};
@@ -34,6 +36,7 @@ impl Module for CoreModule {
         cx.op(TokensCreate)?;
         cx.op(TokensRevoke)?;
         cx.op(TokensSelf)?;
+        cx.periodic("core.auth_sweep", Duration::from_mins(10), AuthSweep)?;
         #[cfg(feature = "test-hooks")]
         cx.hook_target_kind(
             &crate::hooks::test_point::THING,

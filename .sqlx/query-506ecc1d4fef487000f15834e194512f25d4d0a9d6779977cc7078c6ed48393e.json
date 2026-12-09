@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE periodic_runs SET next_at = ?, locked_until = NULL WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "506ecc1d4fef487000f15834e194512f25d4d0a9d6779977cc7078c6ed48393e"
+}

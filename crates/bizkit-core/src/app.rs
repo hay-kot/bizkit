@@ -321,6 +321,7 @@ impl App {
             hooks,
             shutdown: CancellationToken::new(),
         }));
+        platform.worker().register_periodic().await.context("registering periodic handlers")?;
         for module in &modules {
             module
                 .startup(&platform)

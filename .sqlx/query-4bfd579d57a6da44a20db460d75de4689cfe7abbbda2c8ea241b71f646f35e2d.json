@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO periodic_runs (name, next_at, locked_until) VALUES (?, ?, NULL)\n         ON CONFLICT (name) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4bfd579d57a6da44a20db460d75de4689cfe7abbbda2c8ea241b71f646f35e2d"
+}

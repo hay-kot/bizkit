@@ -1,6 +1,7 @@
 //! What a module registers into, and the registration of every module.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use anyhow::{Context as _, bail};
 use serde::de::DeserializeOwned;
@@ -11,7 +12,9 @@ use crate::hooks::{
     HookKind, HookPoint, HookRegistry, HookRunner, HookSource, MAX_SYNC_BUDGET, TargetCleanup,
     TargetKind, TargetResolver,
 };
-use crate::jobs::{Event, EventFanOut, Handlers, Job, JobHandler, Subscriber, check_lane_owner};
+use crate::jobs::{
+    Event, EventFanOut, Handlers, Job, JobHandler, PeriodicHandler, Subscriber, check_lane_owner,
+};
 use crate::ops::{Operation, Owner, Registry};
 
 /// Prefixes core's own routes use, so a module can't claim them.
@@ -203,6 +206,33 @@ impl<'a> ModuleContext<'a> {
     pub fn subscribe<E: Event, S: Subscriber<E>>(&mut self, subscriber: S) -> anyhow::Result<()> {
         check_lane_owner(self.module, self.is_core(), S::LANE, S::NAME)?;
         self.registration.handlers.add_subscriber::<E, S>(subscriber)
+    }
+
+    /// Runs `handler` about every `every`, in whichever process is free to,
+    /// for as long as the server runs. It is maintenance across all
+    /// workspaces, so it keeps running when a workspace turns the module's
+    /// feature off. A run that fails is logged and waits a full interval.
+    /// Names start with the module name, such as `forms.challenge_cleanup`.
+    /// SQL that touches tenant tables without a scope needs the
+    /// `-- unscoped: <reason>` comment.
+    ///
+    /// # Errors
+    ///
+    /// When the name isn't the module's, isn't lowercase words joined by `.`,
+    /// `_` or `-`, or is registered already, or `every` is zero.
+    pub fn periodic(
+        &mut self,
+        name: &'static str,
+        every: Duration,
+        handler: impl PeriodicHandler,
+    ) -> anyhow::Result<()> {
+        if !self.owns(name) {
+            bail!(
+                "module {} can't register periodic handler {name}: names must start with the module name",
+                self.module
+            );
+        }
+        self.registration.handlers.add_periodic(name, every, handler)
     }
 
     /// Adds a writer that runs inside every `Bus::publish`, after the

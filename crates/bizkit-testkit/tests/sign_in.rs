@@ -344,21 +344,28 @@ mod sign_in {
     }
 
     #[tokio::test]
-    async fn sign_in_sweeps_expired_sessions_and_flows() {
+    async fn the_periodic_sweep_deletes_expired_sessions_and_flows() {
         let app = TestApp::new().await;
+        let sessions = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM sessions")
+                .fetch_one(app.platform().db().read())
+                .await
+                .unwrap_or(-1)
+        };
+        let flows = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM auth_flows")
+                .fetch_one(app.platform().db().read())
+                .await
+                .unwrap_or(-1)
+        };
         app.sign_in("ada@example.com", None).await;
         app.start_sign_in("eve@example.com", None).await;
         app.clock.advance(Duration::from_hours(91 * 24));
         app.sign_in("bob@example.com", None).await;
-        let sessions = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM sessions")
-            .fetch_one(app.platform().db().read())
-            .await
-            .unwrap_or(-1);
-        let flows = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM auth_flows")
-            .fetch_one(app.platform().db().read())
-            .await
-            .unwrap_or(-1);
-        assert_eq!(sessions, 1, "only bob's");
-        assert_eq!(flows, 0, "no old attempts");
+        assert_eq!(sessions().await, 2, "sign-in does not sweep");
+        assert_eq!(flows().await, 1, "eve's old attempt is still there");
+        app.run_jobs().await;
+        assert_eq!(sessions().await, 1, "only bob's");
+        assert_eq!(flows().await, 0, "no old attempts");
     }
 }

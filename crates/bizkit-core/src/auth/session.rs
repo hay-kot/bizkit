@@ -178,8 +178,7 @@ pub(crate) async fn delete(
     Ok(done.rows_affected() > 0)
 }
 
-/// Deletes every expired session. There is no periodic job yet, so sign-in
-/// calls this.
+/// Deletes every expired session.
 pub(crate) async fn sweep(conn: &mut SqliteConnection, now: UnixMillis) -> sqlx::Result<()> {
     sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now).execute(conn).await?;
     Ok(())

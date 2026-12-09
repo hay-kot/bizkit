@@ -76,7 +76,6 @@ async fn store_flow(
 ) -> anyhow::Result<()> {
     let mut tx = platform.db().write().await?;
     let now = platform.now();
-    flows::sweep(&mut tx, now).await?;
     let flow = flows::NewFlow {
         state_hash: &hash_secret(&authorization.state),
         nonce: &authorization.nonce,
@@ -154,9 +153,6 @@ async fn open_session(
     let mut tx = platform.db().write().await?;
     let user_id = users::upsert(&mut tx, &person, hd, now).await?;
     let opened = session::create(&mut tx, user_id, user_agent, now).await?;
-    // No periodic job exists yet, so sign-in clears what has expired.
-    session::sweep(&mut tx, now).await?;
-    flows::sweep(&mut tx, now).await?;
     tx.commit().await?;
     Ok(opened)
 }

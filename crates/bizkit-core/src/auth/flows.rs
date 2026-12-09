@@ -67,8 +67,7 @@ pub(crate) async fn take(
     }))
 }
 
-/// Deletes every expired attempt. There is no periodic job yet, so sign-in
-/// calls this.
+/// Deletes every expired attempt.
 pub(crate) async fn sweep(conn: &mut SqliteConnection, now: UnixMillis) -> sqlx::Result<()> {
     sqlx::query!("DELETE FROM auth_flows WHERE expires_at <= ?", now).execute(conn).await?;
     Ok(())

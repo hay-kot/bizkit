@@ -5,13 +5,16 @@
 mod bus;
 mod handlers;
 mod job;
+mod periodic;
 mod store;
 mod worker;
 
 pub use self::bus::{Bus, Enqueue, EventFanOut};
 pub use self::handlers::delivery_kind;
 pub(crate) use self::handlers::{Handlers, check_lane_owner};
-pub use self::job::{Event, Job, JobCtx, JobHandler, Lane, MAX_TIMEOUT, Subscriber};
+pub use self::job::{
+    Event, Job, JobCtx, JobHandler, Lane, MAX_TIMEOUT, PeriodicCtx, PeriodicHandler, Subscriber,
+};
 pub use self::worker::{RunStats, Worker};
 
 #[cfg(test)]

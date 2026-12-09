@@ -216,5 +216,5 @@ async fn build_creates_the_database_in_the_data_dir() {
         .fetch_one(app.platform.db().read())
         .await
         .unwrap();
-    assert_eq!(migrations, 2, "core's two migrations ran");
+    assert_eq!(migrations, 3, "core's three migrations ran");
 }
