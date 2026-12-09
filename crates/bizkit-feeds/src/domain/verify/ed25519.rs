@@ -10,6 +10,7 @@ use bizkit_core::validate::FieldErrors;
 use ed25519_dalek::{Signature, VerifyingKey};
 use http::HeaderMap;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use utoipa::ToSchema;
 
 use super::crypto::{SignatureEncoding, standard_webhooks_signatures};
@@ -26,6 +27,33 @@ pub(crate) enum Ed25519Format {
     Plain,
     /// Standard Webhooks: space-separated `v2a,<base64>` entries.
     StandardWebhooks,
+}
+
+/// What is hashed before the signature covers it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Prehash {
+    /// The rendered template is signed as is, as Discord does.
+    #[default]
+    None,
+    /// The signature covers the raw 32 bytes of the template's SHA-256, as
+    /// Standard Webhooks v2a does.
+    Sha256,
+}
+
+impl Prehash {
+    // serde's `skip_serializing_if` passes a reference.
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "the signature serde requires")]
+    const fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+
+    fn apply(self, message: Vec<u8>) -> Vec<u8> {
+        match self {
+            Self::None => message,
+            Self::Sha256 => Sha256::digest(&message).to_vec(),
+        }
+    }
 }
 
 /// A signature checked with a public key.
@@ -51,6 +79,10 @@ pub(crate) struct Ed25519 {
     pub encoding: SignatureEncoding,
     /// The layout of the signature header.
     pub format: Ed25519Format,
+    /// What is hashed before signing. `none` when left out. The
+    /// `standard_webhooks` format needs `sha256`.
+    #[serde(default, skip_serializing_if = "Prehash::is_none")]
+    pub prehash: Prehash,
     /// How far the timestamp may be from the server clock, in seconds. Not
     /// checked when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -92,6 +124,9 @@ impl Ed25519 {
         {
             errors.add(format!("{field}.encoding"), "must be base64 for `standard_webhooks`");
         }
+        if self.format == Ed25519Format::StandardWebhooks && self.prehash != Prehash::Sha256 {
+            errors.add(format!("{field}.prehash"), "must be sha256 for `standard_webhooks`");
+        }
         check_tolerance(errors, &format!("{field}.tolerance_secs"), self.tolerance_secs);
         check_secrets(errors, &format!("{field}.public_keys"), &self.public_keys);
     }
@@ -127,12 +162,12 @@ impl Ed25519 {
             None => "",
         };
         let template = Template::parse(&self.template, true).map_err(|_| Rejection::NoMatch)?;
-        let message = template.render(&Fields {
+        let message = self.prehash.apply(template.render(&Fields {
             timestamp,
             id,
             endpoint_id: self.endpoint_id.as_deref().unwrap_or(""),
             body,
-        });
+        }));
         for name in &self.public_keys {
             let Some(key) = secrets.get(name.as_str()).and_then(|text| parse_public_key(text))
             else {

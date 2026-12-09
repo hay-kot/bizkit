@@ -14,7 +14,7 @@ use bizkit_core::validate::FieldErrors;
 use http::HeaderMap;
 
 pub(crate) use self::crypto::{Algorithm, SignatureEncoding};
-pub(crate) use self::ed25519::{Ed25519, Ed25519Format};
+pub(crate) use self::ed25519::{Ed25519, Ed25519Format, Prehash};
 pub(crate) use self::hmac_body::HmacBody;
 pub(crate) use self::hmac_template::{
     HmacTemplate, SecretEncoding, SignatureFormat, SignatureHeader, TimestampSource,

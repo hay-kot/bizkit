@@ -6,8 +6,8 @@ use utoipa::ToSchema;
 use super::EventIdSource;
 use super::verifier::{Expanded, Verifier};
 use super::verify::{
-    Algorithm, Ed25519, Ed25519Format, HmacBody, HmacTemplate, SecretEncoding, SignatureEncoding,
-    SignatureFormat, SignatureHeader, StaticToken, TimestampSource,
+    Algorithm, Ed25519, Ed25519Format, HmacBody, HmacTemplate, Prehash, SecretEncoding,
+    SignatureEncoding, SignatureFormat, SignatureHeader, StaticToken, TimestampSource,
 };
 
 /// A provider with a known signature scheme.
@@ -153,6 +153,7 @@ impl Preset {
                 id_header: None,
                 encoding: Hex,
                 format: Ed25519Format::Plain,
+                prehash: Prehash::None,
                 tolerance_secs: None,
                 public_keys: secrets,
                 preset: Some(self),
