@@ -141,7 +141,31 @@ Everything the web app does is also an API operation. Each one is a REST route u
 - **Tokens**: make one under the workspace's Settings, "API tokens". A token starts with `bk_`, is stored hashed, belongs to one workspace and has the read or write scope. Send it as `Authorization: Bearer <token>`.
 - **Reading a feed**: `GET /api/v1/feeds/<feed id>/events?after=<cursor>&wait=25` holds the request until new events arrive or 25 seconds pass, and answers with the events and a `next_cursor` for the next call. The feed's Consume tab has a ready loop and an MCP config.
 - **Agents**: point an MCP client at `<public_url>/mcp` with the same bearer token.
-- **Terraform and OpenTofu**: the provider in `terraform-provider-bizkit/` manages projects, secrets, forms, feeds and scripts. Its docs are in `terraform-provider-bizkit/docs/` and its examples in `terraform-provider-bizkit/examples/`. Until it is in a registry, build it with `go install` in that directory and use a `dev_overrides` block in your CLI config.
+- **Terraform and OpenTofu**: the provider in `terraform-provider-bizkit/` manages projects, secrets, forms, feeds and scripts. Its docs are in `terraform-provider-bizkit/docs/` and its examples in `terraform-provider-bizkit/examples/`. It is not in the Terraform or OpenTofu registry, so install it as below.
+
+### Installing the Terraform provider
+
+From a release: download the zip for your platform from the GitHub release, check it against `terraform-provider-bizkit_<version>_SHA256SUMS` (and the sums against the `.sig`), then unzip it into the local plugin mirror under the registry host your tool uses:
+
+```sh
+v=2.0.0 platform=darwin_arm64
+host=registry.opentofu.org   # registry.terraform.io for Terraform
+dir=~/.terraform.d/plugins/$host/hay-kot/bizkit/$v/$platform
+mkdir -p "$dir" && unzip "terraform-provider-bizkit_${v}_${platform}.zip" -d "$dir"
+```
+
+Then require `source = "hay-kot/bizkit"` with that `version`, and `tofu init` (or `terraform init`) finds it in the mirror.
+
+From source: run `go install` in `terraform-provider-bizkit/` and point a `dev_overrides` block in `~/.tofurc` (or `~/.terraformrc`) at your Go bin directory. Skip `init` for this provider and run `plan` and `apply` directly.
+
+```hcl
+provider_installation {
+  dev_overrides {
+    "hay-kot/bizkit" = "/Users/you/go/bin"
+  }
+  direct {}
+}
+```
 
 ## Development
 
@@ -162,7 +186,7 @@ Everything the web app does is also an API operation. Each one is a REST route u
 Releases come from `main`. Run the "Build and Publish" workflow from the Actions tab and pick `patch`, `minor` or `major`. It runs the same tests as a pull request (`mise run check` and `mise run test:e2e`), pushes the next semver tag, then runs goreleaser twice:
 
 - `.goreleaser.yml`: static linux musl binaries for amd64 and arm64 (built with cargo-zigbuild), tarballs with `checksums.txt`, a GitHub release, and the multi-arch image pushed to `ghcr.io/hay-kot/bizkit` as `vX.Y.Z` and `latest`. A tag with a pre-release suffix does not move `latest`. The image reuses the goreleaser binaries: `deploy/Dockerfile` has a `prebuilt` mode for that, and `mise run image` builds from source.
-- `.goreleaser.provider.yml`: the Terraform and OpenTofu provider, as one zip per platform, `terraform-provider-bizkit_<version>_SHA256SUMS`, its detached GPG signature (`.sig`) and `terraform-registry-manifest.json`. They attach to the same GitHub release.
+- `.goreleaser.provider.yml`: the Terraform and OpenTofu provider, as one zip per platform, `terraform-provider-bizkit_<version>_SHA256SUMS`, its detached GPG signature (`.sig`) and `terraform-registry-manifest.json`. They attach to the same GitHub release. The provider is not published to the Terraform or OpenTofu registry: users install it from these files (see "Installing the Terraform provider").
 
 The version bump continues from the latest tag in the repo. The tag, `bizkit --version`, `/healthz` and the image labels all carry the version goreleaser derives from it.
 
@@ -176,7 +200,4 @@ Nothing here is done yet. The workflow cannot succeed until it is.
 
 - GitHub Actions secrets `GPG_PRIVATE_KEY` (an armored private key: `gpg --armor --export-secret-keys <id>`) and `GPG_PASSPHRASE` for the provider signature. `GITHUB_TOKEN` covers the release and the ghcr.io push.
 - The `hay-kot/bizkit` package on ghcr.io must allow this repo's workflows to write (package settings, "Manage Actions access"), and must be public for anonymous pulls.
-- The Terraform and OpenTofu registries need a repository named `terraform-provider-bizkit` with the provider at its root, and their releases come from that repo. This repo keeps the provider in `terraform-provider-bizkit/`, so the zips from here cannot be registered as they are. Decide between a mirror repo that gets the directory on each release, or moving the provider out. The GPG key and `.goreleaser.provider.yml` carry over to either.
-- OpenTofu registry: submit the provider at https://registry.opentofu.org (open an issue in `opentofu/registry` for the `hay-kot/bizkit` namespace) and register the GPG public key. `main.go` already uses the address `registry.opentofu.org/hay-kot/bizkit`.
-- Terraform registry: sign in at https://registry.terraform.io with GitHub, publish the provider and add the same GPG public key under the namespace.
 - Tag history: the bump starts from the latest tag. If the repo has none, push the first tag yourself.
