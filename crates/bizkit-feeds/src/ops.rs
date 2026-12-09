@@ -5,6 +5,7 @@ mod cursor;
 mod events;
 mod feeds;
 mod rejections;
+mod sources;
 mod test_verify;
 
 use std::sync::Arc;
@@ -44,5 +45,9 @@ pub(crate) fn register(cx: &mut ModuleContext<'_>, hub: &Arc<Hub>) -> anyhow::Re
     cx.op(rejections::RejectionsList)?;
     cx.op(events::EventsList::new(Arc::clone(hub)))?;
     cx.op(cursor::CursorPut)?;
+    cx.op(sources::SourcesList)?;
+    cx.op(sources::SourcesPut)?;
+    cx.op(sources::SourcesDelete)?;
+    cx.op(sources::SourcesFind)?;
     cx.op_alias(events::EventsList::ID, "/feeds/{feed_id}/events", FeedById)
 }

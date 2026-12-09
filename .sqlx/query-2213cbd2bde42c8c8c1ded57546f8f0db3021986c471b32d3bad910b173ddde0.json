@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO feed_sources (workspace_id, project_id, feed_id, source_kind, source_id)\n         SELECT workspace_id, project_id, id, ?, ? FROM feeds\n         WHERE workspace_id = ? AND project_id = ? AND id = ?\n         ON CONFLICT (feed_id, source_kind, source_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "2213cbd2bde42c8c8c1ded57546f8f0db3021986c471b32d3bad910b173ddde0"
+}

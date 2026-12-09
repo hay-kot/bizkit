@@ -6,6 +6,7 @@ mod feed;
 mod presets;
 mod rejection;
 mod script;
+mod source;
 mod verifier;
 mod verify;
 
@@ -23,4 +24,5 @@ pub(crate) use self::rejection::{
     header_map,
 };
 pub(crate) use self::script::{Verdict, event_input, verify_input};
+pub(crate) use self::source::{FeedSource, MirroredRecord, SOURCE_VERIFIER};
 pub(crate) use self::verifier::{Expanded, Verifier, VerifierInput};

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use bizkit_core::records::RecordCaptured;
 use bizkit_core::{Module, ModuleContext};
 use sqlx::migrate::Migrator;
 use utoipa::OpenApi as _;
@@ -9,9 +10,13 @@ use utoipa::OpenApi as _;
 use crate::events::EventReceived;
 use crate::hooks::{EVENT_RECEIVED, EventSource, FEED, FeedResolver, VERIFY};
 use crate::hub::Hub;
+use crate::mirror::{Mirror, SourceCleanup};
 use crate::public::{self, IngestDocs};
 use crate::resolve::ByPublicKey;
 use crate::{TABLES, ops};
+
+/// The feature name admins turn on and off per workspace.
+pub(crate) const FEATURE: &str = "feeds";
 
 /// Feeds: webhook endpoints that verify deliveries, store them as ordered
 /// events and serve them to token holders.
@@ -28,7 +33,7 @@ impl FeedsModule {
 
 impl Module for FeedsModule {
     fn name(&self) -> &'static str {
-        "feeds"
+        FEATURE
     }
 
     fn describe(&self) -> &'static str {
@@ -43,6 +48,8 @@ impl Module for FeedsModule {
         cx.tenant_tables(&TABLES)?;
         let hub = Arc::new(Hub::default());
         ops::register(cx, &hub)?;
+        cx.subscribe::<RecordCaptured, _>(Mirror::new(Arc::clone(&hub)))?;
+        cx.on_target_deleted(SourceCleanup);
         cx.public_routes("/in", public::router(hub), ByPublicKey, IngestDocs::openapi())?;
         cx.hook_target_kind(&FEED, FeedResolver)?;
         cx.sync_hook(VERIFY)?;

@@ -6,6 +6,7 @@ mod domain;
 mod events;
 mod hooks;
 mod hub;
+mod mirror;
 mod module;
 mod ops;
 mod public;
@@ -16,4 +17,5 @@ mod store;
 pub use crate::module::FeedsModule;
 
 /// The tables that hold tenant data.
-const TABLES: [&str; 4] = ["feeds", "feed_events", "feed_rejections", "feed_cursors"];
+const TABLES: [&str; 5] =
+    ["feeds", "feed_events", "feed_rejections", "feed_cursors", "feed_sources"];

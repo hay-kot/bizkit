@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM feed_sources\n         WHERE workspace_id = ? AND project_id = ? AND feed_id = ?\n           AND source_kind = ? AND source_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "d8f346c9ba539cd369158890be6f210c34304122bb725bf98d60dda5249f6a80"
+}

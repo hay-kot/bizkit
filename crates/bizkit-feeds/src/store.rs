@@ -5,6 +5,7 @@ mod cursors;
 mod events;
 mod feeds;
 mod rejections;
+mod sources;
 
 pub(crate) use self::cursors::{get_cursor, put_cursor};
 pub(crate) use self::events::{
@@ -15,3 +16,6 @@ pub(crate) use self::feeds::{
     list_feeds, rotate_key, save_feed,
 };
 pub(crate) use self::rejections::{list_rejections, record_rejection};
+pub(crate) use self::sources::{
+    add_source, feeds_of_source, list_for_feed, remove_source, remove_source_everywhere,
+};

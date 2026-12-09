@@ -133,6 +133,8 @@ pub(crate) struct StoredEvent {
 pub(crate) struct NewEvent<'a> {
     pub id: EventId,
     pub received_at: UnixMillis,
+    /// `http`, or the source that captured the record, such as `forms.form:<id>`.
+    pub origin: &'a str,
     pub method: &'a str,
     pub query: Option<&'a str>,
     pub headers: &'a [(String, String)],
@@ -151,9 +153,10 @@ pub(crate) struct FeedEvent {
     pub id: EventId,
     /// When the feed received the delivery.
     pub received_at: UnixMillis,
-    /// Where the event came from: `http` for a delivery.
+    /// Where the event came from: `http` for a delivery, or the source that
+    /// captured the record, such as `forms.form:<id>`, for a mirrored one.
     pub origin: String,
-    /// The HTTP method of the delivery.
+    /// The HTTP method of the delivery. A mirrored record says `POST`.
     pub method: String,
     /// The raw query string, if any.
     pub query: Option<String>,
@@ -169,6 +172,7 @@ pub(crate) struct FeedEvent {
     /// The sender's own ID for the delivery, if the feed knows where to look.
     pub provider_event_id: Option<String>,
     /// What vouched for the delivery: `none` or `hmac_body:<SECRET_NAME>`.
+    /// A mirrored record says `source`: the platform captured it itself.
     pub verified_by: String,
 }
 

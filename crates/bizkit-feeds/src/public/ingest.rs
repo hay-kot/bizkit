@@ -165,6 +165,7 @@ async fn take(
     let event = NewEvent {
         id: EventId::new(),
         received_at: platform.now(),
+        origin: "http",
         method: "POST",
         query: query.filter(|query| !query.is_empty()),
         headers: &kept_headers,

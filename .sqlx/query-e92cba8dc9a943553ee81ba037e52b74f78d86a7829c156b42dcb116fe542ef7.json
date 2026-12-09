@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO feed_events (workspace_id, project_id, feed_id, seq, id, received_at, origin,\n                                  method, query, headers, content_type, body, provider_event_id,\n                                  verified_by)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": []
+  },
+  "hash": "e92cba8dc9a943553ee81ba037e52b74f78d86a7829c156b42dcb116fe542ef7"
+}

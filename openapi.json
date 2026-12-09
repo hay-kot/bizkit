@@ -557,11 +557,11 @@
             "description": "The event ID."
           },
           "method": {
-            "description": "The HTTP method of the delivery.",
+            "description": "The HTTP method of the delivery. A mirrored record says `POST`.",
             "type": "string"
           },
           "origin": {
-            "description": "Where the event came from: `http` for a delivery.",
+            "description": "Where the event came from: `http` for a delivery, or the source that\ncaptured the record, such as `forms.form:<id>`, for a mirrored one.",
             "type": "string"
           },
           "provider_event_id": {
@@ -588,7 +588,7 @@
             "type": "integer"
           },
           "verified_by": {
-            "description": "What vouched for the delivery: `none` or `hmac_body:<SECRET_NAME>`.",
+            "description": "What vouched for the delivery: `none` or `hmac_body:<SECRET_NAME>`.\nA mirrored record says `source`: the platform captured it itself.",
             "type": "string"
           }
         },
@@ -661,6 +661,29 @@
           "at",
           "reason",
           "headers"
+        ],
+        "type": "object"
+      },
+      "FeedSource": {
+        "description": "A feed and one source it mirrors.",
+        "properties": {
+          "feed_id": {
+            "$ref": "#/components/schemas/FeedId",
+            "description": "The feed that stores the source's records."
+          },
+          "source_id": {
+            "description": "The source's ID.",
+            "type": "string"
+          },
+          "source_kind": {
+            "description": "The source's kind, such as `forms.form`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feed_id",
+          "source_kind",
+          "source_id"
         ],
         "type": "object"
       },
@@ -1927,6 +1950,22 @@
         "required": [
           "header",
           "format"
+        ],
+        "type": "object"
+      },
+      "SourceList": {
+        "description": "The sources of a feed, or the feeds of a source.",
+        "properties": {
+          "items": {
+            "description": "By source kind and ID, or by feed ID.",
+            "items": {
+              "$ref": "#/components/schemas/FeedSource"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -5350,6 +5389,125 @@
         "x-bizkit-module": "feeds"
       }
     },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/sources": {
+      "get": {
+        "operationId": "feeds.sources.find",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "description": "The source's ID.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_kind",
+            "required": true,
+            "schema": {
+              "description": "The source's kind, such as `forms.form`.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the feeds that mirror one source, such as a form",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}": {
       "delete": {
         "operationId": "feeds.delete",
@@ -6263,6 +6421,363 @@
           }
         ],
         "summary": "Give a feed a new ingest URL; the old one answers 404 at once",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "feeds"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/sources": {
+      "get": {
+        "operationId": "feeds.sources.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the sources a feed mirrors, such as forms",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/sources/{source_kind}/{source_id}": {
+      "delete": {
+        "operationId": "feeds.sources.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_kind",
+            "required": true,
+            "schema": {
+              "description": "The source's kind, such as `forms.form`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "description": "The source's ID.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop mirroring a source into a feed; stored events stay",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "feeds"
+      },
+      "put": {
+        "operationId": "feeds.sources.put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_kind",
+            "required": true,
+            "schema": {
+              "description": "The source's kind, such as `forms.form`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "description": "The source's ID.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mirror a source into a feed: its captured records, such as a form's inbox submissions, become events",
         "tags": [
           "feeds"
         ],

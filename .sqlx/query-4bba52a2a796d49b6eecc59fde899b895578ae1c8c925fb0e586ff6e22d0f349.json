@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT feed_id AS \"feed_id: FeedId\", source_kind, source_id\n           FROM feed_sources\n           WHERE workspace_id = ? AND project_id = ? AND feed_id = ?\n           ORDER BY source_kind, source_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "feed_id: FeedId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_sources",
+            "name": "feed_id"
+          }
+        }
+      },
+      {
+        "name": "source_kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_sources",
+            "name": "source_kind"
+          }
+        }
+      },
+      {
+        "name": "source_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_sources",
+            "name": "source_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4bba52a2a796d49b6eecc59fde899b895578ae1c8c925fb0e586ff6e22d0f349"
+}
