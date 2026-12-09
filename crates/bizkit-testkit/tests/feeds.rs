@@ -2,10 +2,13 @@
 
 #[cfg(test)]
 mod feeds {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
     use bizkit_core::ids::{ProjectId, WorkspaceId};
     use bizkit_core::ops::{Role, TokenLevel};
     use bizkit_feeds::FeedsModule;
     use bizkit_testkit::{ApiResponse, SignedIn, TestApp};
+    use ed25519_dalek::{Signer as _, SigningKey};
     use hmac::{Hmac, KeyInit as _, Mac as _};
     use http::{Method, StatusCode};
     use serde_json::{Value, json};
@@ -481,5 +484,218 @@ mod feeds {
 
         f.app.seed_disabled_feature(f.workspace, "feeds").await;
         read.get(&alias).await.expect(StatusCode::FORBIDDEN);
+    }
+
+    fn now_secs(f: &Fixture) -> i64 {
+        f.app.platform().now().0 / 1000
+    }
+
+    fn hmac_sha256(key: &[u8], message: &[u8]) -> Vec<u8> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(key).unwrap();
+        mac.update(message);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    async fn test_verify(f: &Fixture, feed: &Value, request: Value) -> ApiResponse {
+        let path = format!("{}/{}/test-verify", f.base(), feed["id"].as_str().unwrap());
+        f.admin.client.post(&path, &request).await
+    }
+
+    #[tokio::test]
+    async fn test_verify_runs_the_verifier_without_storing_anything() {
+        let f = fixture().await;
+        let feed = f.github_feed().await;
+        let body = r#"{"n":1}"#;
+        let signature = sign(SECRET, body.as_bytes());
+
+        let ok = test_verify(
+            &f,
+            &feed,
+            json!({ "headers": [["X-Hub-Signature-256", signature]], "body": body }),
+        )
+        .await;
+        ok.expect(StatusCode::OK);
+        assert_eq!(ok.body, json!({ "ok": true, "verified_by": "hmac_body:GH_SECRET" }));
+
+        let as_object = test_verify(
+            &f,
+            &feed,
+            json!({ "headers": { "x-hub-signature-256": signature }, "body_base64": "eyJuIjoxfQ==" }),
+        )
+        .await;
+        assert_eq!(as_object["ok"], true, "headers as an object, body as base64");
+
+        let bad = test_verify(
+            &f,
+            &feed,
+            json!({ "headers": [["X-Hub-Signature-256", signature]], "body": "tampered" }),
+        )
+        .await;
+        bad.expect(StatusCode::OK);
+        assert_eq!(bad["ok"], false);
+        assert!(bad["reason"].as_str().unwrap().contains("no listed secret"), "{}", bad.body);
+        assert!(bad.body.get("verified_by").is_none());
+        assert_eq!(f.stored(&feed).await, 0, "nothing stored");
+
+        for request in [
+            json!({ "headers": [["bad header", "x"]], "body": "" }),
+            json!({ "headers": [], "body": "x", "body_base64": "eA==" }),
+            json!({ "headers": [], "body_base64": "%%%" }),
+            json!({ "body": "" }),
+        ] {
+            test_verify(&f, &feed, request).await.expect(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_verify_needs_write_access_and_a_feed_in_the_project() {
+        let f = fixture().await;
+        let feed = f.github_feed().await;
+        let path = format!("{}/{}/test-verify", f.base(), feed["id"].as_str().unwrap());
+        let request = json!({ "headers": [], "body": "" });
+        f.app.with_token(&f.read_token).post(&path, &request).await.expect(StatusCode::FORBIDDEN);
+        let missing = format!("{}/{}/test-verify", f.base(), uuid_like());
+        f.admin.client.post(&missing, &request).await.expect(StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn stripe_deliveries_are_checked_for_signature_and_age() {
+        let f = fixture().await;
+        f.put_secret("STRIPE_OLD", "whsec_old").await;
+        f.put_secret("STRIPE_NEW", "whsec_new").await;
+        let feed = f
+            .create(json!({
+                "name": "Stripe",
+                "verifier": { "preset": "stripe", "secrets": ["STRIPE_OLD", "STRIPE_NEW"] },
+            }))
+            .await;
+        assert_eq!(feed["event_id_from"], json!({ "pointer": "/id" }));
+        let stripe_header = |secret: &str, at: i64, body: &str| {
+            let signed = format!("{at}.{body}");
+            let digest = hex::encode(hmac_sha256(secret.as_bytes(), signed.as_bytes()));
+            format!("t={at},v1={digest}")
+        };
+        let body = r#"{"id":"evt_1","type":"charge.succeeded"}"#;
+        let now = now_secs(&f);
+
+        for (secret, name) in [("whsec_new", "STRIPE_NEW"), ("whsec_old", "STRIPE_OLD")] {
+            let body = body.replace("evt_1", name);
+            let header = stripe_header(secret, now, &body);
+            f.deliver(&feed, &[("stripe-signature", &header)], body.as_bytes())
+                .await
+                .expect(StatusCode::OK);
+        }
+        let page = f.events(&feed, "?after=0").await;
+        assert_eq!(page["items"][0]["verified_by"], "hmac_template:STRIPE_NEW");
+        assert_eq!(page["items"][1]["verified_by"], "hmac_template:STRIPE_OLD");
+        assert_eq!(page["items"][1]["provider_event_id"], "STRIPE_OLD");
+
+        let stale = stripe_header("whsec_new", now - 301, body);
+        f.deliver(&feed, &[("stripe-signature", &stale)], body.as_bytes())
+            .await
+            .expect(StatusCode::UNAUTHORIZED);
+        let other = stripe_header("whsec_other", now, body);
+        f.deliver(&feed, &[("stripe-signature", &other)], body.as_bytes())
+            .await
+            .expect(StatusCode::UNAUTHORIZED);
+        assert_eq!(f.stored(&feed).await, 2, "rejected deliveries are not stored");
+
+        f.app.clock.advance(std::time::Duration::from_secs(400));
+        let aged = stripe_header("whsec_new", now, body);
+        let dry = test_verify(
+            &f,
+            &feed,
+            json!({ "headers": { "Stripe-Signature": aged }, "body": body }),
+        )
+        .await;
+        assert_eq!(dry["ok"], false, "test_verify reads the same clock");
+        assert!(dry["reason"].as_str().unwrap().contains("tolerance"), "{}", dry.body);
+    }
+
+    #[tokio::test]
+    async fn standard_webhooks_deliveries_verify_and_drop_repeats() {
+        let f = fixture().await;
+        let key = b"01234567890123456789012345678901";
+        f.put_secret("SW", &format!("whsec_{}", STANDARD.encode(key))).await;
+        let feed = f
+            .create(json!({
+                "name": "SW",
+                "verifier": { "preset": "standard_webhooks", "secrets": ["SW"] },
+            }))
+            .await;
+        let body = r#"{"type":"ping"}"#;
+        let timestamp = now_secs(&f).to_string();
+        let signed = format!("msg_1.{timestamp}.{body}");
+        let signature = format!("v1,{}", STANDARD.encode(hmac_sha256(key, signed.as_bytes())));
+        let headers = [
+            ("webhook-id", "msg_1"),
+            ("webhook-timestamp", timestamp.as_str()),
+            ("webhook-signature", signature.as_str()),
+        ];
+        f.deliver(&feed, &headers, body.as_bytes()).await.expect(StatusCode::OK);
+        f.deliver(&feed, &headers, body.as_bytes()).await.expect(StatusCode::OK);
+        let page = f.events(&feed, "?after=0").await;
+        assert_eq!(page["items"].as_array().unwrap().len(), 1, "same webhook-id stored once");
+        assert_eq!(page["items"][0]["verified_by"], "hmac_template:SW");
+        assert_eq!(page["items"][0]["provider_event_id"], "msg_1");
+
+        let moved = [headers[0], ("webhook-timestamp", "1"), headers[2]];
+        f.deliver(&feed, &moved, body.as_bytes()).await.expect(StatusCode::UNAUTHORIZED);
+        f.deliver(&feed, &headers[1..], body.as_bytes()).await.expect(StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn discord_deliveries_are_checked_with_the_public_key() {
+        let f = fixture().await;
+        let key = SigningKey::from_bytes(&[11; 32]);
+        f.put_secret("DISCORD_KEY", &hex::encode(key.verifying_key().to_bytes())).await;
+        let feed = f
+            .create(json!({
+                "name": "Discord",
+                "verifier": { "preset": "discord", "secrets": ["DISCORD_KEY"] },
+            }))
+            .await;
+        assert_eq!(feed["event_id_from"], Value::Null);
+        let body = br#"{"type":2,"data":{"name":"hello"}}"#;
+        let timestamp = now_secs(&f).to_string();
+        let signature =
+            hex::encode(key.sign(&[timestamp.as_bytes(), body.as_slice()].concat()).to_bytes());
+        let headers =
+            [("x-signature-ed25519", signature.as_str()), ("x-signature-timestamp", &timestamp)];
+        f.deliver(&feed, &headers, body).await.expect(StatusCode::OK);
+        let page = f.events(&feed, "?after=0").await;
+        assert_eq!(page["items"][0]["verified_by"], "ed25519:DISCORD_KEY");
+
+        f.deliver(&feed, &headers, br#"{"type":1}"#).await.expect(StatusCode::UNAUTHORIZED);
+        let other = SigningKey::from_bytes(&[12; 32]);
+        let forged =
+            hex::encode(other.sign(&[timestamp.as_bytes(), body.as_slice()].concat()).to_bytes());
+        f.deliver(&feed, &[("x-signature-ed25519", &forged), headers[1]], body)
+            .await
+            .expect(StatusCode::UNAUTHORIZED);
+        f.deliver(&feed, &headers[..1], body).await.expect(StatusCode::UNAUTHORIZED);
+        assert_eq!(f.stored(&feed).await, 1);
+    }
+
+    #[tokio::test]
+    async fn gitlab_token_deliveries_compare_the_header_with_the_secret() {
+        let f = fixture().await;
+        f.put_secret("GITLAB_TOKEN", "glpat-shared").await;
+        let feed = f
+            .create(json!({
+                "name": "GitLab",
+                "verifier": { "preset": "gitlab_token", "secrets": ["GITLAB_TOKEN"] },
+            }))
+            .await;
+        let good = [("x-gitlab-token", "glpat-shared"), ("x-gitlab-event-uuid", "uuid-1")];
+        f.deliver(&feed, &good, b"{}").await.expect(StatusCode::OK);
+        f.deliver(&feed, &good, b"{}").await.expect(StatusCode::OK);
+        let page = f.events(&feed, "?after=0").await;
+        assert_eq!(page["items"].as_array().unwrap().len(), 1, "same event UUID stored once");
+        assert_eq!(page["items"][0]["verified_by"], "static_token:GITLAB_TOKEN");
+        f.deliver(&feed, &[("x-gitlab-token", "glpat-other")], b"{}")
+            .await
+            .expect(StatusCode::UNAUTHORIZED);
+        f.deliver(&feed, &[], b"{}").await.expect(StatusCode::UNAUTHORIZED);
     }
 }

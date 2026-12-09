@@ -512,6 +512,7 @@ dependencies = [
  "bizkit-feeds",
  "bizkit-forms",
  "bizkit-scripts",
+ "ed25519-dalek",
  "futures",
  "hex",
  "hmac 0.13.0",
