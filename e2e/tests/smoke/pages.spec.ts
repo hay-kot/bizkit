@@ -1,7 +1,7 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
 import { createFeed, mirrorForm } from '../../fixtures/feeds'
 import { createForm, postSubmission } from '../../fixtures/forms'
-import { createScript } from '../../fixtures/scripts'
+import { createScript, sourceBox } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
 const SIGN_IN_ERRORS = {
@@ -198,6 +198,7 @@ test.describe('script editors, as an admin', () => {
     await page.goto(`${base}/forms/${form.id}/scripts/forms.pre_validate`)
     await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
     await expect(page.getByLabel('Template')).toBeVisible()
+    await sourceBox(page)
     await expectCleanPage(page, errors)
 
     await createScript(page.request, world, {
@@ -208,10 +209,12 @@ test.describe('script editors, as an admin', () => {
     await page.goto(`${base}/forms/${form.id}/scripts/forms.submission_created`)
     await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'No runs yet' })).toBeVisible()
+    await sourceBox(page)
     await expectCleanPage(page, errors)
 
     await page.goto(`${base}/feeds/${feed.id}/scripts/feeds.verify`)
     await expect(page.getByRole('heading', { name: 'Repo events', level: 1 })).toBeVisible()
+    await sourceBox(page)
     await expectCleanPage(page, errors)
   })
 })

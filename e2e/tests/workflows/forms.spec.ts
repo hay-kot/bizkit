@@ -1,5 +1,5 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
-import { sinkRequests } from '../../fixtures/scripts'
+import { expectSource, sinkRequests } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
@@ -35,7 +35,7 @@ test('a visitor submission reaches Discord, the inbox and the script runs', asyn
   await expect(page).toHaveURL(/\/forms\/[^/]+\/scripts\/forms\.submission_created\?template=discord$/)
   await expect(page.getByRole('heading', { name: 'Contact us', level: 1 })).toBeVisible()
   await expect(page.getByLabel('name', { exact: true })).toHaveValue('Notify on Discord')
-  await expect(page.getByLabel('Source')).toHaveValue(/submission\.data/)
+  await expectSource(page, /submission\.data/)
   await page.getByRole('button', { name: 'Create script' }).click()
   await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
   await page.getByRole('link', { name: /^Back to Contact us scripts/ }).click()

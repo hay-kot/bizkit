@@ -18,6 +18,7 @@ import {
   startName,
   templatesFor,
 } from "./scripts/model";
+import { CodeEditor } from "./scripts/CodeEditor";
 import { Runs } from "./scripts/Runs";
 
 async function itemName(at: EditorAt): Promise<string> {
@@ -225,14 +226,7 @@ function Editor(props: {
           <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
           <label class="field">
             <span>source</span>
-            <textarea
-              class="code-input"
-              aria-label="Source"
-              spellcheck={false}
-              autocomplete="off"
-              value={source()}
-              onInput={(e) => setSource(e.currentTarget.value)}
-            />
+            <CodeEditor label="Source" value={source()} onInput={setSource} />
           </label>
           <Show when={save.error()}>
             <p class="error" role="alert">

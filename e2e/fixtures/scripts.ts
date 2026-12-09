@@ -1,4 +1,4 @@
-import type { APIRequestContext } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import type { World } from './personas'
 
@@ -49,4 +49,29 @@ export async function sinkRequests(baseURL: string, name: string): Promise<SinkR
   const response = await fetch(`${baseURL}/__test/sink/${name}`)
   const { requests } = (await response.json()) as { requests: SinkRequest[] }
   return requests
+}
+
+/**
+ * The script source box. A textarea shows until the editor chunk loads, so this waits for CodeMirror and
+ * returns its content element, labelled "Source".
+ */
+export async function sourceBox(page: Page): Promise<Locator> {
+  const box = page.locator('.code-editor[data-ready] .cm-content')
+  await expect(box).toBeVisible()
+  return box
+}
+
+/** Replaces the whole source, as a person who selects everything and types would. */
+export async function fillSource(page: Page, text: string) {
+  await (await sourceBox(page)).fill(text)
+}
+
+/** Asserts the source text: a string must match whole, a pattern must match somewhere. Line breaks count. */
+export async function expectSource(page: Page, expected: string | RegExp) {
+  await expect(await sourceBox(page)).toHaveText(expected, { useInnerText: true })
+}
+
+/** The source as it stands now. */
+export async function readSource(page: Page): Promise<string> {
+  return (await sourceBox(page)).evaluate((el) => (el as HTMLElement).innerText)
 }

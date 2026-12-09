@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
 import { createFeed } from '../../fixtures/feeds'
 import { createForm, postJson, postSubmission } from '../../fixtures/forms'
-import { createScript, listScripts, putSecret, sinkRequests } from '../../fixtures/scripts'
+import { createScript, expectSource, fillSource, listScripts, putSecret, readSource, sinkRequests } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
@@ -37,14 +37,13 @@ test('a Discord script on a form posts a submission to the sink and its run hide
   await expect(page).toHaveURL(`${base}/forms/${form.id}/scripts/forms.submission_created`)
   await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
   await page.getByLabel('Template').selectOption({ label: 'Notify on Discord' })
-  await expect(page.getByLabel('Source')).toHaveValue(/ctx\.secrets\.DISCORD_WEBHOOK_URL/)
+  await expectSource(page, /ctx\.secrets\.DISCORD_WEBHOOK_URL/)
   await page.getByRole('button', { name: 'Create script' }).click()
   await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
 
   // Log the secret too, so the run shows that the server hides it.
-  const source = page.getByLabel('Source')
-  const edited = (await source.inputValue()).replace('  const text', '  ctx.log("posting to", url);\n  const text')
-  await source.fill(edited)
+  const edited = (await readSource(page)).replace('  const text', '  ctx.log("posting to", url);\n  const text')
+  await fillSource(page, edited)
   const save = page.getByRole('button', { name: 'Save', exact: true })
   await save.click()
   await expect(save).toBeDisabled()
@@ -89,7 +88,7 @@ test("a feed's event_received script posts to the sink after a signed delivery",
   await page.getByRole('article', { name: 'feeds.event_received' }).getByRole('link', { name: 'Add script' }).click()
   await expect(page).toHaveURL(`${base}/feeds/${feed.id}/scripts/feeds.event_received`)
   await page.getByLabel('Template').selectOption({ label: 'Notify on Discord' })
-  await expect(page.getByLabel('Source')).toHaveValue(/event\.body/)
+  await expectSource(page, /event\.body/)
   await page.getByRole('button', { name: 'Create script' }).click()
   await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
 
@@ -157,19 +156,19 @@ test('saving a script with a syntax error shows the error and keeps the source',
   await page.getByRole('button', { name: 'Create script' }).click()
   await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
 
-  await page.getByLabel('Source').fill('export default (')
+  await fillSource(page, 'export default (')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: /^Source / })).toBeVisible()
-  await expect(page.getByLabel('Source')).toHaveValue('export default (')
+  await expectSource(page, 'export default (')
   await page.reload()
-  await expect(page.getByLabel('Source')).toHaveValue(/export default async function/)
+  await expectSource(page, /export default async function/)
 })
 
 test('a new script with a syntax error is refused and nothing is made', async ({ page, world }) => {
   const base = `/w/${world.workspace.id}/p/${world.project.id}`
   const form = await createForm(page.request, world, { name: 'Never made' })
   await page.goto(`${base}/forms/${form.id}/scripts/forms.pre_validate`)
-  await page.getByLabel('Source').fill('export default (')
+  await fillSource(page, 'export default (')
   await page.getByRole('button', { name: 'Create script' }).click()
   await expect(page.getByRole('alert').filter({ hasText: /^Source / })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete script' })).toHaveCount(0)
