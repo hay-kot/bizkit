@@ -29,45 +29,47 @@ export function Table<R>(props: {
   return (
     <Switch
       fallback={
-        <div class="table" role="table" aria-label={props.label}>
-          <div class="tr th" role="row" style={{ "grid-template-columns": tracks() }}>
-            <For each={props.columns}>
-              {(column) => (
-                <span class={{ td: true, "td-end": !!column.end }} role="columnheader">
-                  {column.label}
-                </span>
+        <div class="table-scroll">
+          <div class="table" role="table" aria-label={props.label}>
+            <div class="tr th" role="row" style={{ "grid-template-columns": tracks() }}>
+              <For each={props.columns}>
+                {(column) => (
+                  <span class={{ td: true, "td-end": !!column.end }} role="columnheader">
+                    {column.label}
+                  </span>
+                )}
+              </For>
+            </div>
+            <For each={props.rows}>
+              {(row) => (
+                <div
+                  class={{ tr: true, "is-link": !!props.onRow }}
+                  role="row"
+                  style={{ "grid-template-columns": tracks() }}
+                  tabindex={props.onRow ? 0 : undefined}
+                  onClick={() => props.onRow?.(row)}
+                  onKeyDown={(e) => {
+                    if (props.onRow && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      props.onRow(row);
+                    }
+                  }}
+                >
+                  <For each={props.columns}>
+                    {(column) => (
+                      <span
+                        class={{ td: true, "td-end": !!column.end }}
+                        role="cell"
+                        data-label={column.label}
+                      >
+                        {column.cell(row)}
+                      </span>
+                    )}
+                  </For>
+                </div>
               )}
             </For>
           </div>
-          <For each={props.rows}>
-            {(row) => (
-              <div
-                class={{ tr: true, "is-link": !!props.onRow }}
-                role="row"
-                style={{ "grid-template-columns": tracks() }}
-                tabindex={props.onRow ? 0 : undefined}
-                onClick={() => props.onRow?.(row)}
-                onKeyDown={(e) => {
-                  if (props.onRow && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    props.onRow(row);
-                  }
-                }}
-              >
-                <For each={props.columns}>
-                  {(column) => (
-                    <span
-                      class={{ td: true, "td-end": !!column.end }}
-                      role="cell"
-                      data-label={column.label}
-                    >
-                      {column.cell(row)}
-                    </span>
-                  )}
-                </For>
-              </div>
-            )}
-          </For>
         </div>
       }
     >

@@ -151,9 +151,12 @@ p {
 }
 
 /* A page of sections. */
+/* The content column: --content-max wide inside the padding, centred in the room the sidebar leaves. */
 .page {
   flex: 1;
   width: 100%;
+  max-width: calc(var(--content-max) + 2 * var(--pad));
+  margin-inline: auto;
   padding: 40px var(--pad) 64px;
 }
 .page-head {

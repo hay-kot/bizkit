@@ -296,10 +296,19 @@
   min-width: 80px;
 }
 
-/* A table is a CSS grid: each row lays out its own columns from one track list. */
+/* A table is a CSS grid: each row lays out its own columns from one track list. Wide data scrolls inside the
+   scroll box, so a table never widens the page. */
+.table-scroll {
+  overflow-x: auto;
+}
 .table {
   border: 1px solid var(--line);
   font-size: var(--text-md);
+}
+@media (min-width: 641px) {
+  .table {
+    min-width: 560px;
+  }
 }
 .tr {
   display: grid;

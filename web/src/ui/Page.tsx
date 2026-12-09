@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 
 /**
  * A page: a head with its title and, at its right, the page's main actions; then one section for its content.
- * Pages are full width and one column.
+ * Pages are one column, at most `--content-max` wide and centred beside the sidebar.
  */
 export function Page(props: ParentProps<{ title: string; lede?: string; actions?: JSX.Element }>) {
   return (
