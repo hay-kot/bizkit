@@ -3,10 +3,11 @@
 use std::fmt;
 
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
 use crate::app::Platform;
-use crate::db::{ProjectScope, WorkspaceScope};
+use crate::db::{ProjectScope, WorkspaceScope, WriteTx};
 use crate::ids::ProjectId;
 
 /// A kind of entity that owns scripts, such as a form. The module that
@@ -50,4 +51,23 @@ pub struct HookTarget {
     pub scope: ProjectScope,
     /// The entity the call is for, as its kind's resolver spells the ID.
     pub entity: String,
+}
+
+/// Removes a module's own rows about an entity that another module owns.
+/// Modules register one with `ModuleContext::on_target_deleted`.
+///
+/// Core calls every cleanup from `Platform::hook_target_deleted`, inside the
+/// transaction that deletes the entity, so the rows go with it and the
+/// owner never has to know which modules point at its entities.
+pub trait TargetCleanup: Send + Sync + fmt::Debug + 'static {
+    /// Deletes the rows that point at `entity_id`. `kind` is the deleted
+    /// entity's kind, and any module may own it: ignore the ones you don't
+    /// track.
+    fn target_deleted<'a>(
+        &'a self,
+        tx: &'a mut WriteTx,
+        scope: &'a ProjectScope,
+        kind: &'a TargetKind,
+        entity_id: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<()>>;
 }

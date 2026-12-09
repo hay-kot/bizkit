@@ -8,8 +8,8 @@ use serde::de::DeserializeOwned;
 use super::{Module, PublicResolver, PublicRoutes};
 use crate::core_module::CoreModule;
 use crate::hooks::{
-    HookKind, HookPoint, HookRegistry, HookRunner, HookSource, MAX_SYNC_BUDGET, TargetKind,
-    TargetResolver,
+    HookKind, HookPoint, HookRegistry, HookRunner, HookSource, MAX_SYNC_BUDGET, TargetCleanup,
+    TargetKind, TargetResolver,
 };
 use crate::jobs::{Event, EventFanOut, Handlers, Job, JobHandler, Subscriber, check_lane_owner};
 use crate::ops::{Operation, Owner, Registry};
@@ -323,6 +323,13 @@ impl<'a> ModuleContext<'a> {
         }
         self.registration.hooks.add_kind(kind, std::sync::Arc::new(resolver));
         Ok(())
+    }
+
+    /// Registers a cleanup that runs whenever any module deletes an entity
+    /// that can own scripts, in the deleting transaction. Use it to drop rows
+    /// that point at entities another module owns.
+    pub fn on_target_deleted(&mut self, cleanup: impl TargetCleanup) {
+        self.registration.hooks.add_cleanup(std::sync::Arc::new(cleanup));
     }
 
     /// Provides the runner that runs scripts for every hook point. Only one

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::ProjectScope;
 use crate::jobs::Event;
+use crate::records::SourceRef;
 
 /// The longest name a [`ContactCaptured`] carries, in characters.
 pub const MAX_NAME: usize = 200;
@@ -23,18 +24,9 @@ pub struct ContactCaptured {
     /// A display name, at most [`MAX_NAME`] characters.
     pub name: Option<String>,
     /// What collected the address.
-    pub source: CaptureSource,
+    pub source: SourceRef,
 }
 
 impl Event for ContactCaptured {
     const NAME: &'static str = "contacts.captured";
-}
-
-/// The entity that collected an address, named like a hook target kind.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CaptureSource {
-    /// The entity kind, such as `forms.form`.
-    pub kind: String,
-    /// The entity's ID.
-    pub id: String,
 }

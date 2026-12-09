@@ -5025,7 +5025,8 @@ export interface operations {
                      * @description `spam` marks the submission as spam. `inbox` moves it back and clears
                      *     its spam reason. A move to the inbox does not publish
                      *     `forms.submission_created` or capture a contact afterwards: only a
-                     *     submission that arrives in the inbox does.
+                     *     submission that arrives in the inbox does. It does release the
+                     *     submission to the feeds that mirror the form.
                      */
                     status: components["schemas"]["SubmissionStatus"];
                 };

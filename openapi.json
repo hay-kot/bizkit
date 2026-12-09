@@ -7490,7 +7490,7 @@
                 "properties": {
                   "status": {
                     "$ref": "#/components/schemas/SubmissionStatus",
-                    "description": "`spam` marks the submission as spam. `inbox` moves it back and clears\nits spam reason. A move to the inbox does not publish\n`forms.submission_created` or capture a contact afterwards: only a\nsubmission that arrives in the inbox does."
+                    "description": "`spam` marks the submission as spam. `inbox` moves it back and clears\nits spam reason. A move to the inbox does not publish\n`forms.submission_created` or capture a contact afterwards: only a\nsubmission that arrives in the inbox does. It does release the\nsubmission to the feeds that mirror the form."
                   }
                 },
                 "required": [

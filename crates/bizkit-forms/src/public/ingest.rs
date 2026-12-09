@@ -9,9 +9,10 @@ use axum::http::{HeaderMap, Method, header};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Extension, Router};
-use bizkit_core::contacts::{CaptureSource, ContactCaptured};
+use bizkit_core::contacts::ContactCaptured;
 use bizkit_core::error::ErrorBody;
 use bizkit_core::hooks::{HookResult, HookTarget};
+use bizkit_core::records::SourceRef;
 use bizkit_core::validate::FieldErrors;
 use bizkit_core::{ApiError, Platform, PublicOwner, PublicResolver, PublicTarget};
 use futures::future::BoxFuture;
@@ -24,10 +25,10 @@ use super::respond::{Reply, SubmissionAccepted, SubmissionInvalid};
 use crate::domain::altcha::Challenge;
 use crate::domain::verdict::{self, Verdict};
 use crate::domain::{
-    BotCheck, Decision, FormId, NewSubmission, StoredForm, SubmissionStatus, decide, find_contact,
-    screen,
+    BotCheck, Decision, FormId, NewSubmission, StoredForm, Submission, SubmissionStatus, decide,
+    find_contact, screen,
 };
-use crate::events::SubmissionCreated;
+use crate::events::{SubmissionCreated, record_captured};
 use crate::hooks::{FORM, PRE_VALIDATE, pre_validate_input};
 use crate::store;
 
@@ -250,10 +251,21 @@ async fn store_submission(
                 scope: owner.scope,
                 email: contact.email,
                 name: contact.name,
-                source: CaptureSource { kind: FORM.id.to_owned(), id: form.id.to_string() },
+                source: SourceRef { kind: FORM.id.to_owned(), id: form.id.to_string() },
             };
             platform.bus().publish(&mut tx, &captured).await?;
         }
+        let stored = Submission {
+            id,
+            form_id: form.id,
+            status: new.status,
+            spam_reason: new.spam_reason.clone(),
+            data: new.data.clone(),
+            user_agent: new.user_agent.clone(),
+            referer: new.referer.clone(),
+            created_at: now,
+        };
+        platform.bus().publish(&mut tx, &record_captured(&owner.scope, &stored)).await?;
     }
     tx.commit().await?;
     Ok(())

@@ -129,7 +129,8 @@ impl HookSource<SubmissionCreated> for SubmissionSource {
             return Ok(None);
         };
         let Some(submission) =
-            store::get_submission(db, &event.scope, event.form_id, event.submission_id).await?
+            store::get_submission(db.read(), &event.scope, event.form_id, event.submission_id)
+                .await?
         else {
             return Ok(None);
         };

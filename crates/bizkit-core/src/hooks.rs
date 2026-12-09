@@ -33,7 +33,7 @@ pub(crate) use self::registry::{HookRegistry, Hooks};
 pub use self::runner::{HookRunner, NoHooks, SyncOutcome};
 pub use self::source::HookSource;
 pub use self::status::RunStatus;
-pub use self::target::{HookTarget, TargetEntity, TargetKind, TargetResolver};
+pub use self::target::{HookTarget, TargetCleanup, TargetEntity, TargetKind, TargetResolver};
 #[cfg(feature = "test-hooks")]
 pub use self::test_point::TestEventFired;
 

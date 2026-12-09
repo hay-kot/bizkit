@@ -48,12 +48,13 @@ impl Platform {
     }
 
     /// Deletes the scripts and their run logs that belong to a deleted
-    /// entity. The module that owns the entity calls it in the same
-    /// transaction that deletes the entity, so both go or neither does.
+    /// entity, then runs every [`TargetCleanup`](super::TargetCleanup) so other modules drop the
+    /// rows that point at it. The module that owns the entity calls it in the
+    /// same transaction that deletes the entity, so all of it goes or none.
     ///
     /// # Errors
     ///
-    /// When the runner fails to delete.
+    /// When the runner or a cleanup fails to delete.
     pub async fn hook_target_deleted(
         &self,
         tx: &mut WriteTx,
@@ -61,7 +62,12 @@ impl Platform {
         scope: &ProjectScope,
         entity_id: &str,
     ) -> anyhow::Result<()> {
-        self.hooks().runner.delete_for_target(tx, scope, kind, entity_id).await
+        let hooks = self.hooks();
+        hooks.runner.delete_for_target(tx, scope, kind, entity_id).await?;
+        for cleanup in &hooks.cleanups {
+            cleanup.target_deleted(tx, scope, kind, entity_id).await?;
+        }
+        Ok(())
     }
 
     /// Runs a sync point's script for `target`.

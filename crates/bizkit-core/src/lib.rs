@@ -19,6 +19,7 @@ pub mod limit;
 mod module;
 pub mod net;
 pub mod ops;
+pub mod records;
 pub mod secrets;
 #[cfg(feature = "test-hooks")]
 pub mod seed;

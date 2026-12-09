@@ -6,7 +6,9 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use super::source::{ErasedSource, SourceAdapter};
-use super::{HookKind, HookPoint, HookRunner, HookSource, NoHooks, TargetKind, TargetResolver};
+use super::{
+    HookKind, HookPoint, HookRunner, HookSource, NoHooks, TargetCleanup, TargetKind, TargetResolver,
+};
 use crate::jobs::Event;
 
 type Kinds = BTreeMap<&'static str, (&'static TargetKind, Arc<dyn TargetResolver>)>;
@@ -18,9 +20,14 @@ pub(crate) struct HookRegistry {
     sources: BTreeMap<&'static str, Arc<dyn ErasedSource>>,
     kinds: Kinds,
     runner: Option<Arc<dyn HookRunner>>,
+    cleanups: Vec<Arc<dyn TargetCleanup>>,
 }
 
 impl HookRegistry {
+    pub(crate) fn add_cleanup(&mut self, cleanup: Arc<dyn TargetCleanup>) {
+        self.cleanups.push(cleanup);
+    }
+
     pub(crate) fn has_kind(&self, id: &str) -> bool {
         self.kinds.contains_key(id)
     }
@@ -75,6 +82,7 @@ impl HookRegistry {
             sources: self.sources,
             kinds: self.kinds,
             runner: self.runner.unwrap_or_else(|| Arc::new(NoHooks)),
+            cleanups: self.cleanups,
         }
     }
 }
@@ -87,6 +95,7 @@ pub(crate) struct Hooks {
     sources: BTreeMap<&'static str, Arc<dyn ErasedSource>>,
     pub(crate) kinds: Kinds,
     pub(crate) runner: Arc<dyn HookRunner>,
+    pub(crate) cleanups: Vec<Arc<dyn TargetCleanup>>,
 }
 
 impl Hooks {

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::domain::{FormId, StatusFilter, Submission, SubmissionId, SubmissionStatus};
+use crate::events::record_captured;
 use crate::store;
 
 const DEFAULT_LIMIT: u32 = 50;
@@ -123,7 +124,7 @@ impl Operation for SubmissionsGet {
 
     async fn call(&self, cx: OpCtx, input: SubmissionPath) -> Result<Submission, ApiError> {
         store::get_submission(
-            cx.platform().db(),
+            cx.platform().db().read(),
             cx.project_scope()?,
             input.form_id,
             input.submission_id,
@@ -150,7 +151,8 @@ pub(crate) struct UpdateSubmission {
     /// `spam` marks the submission as spam. `inbox` moves it back and clears
     /// its spam reason. A move to the inbox does not publish
     /// `forms.submission_created` or capture a contact afterwards: only a
-    /// submission that arrives in the inbox does.
+    /// submission that arrives in the inbox does. It does release the
+    /// submission to the feeds that mirror the form.
     pub status: SubmissionStatus,
 }
 
@@ -172,16 +174,20 @@ impl Operation for SubmissionsUpdate {
     async fn call(&self, cx: OpCtx, input: UpdateSubmission) -> Result<Submission, ApiError> {
         let scope = cx.project_scope()?;
         let mut tx = cx.write().await?;
-        let found =
-            store::set_status(&mut tx, scope, input.form_id, input.submission_id, input.status)
-                .await?;
-        tx.commit().await?;
-        if !found {
-            return Err(ApiError::NotFound);
-        }
-        store::get_submission(cx.platform().db(), scope, input.form_id, input.submission_id)
+        let before = store::get_submission(&mut *tx, scope, input.form_id, input.submission_id)
             .await?
-            .ok_or(ApiError::NotFound)
+            .ok_or(ApiError::NotFound)?;
+        store::set_status(&mut tx, scope, input.form_id, input.submission_id, input.status).await?;
+        let moved = store::get_submission(&mut *tx, scope, input.form_id, input.submission_id)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        // Only a record that leaves spam is new to subscribers. Feeds drop a
+        // repeat by record ID, but the job would still run.
+        if before.status == SubmissionStatus::Spam && moved.status == SubmissionStatus::Inbox {
+            cx.platform().bus().publish(&mut tx, &record_captured(scope, &moved)).await?;
+        }
+        tx.commit().await?;
+        Ok(moved)
     }
 }
 

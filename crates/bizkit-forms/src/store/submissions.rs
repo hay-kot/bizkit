@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bizkit_core::db::{Db, ProjectScope};
 use bizkit_core::time::UnixMillis;
 use futures::TryStreamExt as _;
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqliteExecutor};
 
 use crate::domain::{
     FieldValue, FormId, FormStats, NewSubmission, StatusFilter, Submission, SubmissionId,
@@ -114,7 +114,7 @@ pub(crate) async fn list_submissions(
 }
 
 pub(crate) async fn get_submission(
-    db: &Db,
+    exec: impl SqliteExecutor<'_>,
     scope: &ProjectScope,
     form_id: FormId,
     id: SubmissionId,
@@ -132,7 +132,7 @@ pub(crate) async fn get_submission(
         form_id,
         id
     )
-    .fetch_optional(db.read())
+    .fetch_optional(exec)
     .await?;
     row.map(Row::into_submission).transpose()
 }
