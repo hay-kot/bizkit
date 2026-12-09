@@ -297,6 +297,36 @@ impl SpecClient {
         self.send_inner(method, path, body, false).await
     }
 
+    /// Sends raw bytes with exactly the given headers, as a third-party sender
+    /// would: no session, bearer token, `Host` or `Origin` of the client's,
+    /// and no spec check.
+    ///
+    /// # Panics
+    ///
+    /// When a header isn't valid.
+    pub async fn send_raw(
+        &self,
+        method: Method,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> ApiResponse {
+        let mut request = self.server.method(method, path);
+        for (name, value) in headers {
+            let name = header::HeaderName::from_bytes(name.as_bytes())
+                .unwrap_or_else(|err| panic!("header name {name:?}: {err}"));
+            request = request.add_header(name, header_value(value));
+        }
+        let response = request.bytes(body.to_vec().into()).await;
+        let bytes = response.as_bytes().clone();
+        ApiResponse {
+            status: response.status_code(),
+            headers: response.headers().clone(),
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
     async fn send_inner(
         &self,
         method: Method,
