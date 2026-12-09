@@ -1,10 +1,11 @@
 import core from "./core";
+import forms from "./forms";
 import scripts from "./scripts";
 import { type Params, type Section, fill, match } from "./match";
 import type { NavItem, PaletteContext, PaletteRow, WebModule, WebRoute } from "./types";
 
 /** Every web module, in the order their routes register. Each feature module adds one line. */
-export const modules: WebModule[] = [core, scripts];
+export const modules: WebModule[] = [core, scripts, forms];
 
 export type Resolved = { module: string; route: WebRoute; params: Params };
 

@@ -1,8 +1,8 @@
 import { createSignal, onCleanup } from "solid-js";
 import { toast } from "./toastStore";
 
-/** A value to read and copy: a secret shown once, an endpoint. The button says when it copied. */
-export function CopyField(props: { value: string; label: string }) {
+/** A value to read and copy: a secret shown once, an endpoint, a snippet (`block`). The button says when it copied. */
+export function CopyField(props: { value: string; label: string; block?: boolean }) {
   const [copied, setCopied] = createSignal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
@@ -19,10 +19,16 @@ export function CopyField(props: { value: string; label: string }) {
   };
 
   return (
-    <div class="copy-field">
-      <code aria-label={props.label} tabindex="0">
-        {props.value}
-      </code>
+    <div class={{ "copy-field": true, "is-block": !!props.block }}>
+      {props.block ? (
+        <pre aria-label={props.label} tabindex="0">
+          <code>{props.value}</code>
+        </pre>
+      ) : (
+        <code aria-label={props.label} tabindex="0">
+          {props.value}
+        </code>
+      )}
       <button type="button" class="copy-button" onClick={copy}>
         {copied() ? "Copied" : "Copy"}
       </button>

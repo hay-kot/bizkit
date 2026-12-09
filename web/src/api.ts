@@ -35,6 +35,8 @@ export type RunStatus = Schemas["RunStatus"];
 export type HookInfo = Schemas["ScriptsHookInfo"];
 export type TargetKind = Schemas["ScriptsTargetKind"];
 export type TargetOption = Schemas["ScriptsTargetOption"];
+export type Form = Schemas["Form"];
+export type Submission = Schemas["Submission"];
 export type TokenLevel = Schemas["TokenLevel"];
 export type TokenExpiry = Schemas["TokenExpiry"];
 
@@ -163,6 +165,7 @@ export function sentence(text: string): string {
 
 const V1 = "/api/v1";
 const WS = `${V1}/workspaces/{workspace_id}` as const;
+const FORMS = `${WS}/projects/{project_id}/forms` as const;
 const SCRIPTS = `${WS}/projects/{project_id}/scripts` as const;
 
 /** The operations the pages use, by name. Each is one typed `call`. */
@@ -262,5 +265,28 @@ export const api = {
   run: (workspace_id: string, project_id: string, script_id: string, run_id: string) =>
     call("get", `${SCRIPTS}/{script_id}/runs/{run_id}`, {
       path: { workspace_id, project_id, script_id, run_id },
+    }),
+
+  forms: (workspace_id: string, project_id: string) =>
+    call("get", `${FORMS}`, { path: { workspace_id, project_id } }),
+  form: (workspace_id: string, project_id: string, form_id: string) =>
+    call("get", `${FORMS}/{form_id}`, { path: { workspace_id, project_id, form_id } }),
+  createForm: (
+    workspace_id: string,
+    project_id: string,
+    body: { name: string; redirect_url?: string; enabled?: boolean },
+  ) => call("post", `${FORMS}`, { path: { workspace_id, project_id }, body }),
+  updateForm: (
+    workspace_id: string,
+    project_id: string,
+    form_id: string,
+    body: { name?: string; redirect_url?: string; enabled?: boolean },
+  ) => call("patch", `${FORMS}/{form_id}`, { path: { workspace_id, project_id, form_id }, body }),
+  deleteForm: (workspace_id: string, project_id: string, form_id: string) =>
+    call("delete", `${FORMS}/{form_id}`, { path: { workspace_id, project_id, form_id } }),
+  submissions: (workspace_id: string, project_id: string, form_id: string, before?: string) =>
+    call("get", `${FORMS}/{form_id}/submissions`, {
+      path: { workspace_id, project_id, form_id },
+      query: { before: before ?? null },
     }),
 };

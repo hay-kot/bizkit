@@ -1,0 +1,54 @@
+/* The forms pages: a copyable code block, the submission panel and the embed steps. */
+
+.copy-field.is-block {
+  align-items: start;
+}
+.copy-field.is-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font: var(--text-base) / 1.5 var(--mono);
+  min-width: 0;
+}
+.copy-field.is-block code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+  user-select: text;
+}
+.copy-field.is-block .copy-button {
+  align-self: start;
+  min-height: 40px;
+}
+
+.detail-panel {
+  padding: 16px;
+}
+.detail-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.detail-panel-head h3 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+.detail-panel h4 {
+  margin: 18px 0 0;
+  font: var(--text-sm) var(--mono);
+  color: var(--muted);
+  text-transform: lowercase;
+}
+.detail-panel .facts dt {
+  color: var(--muted);
+}
+.detail-panel .facts dd {
+  white-space: pre-wrap;
+}
+
+.more-row {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 0;
+}

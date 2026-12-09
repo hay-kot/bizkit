@@ -1,0 +1,135 @@
+import { For, Match, Show, Switch } from "solid-js";
+import { api } from "../api";
+import { createLoad } from "../load";
+import { sectionsFor } from "../modules/sections";
+import { follow, location, navigate } from "../router";
+import { featureOn, roleIn } from "../session";
+import { EmptyState } from "../ui/EmptyState";
+import { Page } from "../ui/Page";
+import { SectionHost } from "../ui/SectionHost";
+import { Skeleton } from "../ui/Skeleton";
+import { Tabs } from "../ui/Tabs";
+import { Embed } from "./forms/Embed";
+import { FormSettings } from "./forms/FormSettings";
+import { formIds } from "./forms/ids";
+import { pickTab } from "./forms/model";
+import { Submissions } from "./forms/Submissions";
+
+const enc = encodeURIComponent;
+const FORM_KIND = "forms.form";
+
+export default function FormPage() {
+  const at = () => {
+    const ids = formIds();
+    return ids?.id ? { ws: ids.ws, p: ids.p, id: ids.id } : undefined;
+  };
+  const loaded = createLoad(
+    () => {
+      const ids = at();
+      return ids ? `${ids.ws}/${ids.p}/${ids.id}` : undefined;
+    },
+    async () => {
+      const ids = at();
+      if (!ids) throw new Error("No form in the address.");
+      return api.form(ids.ws, ids.p, ids.id);
+    },
+  );
+  const listPath = () => {
+    const ids = at();
+    return ids ? `/w/${enc(ids.ws)}/p/${enc(ids.p)}/forms` : "/";
+  };
+  const sections = () => {
+    const ws = at()?.ws;
+    return sectionsFor(FORM_KIND, {
+      featureOn: (name) => featureOn(ws, name),
+      admin: roleIn(ws) === "admin",
+    });
+  };
+  const tabs = () => [
+    { id: "submissions", label: "Submissions" },
+    { id: "embed", label: "Embed" },
+    { id: "settings", label: "Settings" },
+    ...sections().map((section) => ({ id: section.key, label: section.label })),
+  ];
+  const tab = () =>
+    pickTab(
+      location().query.get("tab"),
+      tabs().map((t) => t.id),
+    );
+  const showTab = (id: string) => navigate(`${location().path}?tab=${enc(id)}`, { replace: true });
+
+  return (
+    <Show
+      when={!loaded.error()}
+      fallback={
+        <Page title="Form">
+          <EmptyState
+            title="This form can't be shown"
+            action={
+              <a class="primary with-mark" href={listPath()} onClick={(e) => follow(e, listPath())}>
+                Back to forms
+              </a>
+            }
+          >
+            {loaded.error()}
+          </EmptyState>
+        </Page>
+      }
+    >
+      <Show
+        when={loaded.data()}
+        fallback={
+          <Page title="Form">
+            <Skeleton lines={6} />
+          </Page>
+        }
+      >
+        {(form) => (
+          <Page
+            title={form().name}
+            lede={
+              form().enabled
+                ? "Posts to this form are stored as submissions."
+                : "This form is off. Posts to it get a 404."
+            }
+          >
+            <Tabs label="Form sections" items={tabs()} value={tab()} onChange={showTab} />
+            <div role="tabpanel" aria-label={tabs().find((t) => t.id === tab())?.label}>
+              <Switch
+                fallback={
+                  <For each={sections().filter((s) => s.key === tab())}>
+                    {(section) => (
+                      <SectionHost
+                        section={section}
+                        ws={at()?.ws ?? ""}
+                        project={at()?.p ?? ""}
+                        kind={FORM_KIND}
+                        entityId={form().id}
+                      />
+                    )}
+                  </For>
+                }
+              >
+                <Match when={tab() === "submissions"}>
+                  <Submissions ws={at()?.ws ?? ""} p={at()?.p ?? ""} id={form().id} />
+                </Match>
+                <Match when={tab() === "embed"}>
+                  <Embed form={form()} />
+                </Match>
+                <Match when={tab() === "settings"}>
+                  <FormSettings
+                    ws={at()?.ws ?? ""}
+                    p={at()?.p ?? ""}
+                    form={form()}
+                    onSaved={() => loaded.reload()}
+                    onDeleted={() => navigate(listPath())}
+                  />
+                </Match>
+              </Switch>
+            </div>
+          </Page>
+        )}
+      </Show>
+    </Show>
+  );
+}

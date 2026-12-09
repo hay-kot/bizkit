@@ -92,11 +92,10 @@ describe("web modules", () => {
   test("a module's links and palette rows go while its feature is off", () => {
     const params = { ws: "acme", p: "site" };
     const off = (name: string) => name !== "scripts";
-    expect(navFor("project", modules, off).map((item) => item.label)).toEqual(["Secrets"]);
-    expect(navFor("project", modules, () => true).map((item) => item.label)).toEqual([
-      "Secrets",
-      "Scripts",
-    ]);
+    const offLabels = navFor("project", modules, off).map((item) => item.label);
+    expect(offLabels).toContain("Secrets");
+    expect(offLabels).not.toContain("Scripts");
+    expect(navFor("project", modules, () => true).map((item) => item.label)).toContain("Scripts");
     const rows = (featureOn: (name: string) => boolean) =>
       paletteRows({ ws: "acme", project: "site", admin: true, featureOn }, params).map(
         (row) => row.label,
@@ -113,5 +112,27 @@ describe("web modules", () => {
       p: "site",
       id: "abc",
     });
+  });
+
+  test("the forms pages resolve with the form id", () => {
+    expect(resolve("/w/acme/p/site/forms")?.module).toBe("forms");
+    expect(resolve("/w/acme/p/site/forms/abc")?.params).toEqual({
+      ws: "acme",
+      p: "site",
+      id: "abc",
+    });
+    const rows = paletteRows(
+      { ws: "acme", project: "site", admin: true },
+      { ws: "acme", p: "site" },
+    );
+    expect(rows.find((row) => row.label === "New form")?.to).toBe("/w/acme/p/site/forms?new=1");
+  });
+
+  test("scripts adds a tab to the form page", () => {
+    const labels = modules
+      .flatMap((m) => m.entitySections ?? [])
+      .filter((s) => s.kind === "forms.form")
+      .map((s) => s.label);
+    expect(labels).toContain("Scripts");
   });
 });
