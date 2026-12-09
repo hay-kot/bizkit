@@ -7,7 +7,7 @@ import { MenuButton } from "./MenuButton";
 import { SideNav } from "./SideNav";
 import { ProjectSwitcher, WorkspaceSwitcher } from "./Switchers";
 import { Brand, SearchButton } from "./parts";
-import { closeDrawer, drawerOpen } from "./drawer";
+import { DRAWER_QUERY, closeDrawer, drawerOpen } from "./drawer";
 
 export const SIDEBAR = {
   key: "sidebar",
@@ -31,6 +31,15 @@ export function Sidebar() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  });
+  // A drawer left open while the window widens would come back by itself the next time it narrows.
+  onSettled(() => {
+    const narrow = window.matchMedia(DRAWER_QUERY);
+    const onChange = () => {
+      if (!narrow.matches) closeDrawer(false);
+    };
+    narrow.addEventListener("change", onChange);
+    return () => narrow.removeEventListener("change", onChange);
   });
   createEffect(
     () => location().path,

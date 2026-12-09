@@ -87,6 +87,26 @@ test.describe('the sidebar drawer on a phone', () => {
     await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeHidden()
   })
 
+  test('keeps Tab out of the page behind it while open', async ({ page, world }) => {
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
+    const stage = page.locator('.stage')
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    await expect(stage).toHaveJSProperty('inert', true)
+    await page.keyboard.press('Escape')
+    await expect(stage).toHaveJSProperty('inert', false)
+  })
+
+  test('closes when the window widens past the drawer width', async ({ page, world }) => {
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
+    const menu = page.getByRole('button', { name: 'Menu', exact: true })
+    await menu.click()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.stage')).toHaveJSProperty('inert', false)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeHidden()
+    await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  })
+
   test('closes after a link is followed', async ({ page, world }) => {
     const base = `/w/${world.workspace.id}/p/${world.project.id}`
     await page.goto(`${base}/secrets`)
