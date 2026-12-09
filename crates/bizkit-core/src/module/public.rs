@@ -29,7 +29,8 @@ pub struct PublicTarget {
 }
 
 /// Who a public request is for. Core inserts it as a request extension after
-/// the key resolves and the module's feature checks out.
+/// the key resolves and the module's feature checks out, together with the
+/// [`Platform`] as `Extension<Platform>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicOwner {
     /// The workspace and project the key belongs to.
@@ -106,6 +107,7 @@ async fn resolve_owner(
     match owner_of(&state, request.uri().path()).await {
         Ok(owner) => {
             request.extensions_mut().insert(owner);
+            request.extensions_mut().insert(state.platform.clone());
             next.run(request).await
         }
         Err(err) => {

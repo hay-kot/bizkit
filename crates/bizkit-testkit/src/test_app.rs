@@ -183,6 +183,13 @@ impl TestApp {
         self.dir.path()
     }
 
+    /// The test server, for requests the spec client can't send, such as a
+    /// urlencoded form post.
+    #[must_use]
+    pub fn server(&self) -> &TestServer {
+        &self.server
+    }
+
     /// An anonymous client.
     #[must_use]
     pub fn client(&self) -> SpecClient {
