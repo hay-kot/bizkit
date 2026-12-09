@@ -1,4 +1,5 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
+import { createScript } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
 const SIGN_IN_ERRORS = {
@@ -179,6 +180,37 @@ test.describe('as a member', () => {
     await page.goto(`/w/${world.workspace.id}/settings`)
     await expect(page.getByRole('heading', { name: 'Only admins can open settings' })).toBeVisible()
     await expect(page.getByRole('tab')).toHaveCount(0)
+    await expectCleanPage(page, errors)
+  })
+})
+
+test.describe('scripts, as an admin', () => {
+  test.use({ persona: 'team' })
+
+  test('the empty scripts list is clean, with the create dialog open too', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    const list = `/w/${world.workspace.id}/p/${world.project.id}/scripts`
+    await page.goto(list)
+    await expect(page.getByRole('heading', { name: 'No scripts yet' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Scripts', exact: true })).toBeVisible()
+    await expectCleanPage(page, errors)
+    await page.goto(`${list}?new=1`)
+    await expect(page.getByRole('dialog', { name: 'New script' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the scripts list and a script page are clean', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    const script = await createScript(page.request, world, { name: 'Notify' })
+    const list = `/w/${world.workspace.id}/p/${world.project.id}/scripts`
+    await page.goto(list)
+    await expect(page.getByRole('heading', { name: 'test.event' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Notify' })).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    await page.goto(`${list}/${script.id}`)
+    await expect(page.getByRole('heading', { name: 'Notify' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No runs yet' })).toBeVisible()
     await expectCleanPage(page, errors)
   })
 })
