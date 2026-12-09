@@ -5,6 +5,7 @@ mod enqueue;
 mod job;
 mod record;
 mod secrets;
+mod sensitive;
 mod sync;
 
 use std::sync::{Arc, OnceLock};

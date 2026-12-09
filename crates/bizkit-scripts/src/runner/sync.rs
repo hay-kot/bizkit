@@ -7,7 +7,7 @@ use bizkit_core::hooks::{HookKind, HookPoint, HookTarget, RunStatus, SyncOutcome
 use serde_json::Value;
 
 use super::record::{PendingRun, new_run};
-use super::{FEATURE, ScriptsRunner, secrets};
+use super::{FEATURE, ScriptsRunner, secrets, sensitive};
 use crate::RunRequest;
 use crate::domain::ScriptRunCause;
 use crate::store;
@@ -76,10 +76,15 @@ impl ScriptsRunner {
             report.status = RunStatus::InvalidOutput;
             report.error = Some(message);
         }
-        self.record_later(PendingRun {
-            scope,
-            run: new_run(script.id, (ScriptRunCause::Sync, None), &report),
-        });
+        let mut pending =
+            PendingRun { scope, run: new_run(script.id, (ScriptRunCause::Sync, None), &report) };
+        // The verdict keeps its output; the error also reaches the caller, so
+        // it is scrubbed there too.
+        if let Some(redactor) = sensitive::redactor(point.id, input) {
+            sensitive::scrub(&redactor, &mut pending);
+            report.error.clone_from(&pending.run.error);
+        }
+        self.record_later(pending);
         if report.status == RunStatus::Ok {
             SyncOutcome::Returned(report.output.unwrap_or(Value::Null))
         } else {

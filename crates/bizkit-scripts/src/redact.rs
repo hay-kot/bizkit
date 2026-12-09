@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 /// unrelated text.
 pub(crate) const MIN_SECRET_CHARS: usize = 4;
 
-/// Replaces each secret value in `text` with `[secret:NAME]`. It also
+/// Replaces each secret value in `text` with `[secret:NAME]`; see
+/// [`Redactor::labelled`] for other kinds of values. It also
 /// matches the JSON-escaped form (logged objects go through
 /// `JSON.stringify`) and the URL-encoded form. Longer values go first, so a
 /// secret that contains another is replaced whole.
@@ -17,11 +18,16 @@ pub(crate) struct Redactor {
 
 impl Redactor {
     pub(crate) fn new(secrets: &BTreeMap<String, String>) -> Self {
+        Self::labelled("secret", secrets)
+    }
+
+    /// Replaces each value with `[<kind>:NAME]`.
+    pub(crate) fn labelled(kind: &str, secrets: &BTreeMap<String, String>) -> Self {
         let mut secrets: Vec<(String, String)> = secrets
             .iter()
             .filter(|(_, value)| value.chars().count() >= MIN_SECRET_CHARS)
             .flat_map(|(name, value)| {
-                let label = format!("[secret:{name}]");
+                let label = format!("[{kind}:{name}]");
                 forms(value).into_iter().map(move |form| (form, label.clone()))
             })
             .collect();
