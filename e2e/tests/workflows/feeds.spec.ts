@@ -186,3 +186,24 @@ test('a delivery with no signature or a wrong one shows on the Rejections tab wi
   await expect(panel).not.toContainText('Keep it logically awesome')
   await expectCleanPage(page, errors)
 })
+
+test('new events appear on the open Events tab without a reload', async ({ page, world, baseURL }) => {
+  const errors = trackPageErrors(page)
+  const feed = await createFeed(page.request, world, { name: 'Live' })
+  const ingest = `${baseURL}/in/${feed.ingest_url.split('/in/')[1]}`
+  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/feeds/${feed.id}`)
+  await expect(page.getByRole('heading', { name: 'No events yet' })).toBeVisible()
+  await expect(page.getByText('Live: new events appear here')).toBeVisible()
+
+  const post = (note: string) =>
+    fetch(ingest, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note }) })
+  expect((await post('first')).status).toBe(200)
+  const rows = page.getByRole('table', { name: 'Events' }).getByRole('row')
+  await expect(rows).toHaveCount(2)
+  expect((await post('second')).status).toBe(200)
+  await expect(rows).toHaveCount(3)
+
+  await rows.nth(2).getByRole('button').click()
+  await expect(page.getByRole('complementary', { name: 'Event details' }).getByLabel('Body')).toContainText('second')
+  await expectCleanPage(page, errors)
+})

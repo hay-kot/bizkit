@@ -38,10 +38,11 @@ export const feedsApi = {
   ) => call("post", `${FEED}/test-verify`, { path: { workspace_id, project_id, feed_id }, body }),
   remove: (workspace_id: string, project_id: string, feed_id: string) =>
     call("delete", FEED, { path: { workspace_id, project_id, feed_id } }),
-  events: (workspace_id: string, project_id: string, feed_id: string, after: number) =>
+  /** One page after `after`. A `wait` above 0 holds the request until an event arrives or the seconds pass. */
+  events: (workspace_id: string, project_id: string, feed_id: string, after: number, wait = 0) =>
     call("get", `${FEED}/events`, {
       path: { workspace_id, project_id, feed_id },
-      query: { after, limit: PAGE_SIZE },
+      query: { after, limit: PAGE_SIZE, ...(wait > 0 ? { wait } : {}) },
     }),
   rejections: (workspace_id: string, project_id: string, feed_id: string) =>
     call("get", `${FEED}/rejections`, { path: { workspace_id, project_id, feed_id } }),
