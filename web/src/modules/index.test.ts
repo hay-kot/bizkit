@@ -96,6 +96,7 @@ describe("web modules", () => {
     expect(offLabels).toContain("Secrets");
     expect(offLabels).not.toContain("Scripts");
     expect(navFor("project", modules, () => true).map((item) => item.label)).toContain("Scripts");
+    expect(offLabels).toContain("Feeds");
     const rows = (featureOn: (name: string) => boolean) =>
       paletteRows({ ws: "acme", project: "site", admin: true, featureOn }, params).map(
         (row) => row.label,
@@ -103,6 +104,11 @@ describe("web modules", () => {
     expect(rows(off)).not.toContain("Scripts");
     expect(rows(off)).not.toContain("New script");
     expect(rows(() => true)).toContain("New script");
+  });
+
+  test("the feeds pages resolve with the feed id", () => {
+    expect(resolve("/w/acme/p/site/feeds")?.module).toBe("feeds");
+    expect(resolve("/w/acme/p/site/feeds/f1")?.params["id"]).toBe("f1");
   });
 
   test("the scripts pages resolve with the script id", () => {

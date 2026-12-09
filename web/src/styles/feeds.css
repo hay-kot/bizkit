@@ -1,0 +1,59 @@
+.mono-cell {
+  font-family: var(--mono);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+
+.more-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.button-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.secret-name {
+  margin-right: 8px;
+}
+
+.event-panel {
+  padding: 16px;
+}
+.event-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.event-panel-head h3 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+.event-panel h4 {
+  margin: 18px 0 6px;
+  font: var(--text-sm) var(--mono);
+  color: var(--muted);
+  text-transform: lowercase;
+}
+.event-panel .facts dt {
+  color: var(--muted);
+}
+.event-text {
+  margin: 0;
+  padding: 10px 12px;
+  font: var(--text-base) / 1.5 var(--mono);
+  color: var(--text);
+  background: var(--app);
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow: auto;
+}
