@@ -11,6 +11,7 @@ use anyhow::{Context as _, bail};
 use axum::http::StatusCode;
 use serde_json::Value;
 
+use super::alias::RegisteredAlias;
 use super::authorize::{Owner, RawIds, authorize};
 use super::{Access, Method, NoContent, NoInput, OpCtx, Operation, Principal, Success};
 use crate::app::Platform;
@@ -100,6 +101,7 @@ pub(crate) struct RegisteredOp {
 #[derive(Debug, Default)]
 pub struct Registry {
     ops: BTreeMap<&'static str, RegisteredOp>,
+    aliases: Vec<RegisteredAlias>,
     components: BTreeMap<String, Value>,
 }
 
@@ -170,6 +172,75 @@ impl Registry {
             RegisteredOp { meta, owner, input_schema, field_kinds, output, handler },
         );
         Ok(())
+    }
+
+    /// Gives operation `op_id` a second route at `path`, keyed by one entity
+    /// ID. A request resolves the workspace and project from the entity
+    /// through `resolver`, then goes through the operation's own access
+    /// check, so an alias grants nothing the operation doesn't.
+    ///
+    /// # Errors
+    ///
+    /// When the operation is unknown, belongs to another owner or isn't a
+    /// project operation; when its path has params besides the workspace,
+    /// project and one entity; when `path` isn't `/<module>/{entity}...` with
+    /// that one param, or clashes with another route.
+    pub(crate) fn add_alias(
+        &mut self,
+        owner: Owner,
+        op_id: &'static str,
+        path: &'static str,
+        resolver: Arc<dyn crate::module::PublicResolver>,
+    ) -> anyhow::Result<()> {
+        self.check_alias(owner, op_id, path).with_context(|| format!("aliasing {op_id}"))?;
+        let op = self.ops.get(op_id).context("operation vanished")?;
+        let param = path_params(path).first().copied().context("alias without a param")?;
+        self.aliases.push(RegisteredAlias { op_id, method: op.meta.method, path, param, resolver });
+        Ok(())
+    }
+
+    fn check_alias(&self, owner: Owner, op_id: &str, path: &'static str) -> anyhow::Result<()> {
+        let Some(op) = self.ops.get(op_id) else { bail!("no such operation") };
+        if op.owner != owner {
+            bail!("the operation belongs to {}", op.owner.name());
+        }
+        if !matches!(op.meta.access, Access::Project(_)) {
+            bail!("only project operations have aliases");
+        }
+        let entity: Vec<&str> = op
+            .meta
+            .path_params
+            .iter()
+            .copied()
+            .filter(|param| !matches!(*param, "workspace_id" | "project_id"))
+            .collect();
+        let [entity] = entity.as_slice() else {
+            bail!("the operation needs exactly one entity param");
+        };
+        if path_params(path) != [*entity] {
+            bail!("the alias path must have exactly the param {{{entity}}}");
+        }
+        let prefix = format!("/{}/", owner.name());
+        if !path.starts_with(&prefix) {
+            bail!("the alias path must start with {prefix}");
+        }
+        for existing in self.ops.values() {
+            if existing.meta.method == op.meta.method && existing.meta.path == path {
+                bail!("{path} is already operation {}", existing.meta.id);
+            }
+            if param_conflict(path, existing.meta.path).is_some() {
+                bail!("{path} clashes with the param names of {}", existing.meta.path);
+            }
+        }
+        if self.aliases.iter().any(|alias| alias.method == op.meta.method && alias.path == path) {
+            bail!("{path} is already an alias");
+        }
+        Ok(())
+    }
+
+    /// Every alias, in registration order.
+    pub(crate) fn aliases(&self) -> &[RegisteredAlias] {
+        &self.aliases
     }
 
     fn check<O: Operation>(&self, owner: Owner) -> anyhow::Result<()> {
@@ -552,6 +623,55 @@ mod tests {
             [("widgets.get", "widgets"), ("widgets.hello", "widgets"), ("widgets.list", "widgets")],
             "each operation records its module"
         );
+    }
+
+    struct Nobody;
+
+    impl crate::module::PublicResolver for Nobody {
+        fn resolve<'a>(
+            &'a self,
+            _platform: &'a Platform,
+            _key: &'a str,
+        ) -> futures::future::BoxFuture<'a, anyhow::Result<Option<crate::module::PublicTarget>>>
+        {
+            Box::pin(std::future::ready(Ok(None)))
+        }
+    }
+
+    fn alias_error(
+        registry: &mut Registry,
+        owner: Owner,
+        id: &'static str,
+        path: &'static str,
+    ) -> String {
+        format!("{:#}", registry.add_alias(owner, id, path, Arc::new(Nobody)).unwrap_err())
+    }
+
+    #[test]
+    fn aliases_need_a_project_operation_of_the_same_owner_with_one_entity_param() {
+        let widgets = Owner::Module("widgets");
+        let mut registry = Registry::default();
+        registry.add(widgets, WidgetsRoot).unwrap();
+        registry.add(widgets, WidgetsBelow).unwrap();
+        registry.add(widgets, WidgetsPublic).unwrap();
+        registry.add(Owner::Core, List).unwrap();
+        let good = "/widgets/{widget_id}/x";
+        for (owner, id, path, expected) in [
+            (widgets, "widgets.nope", good, "no such operation"),
+            (Owner::Core, "widgets.get", good, "belongs to widgets"),
+            (Owner::Core, "things.list", good, "only project operations"),
+            (widgets, "widgets.hello", good, "only project operations"),
+            (widgets, "widgets.list", good, "needs exactly one entity param"),
+            (widgets, "widgets.get", "/widgets/{other}/x", "exactly the param {widget_id}"),
+            (widgets, "widgets.get", "/gadgets/{widget_id}", "must start with /widgets/"),
+        ] {
+            let message = alias_error(&mut registry, owner, id, path);
+            assert!(message.contains(expected), "{id} {path}: {message}");
+        }
+        registry.add_alias(widgets, "widgets.get", good, Arc::new(Nobody)).unwrap();
+        let again = alias_error(&mut registry, widgets, "widgets.get", good);
+        assert!(again.contains("already an alias"), "{again}");
+        assert_eq!(registry.aliases().len(), 1, "only the good alias registered");
     }
 
     #[test]

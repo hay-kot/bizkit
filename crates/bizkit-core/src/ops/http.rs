@@ -42,9 +42,19 @@ pub(crate) fn router(registry: &Arc<Registry>, platform: &Platform) -> Router {
         let registry = Arc::clone(registry);
         let platform = platform.clone();
         let handler =
-            move |req: Request| async move { handle(&registry, id, &platform, req).await };
+            move |req: Request| async move { handle(&registry, id, None, &platform, req).await };
         let entry = by_path.remove(op.meta.path).unwrap_or_default();
         by_path.insert(op.meta.path, entry.on(filter(op.meta.method), handler));
+    }
+    for (index, alias) in registry.aliases().iter().enumerate() {
+        let registry = Arc::clone(registry);
+        let platform = platform.clone();
+        let id = alias.op_id;
+        let handler = move |req: Request| async move {
+            handle(&registry, id, Some(index), &platform, req).await
+        };
+        let entry = by_path.remove(alias.path).unwrap_or_default();
+        by_path.insert(alias.path, entry.on(filter(alias.method), handler));
     }
     by_path.into_iter().fold(Router::new(), |router, (path, methods)| {
         router.route(&format!("/api/v1{path}"), methods)
@@ -56,9 +66,13 @@ pub(crate) fn request_id(headers: &HeaderMap) -> String {
     headers.get("x-request-id").and_then(|v| v.to_str().ok()).unwrap_or("-").to_owned()
 }
 
+/// Runs one request. `alias` is the index of the alias the request came in
+/// on: its entity names the workspace and project, which then go through
+/// the operation's own access check like path params would.
 async fn handle(
     registry: &Registry,
     id: &'static str,
+    alias: Option<usize>,
     platform: &Platform,
     req: Request,
 ) -> Response {
@@ -67,9 +81,21 @@ async fn handle(
     let result = async {
         let op = registry.get(id).ok_or(ApiError::NotFound)?;
         let principal: Option<Principal> = parts.extensions.get::<Principal>().cloned();
-        let params: Vec<(String, String)> = RawPathParams::from_request_parts(&mut parts, &())
+        let mut params: Vec<(String, String)> = RawPathParams::from_request_parts(&mut parts, &())
             .await
             .map_or_default(|raw| raw.iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect());
+        if let Some(alias) = alias.and_then(|index| registry.aliases().get(index)) {
+            // Answer a missing caller before looking anything up, so the
+            // lookup can't tell an anonymous caller which entities exist.
+            if principal.is_none() {
+                return Err(ApiError::Unauthenticated);
+            }
+            let key = params.iter().find(|(k, _)| k == alias.param).map(|(_, v)| v.as_str());
+            let (workspace_id, project_id) =
+                alias.locate(platform, key.unwrap_or_default()).await?;
+            params.push(("workspace_id".to_owned(), workspace_id.to_string()));
+            params.push(("project_id".to_owned(), project_id.to_string()));
+        }
         let param = |name: &str| params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
         let ids = RawIds { workspace_id: param("workspace_id"), project_id: param("project_id") };
         let peer = parts

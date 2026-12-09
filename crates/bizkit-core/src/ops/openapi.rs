@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use serde_json::{Map, Value, json};
 
+use super::alias::RegisteredAlias;
 use super::registry::{RegisteredOp, Registry};
 use super::{Access, Success};
 use crate::error::ErrorBody;
@@ -18,7 +19,17 @@ pub(crate) fn document(registry: &Registry, extra: &[Value]) -> anyhow::Result<V
     let mut paths: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     for op in registry.registered() {
         let path = format!("/api/v1{}", op.meta.path);
-        paths.entry(path).or_default().insert(op.meta.method.as_lower().to_owned(), operation(op));
+        paths
+            .entry(path)
+            .or_default()
+            .insert(op.meta.method.as_lower().to_owned(), operation(op, None));
+    }
+    for alias in registry.aliases() {
+        let Some(op) = registry.get(alias.op_id) else { continue };
+        paths
+            .entry(format!("/api/v1{}", alias.path))
+            .or_default()
+            .insert(op.meta.method.as_lower().to_owned(), operation(op, Some(alias)));
     }
 
     let mut schemas: BTreeMap<String, Value> = registry.components().clone();
@@ -61,10 +72,15 @@ pub(crate) fn document(registry: &Registry, extra: &[Value]) -> anyhow::Result<V
     }))
 }
 
-fn operation(op: &RegisteredOp) -> Value {
+/// The OpenAPI operation for `op`, or for its `alias` route, which names
+/// only the entity in the path.
+fn operation(op: &RegisteredOp, alias: Option<&RegisteredAlias>) -> Value {
     let meta = &op.meta;
     let mut operation = Map::new();
-    operation.insert("operationId".to_owned(), json!(meta.id));
+    let id = alias.map_or_else(|| meta.id.to_owned(), |_| format!("{}.alias", meta.id));
+    let shown_path_params: Vec<&str> =
+        alias.map_or_else(|| meta.path_params.clone(), |alias| vec![alias.param]);
+    operation.insert("operationId".to_owned(), json!(id));
     operation.insert("summary".to_owned(), json!(meta.summary));
     if !meta.tags.is_empty() {
         operation.insert("tags".to_owned(), json!(meta.tags));
@@ -90,7 +106,7 @@ fn operation(op: &RegisteredOp) -> Value {
         .map_or_default(|names| names.iter().filter_map(Value::as_str).collect());
 
     let mut parameters = Vec::new();
-    for name in &meta.path_params {
+    for name in &shown_path_params {
         if let Some(schema) = properties.get(*name) {
             parameters
                 .push(json!({ "name": name, "in": "path", "required": true, "schema": schema }));

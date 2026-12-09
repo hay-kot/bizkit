@@ -3,6 +3,7 @@
 //! and project access, an MCP tool.
 
 mod access;
+mod alias;
 mod authorize;
 mod context;
 pub(crate) mod http;

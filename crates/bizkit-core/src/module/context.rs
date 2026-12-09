@@ -92,6 +92,29 @@ impl<'a> ModuleContext<'a> {
         self.registration.registry.add(self.owner, op)
     }
 
+    /// Gives a project operation of this module a second route at `path`
+    /// under `/api/v1`, for callers that know one entity ID but not its
+    /// workspace and project, such as `/feeds/{feed_id}/events`. `path`
+    /// starts with `/<module>/` and has one param, the operation's entity
+    /// param. `resolver` turns that ID into the entity's workspace and
+    /// project (`PublicTarget::entity_id` is unused). The request then runs
+    /// the operation's own access check on them, so a token of another
+    /// workspace gets the 404 it gets on the long path. Aliases stay out of
+    /// MCP.
+    ///
+    /// # Errors
+    ///
+    /// When the operation isn't this module's project operation with one
+    /// entity param, or the path doesn't fit; see `Registry::add_alias`.
+    pub fn op_alias(
+        &mut self,
+        op_id: &'static str,
+        path: &'static str,
+        resolver: impl PublicResolver,
+    ) -> anyhow::Result<()> {
+        self.registration.registry.add_alias(self.owner, op_id, path, std::sync::Arc::new(resolver))
+    }
+
     /// Adds authenticated raw routes, nested at `/m/<module>`, such as a CSV
     /// download. `docs` describes them with paths relative to the nest.
     /// Handlers must run the same access check operations do.
@@ -118,7 +141,7 @@ impl<'a> ModuleContext<'a> {
     /// after the prefix is a key: core asks `resolver` who owns it, answers
     /// 404 for an unknown key and while the module's feature is off in the
     /// owner's workspace, and hands handlers the owner as an
-    /// `Extension<PublicOwner>`. `docs` paths are relative to the prefix.
+    /// `Extension<PublicOwner>` next to an `Extension<Platform>`. `docs` paths are relative to the prefix.
     ///
     /// # Errors
     ///
