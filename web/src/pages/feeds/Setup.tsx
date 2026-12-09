@@ -11,7 +11,13 @@ export function Setup(props: { feed: Feed }) {
       <div class="stack">
         <h2>Ingest URL</h2>
         <CopyField label="Ingest URL" value={props.feed.ingest_url} />
-        <Show when={props.feed.verifier.kind !== "none" && props.feed.verifier.preset === "github"}>
+        <Show
+          when={
+            props.feed.verifier.kind !== "none" &&
+            props.feed.verifier.kind !== "script" &&
+            props.feed.verifier.preset === "github"
+          }
+        >
           <p class="field-hint">
             Point your GitHub webhook here, content type application/json, secret = the value of{" "}
             <code>{secrets()[0]}</code>.

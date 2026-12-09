@@ -280,6 +280,35 @@ impl Operation for FeedsDelete {
     }
 }
 
+/// `POST /workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/rotate-key`
+pub(crate) struct FeedsRotateKey;
+
+impl Operation for FeedsRotateKey {
+    type Input = FeedPath;
+    type Output = Feed;
+    const ID: &'static str = "feeds.rotate_key";
+    const METHOD: Method = Method::Post;
+    const PATH: &'static str =
+        "/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/rotate-key";
+    const ACCESS: Access = Access::Project(Level::Write);
+    const SUMMARY: &'static str = "Give a feed a new ingest URL; the old one answers 404 at once";
+    const TAGS: &'static [&'static str] = &["feeds"];
+
+    async fn call(&self, cx: OpCtx, input: FeedPath) -> Result<Feed, ApiError> {
+        let scope = cx.project_scope()?;
+        let new_key = new_public_key();
+        let now = cx.now();
+        let mut tx = cx.write().await?;
+        if !store::rotate_key(&mut tx, scope, input.feed_id, &new_key, now).await? {
+            return Err(ApiError::NotFound);
+        }
+        let row =
+            store::get_feed(&mut *tx, scope, input.feed_id).await?.ok_or(ApiError::NotFound)?;
+        tx.commit().await?;
+        Ok(Feed::new(row, public_url(&cx)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,6 +323,7 @@ mod tests {
             verifier: Verifier::None,
             event_id_from: Some(EventIdSource::Pointer("/id".to_owned())),
             max_body_bytes: 10,
+            key_rotated_at: None,
             created_at: bizkit_core::time::UnixMillis(0),
             updated_at: bizkit_core::time::UnixMillis(0),
         }

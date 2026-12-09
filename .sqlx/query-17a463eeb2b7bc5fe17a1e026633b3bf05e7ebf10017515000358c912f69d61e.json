@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: FeedId\", name, public_key, enabled AS \"enabled: bool\",\n                  verifier AS \"verifier: Json<Verifier>\",\n                  event_id_from AS \"event_id_from: Json<EventIdSource>\",\n                  max_body_bytes, created_at AS \"created_at: UnixMillis\",\n                  updated_at AS \"updated_at: UnixMillis\"\n           FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "query": "SELECT id AS \"id: FeedId\", name, public_key, enabled AS \"enabled: bool\",\n                  verifier AS \"verifier: Json<Verifier>\",\n                  event_id_from AS \"event_id_from: Json<EventIdSource>\",\n                  max_body_bytes, key_rotated_at AS \"key_rotated_at: UnixMillis\",\n                  created_at AS \"created_at: UnixMillis\",\n                  updated_at AS \"updated_at: UnixMillis\"\n           FROM feeds WHERE workspace_id = ? AND project_id = ?\n           ORDER BY name COLLATE NOCASE, id",
   "describe": {
     "columns": [
       {
@@ -81,8 +81,19 @@
         }
       },
       {
-        "name": "created_at: UnixMillis",
+        "name": "key_rotated_at: UnixMillis",
         "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "key_rotated_at"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +104,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +115,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 2
     },
     "nullable": [
       false,
@@ -114,9 +125,10 @@
       false,
       true,
       false,
+      true,
       false,
       false
     ]
   },
-  "hash": "d6b5bca0f40681d44bc19e3a6500648bb3aaf762e45a6c79ab271e7108ca9460"
+  "hash": "17a463eeb2b7bc5fe17a1e026633b3bf05e7ebf10017515000358c912f69d61e"
 }

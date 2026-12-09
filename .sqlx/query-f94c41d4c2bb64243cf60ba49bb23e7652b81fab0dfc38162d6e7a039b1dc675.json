@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id: RejectionId\", at AS \"at: UnixMillis\", reason,\n                  headers AS \"headers: Json<Vec<(String, String)>>\"\n           FROM feed_rejections\n           WHERE workspace_id = ? AND project_id = ? AND feed_id = ?\n           ORDER BY at DESC, id DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: RejectionId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_rejections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "at: UnixMillis",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feed_rejections",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_rejections",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "headers: Json<Vec<(String, String)>>",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_rejections",
+            "name": "headers"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f94c41d4c2bb64243cf60ba49bb23e7652b81fab0dfc38162d6e7a039b1dc675"
+}

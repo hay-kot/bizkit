@@ -12,6 +12,8 @@ use http::header::CONTENT_TYPE;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::rejection::header_map;
+
 id_type!(EventId, "The ID of a feed event.");
 
 /// The most headers an event keeps.
@@ -91,8 +93,13 @@ impl EventIdSource {
                 }
             }
         };
-        (!found.is_empty() && found.chars().count() <= MAX_PROVIDER_ID_CHARS).then_some(found)
+        usable_provider_id(found)
     }
+}
+
+/// `id` unless it is empty or too long to keep.
+pub(crate) fn usable_provider_id(id: String) -> Option<String> {
+    (!id.is_empty() && id.chars().count() <= MAX_PROVIDER_ID_CHARS).then_some(id)
 }
 
 /// How an event's body is spelled in the API.
@@ -167,16 +174,7 @@ pub(crate) struct FeedEvent {
 
 impl From<StoredEvent> for FeedEvent {
     fn from(stored: StoredEvent) -> Self {
-        let mut headers: BTreeMap<String, String> = BTreeMap::new();
-        for (name, value) in stored.headers {
-            headers
-                .entry(name)
-                .and_modify(|joined| {
-                    joined.push_str(", ");
-                    joined.push_str(&value);
-                })
-                .or_insert(value);
-        }
+        let headers = header_map(stored.headers);
         let (body, body_encoding) = match String::from_utf8(stored.body) {
             Ok(text) => (text, BodyEncoding::Utf8),
             Err(err) => (STANDARD.encode(err.into_bytes()), BodyEncoding::Base64),

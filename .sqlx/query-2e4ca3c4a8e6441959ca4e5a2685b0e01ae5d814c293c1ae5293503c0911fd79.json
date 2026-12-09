@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO feed_rejections (id, workspace_id, project_id, feed_id, at, reason, headers)\n         SELECT ?, workspace_id, project_id, id, ?, ?, ?\n         FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "2e4ca3c4a8e6441959ca4e5a2685b0e01ae5d814c293c1ae5293503c0911fd79"
+}

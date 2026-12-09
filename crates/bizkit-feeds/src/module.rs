@@ -4,6 +4,8 @@ use bizkit_core::{Module, ModuleContext};
 use sqlx::migrate::Migrator;
 use utoipa::OpenApi as _;
 
+use crate::events::EventReceived;
+use crate::hooks::{EVENT_RECEIVED, EventSource, FEED, FeedResolver, VERIFY};
 use crate::public::{self, IngestDocs};
 use crate::resolve::ByPublicKey;
 use crate::{TABLES, ops};
@@ -37,7 +39,10 @@ impl Module for FeedsModule {
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
         cx.tenant_tables(&TABLES)?;
         ops::register(cx)?;
-        cx.public_routes("/in", public::router(), ByPublicKey, IngestDocs::openapi())
+        cx.public_routes("/in", public::router(), ByPublicKey, IngestDocs::openapi())?;
+        cx.hook_target_kind(&FEED, FeedResolver)?;
+        cx.sync_hook(VERIFY)?;
+        cx.async_hook::<EventReceived, _>(EVENT_RECEIVED, EventSource)
     }
 }
 

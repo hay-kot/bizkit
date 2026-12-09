@@ -16,6 +16,13 @@ pub(crate) const DEFAULT_MAX_BODY_BYTES: i64 = 1024 * 1024;
 /// The largest body size a feed may accept: 8 MiB. Bodies live in SQLite.
 pub(crate) const MAX_BODY_BYTES: i64 = 8 * 1024 * 1024;
 
+/// How many deliveries a feed takes at once. The limit refills at 60 a
+/// minute, which is [`INGEST_BURST`] over [`INGEST_REFILL`].
+pub(crate) const INGEST_BURST: u32 = 120;
+
+/// The time the limit takes to refill from empty to [`INGEST_BURST`].
+pub(crate) const INGEST_REFILL: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// A feed as stored.
 #[derive(Debug, Clone)]
 pub(crate) struct FeedRow {
@@ -26,6 +33,7 @@ pub(crate) struct FeedRow {
     pub verifier: Verifier,
     pub event_id_from: Option<EventIdSource>,
     pub max_body_bytes: i64,
+    pub key_rotated_at: Option<UnixMillis>,
     pub created_at: UnixMillis,
     pub updated_at: UnixMillis,
 }
@@ -49,6 +57,8 @@ pub(crate) struct Feed {
     pub event_id_from: Option<EventIdSource>,
     /// The largest body the feed accepts, in bytes.
     pub max_body_bytes: i64,
+    /// When the ingest key last changed; `null` for a feed that never rotated.
+    pub key_rotated_at: Option<UnixMillis>,
     /// When it was created.
     pub created_at: UnixMillis,
     /// When it last changed.
@@ -67,6 +77,7 @@ impl Feed {
             verifier: row.verifier,
             event_id_from: row.event_id_from,
             max_body_bytes: row.max_body_bytes,
+            key_rotated_at: row.key_rotated_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }

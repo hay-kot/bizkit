@@ -25,6 +25,9 @@ pub(crate) enum Verifier {
     HmacTemplate(HmacTemplate),
     /// An Ed25519 signature over a template, checked with a public key.
     Ed25519(Ed25519),
+    /// A script on `feeds.verify` decides. No secrets are listed here: the
+    /// script reads the ones it needs.
+    Script,
 }
 
 /// A preset and the secrets that hold its key.
@@ -79,9 +82,20 @@ impl VerifierInput {
 }
 
 impl Verifier {
+    /// The preset this config came from, if it carries the label.
+    pub(crate) const fn preset(&self) -> Option<Preset> {
+        match self {
+            Self::StaticToken(config) => config.preset,
+            Self::HmacBody(config) => config.preset,
+            Self::HmacTemplate(config) => config.preset,
+            Self::Ed25519(config) => config.preset,
+            Self::None | Self::Script => None,
+        }
+    }
+
     fn check(&self, errors: &mut FieldErrors, field: &str) {
         match self {
-            Self::None => {}
+            Self::None | Self::Script => {}
             Self::StaticToken(config) => config.check(errors, field),
             Self::HmacBody(config) => config.check(errors, field),
             Self::HmacTemplate(config) => config.check(errors, field),

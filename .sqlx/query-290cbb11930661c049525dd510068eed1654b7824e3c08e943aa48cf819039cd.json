@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM feed_rejections\n         WHERE workspace_id = ? AND feed_id = ? AND id NOT IN (\n             SELECT id FROM feed_rejections WHERE workspace_id = ? AND feed_id = ?\n             ORDER BY at DESC, id DESC LIMIT ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "290cbb11930661c049525dd510068eed1654b7824e3c08e943aa48cf819039cd"
+}

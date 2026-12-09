@@ -49,49 +49,6 @@
         ],
         "type": "string"
       },
-      "BotCheck": {
-        "description": "How a form tells people from bots.",
-        "enum": [
-          "honeypot",
-          "challenge"
-        ],
-        "type": "string"
-      },
-      "Challenge": {
-        "description": "An ALTCHA v1 challenge.",
-        "properties": {
-          "algorithm": {
-            "description": "Always `SHA-256`.",
-            "type": "string"
-          },
-          "challenge": {
-            "description": "The hex SHA-256 of `salt` followed by the secret number.",
-            "type": "string"
-          },
-          "maxnumber": {
-            "description": "The secret number is at most this.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "salt": {
-            "description": "Random hex, then `?form=<id>&issued=<unix ms>&expires=<unix s>&`.",
-            "type": "string"
-          },
-          "signature": {
-            "description": "The hex HMAC-SHA256 of `challenge` under the form's key.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "algorithm",
-          "challenge",
-          "maxnumber",
-          "salt",
-          "signature"
-        ],
-        "type": "object"
-      },
       "CreatedInvite": {
         "description": "A new invite and its link.",
         "properties": {
@@ -152,6 +109,10 @@
               "string",
               "null"
             ]
+          },
+          "prehash": {
+            "$ref": "#/components/schemas/Prehash",
+            "description": "What is hashed before signing. `none` when left out. The\n`standard_webhooks` format needs `sha256`."
           },
           "preset": {
             "oneOf": [
@@ -430,6 +391,17 @@
             "description": "Where the sender posts deliveries.",
             "type": "string"
           },
+          "key_rotated_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the ingest key last changed; `null` for a feed that never rotated."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "max_body_bytes": {
             "description": "The largest body the feed accepts, in bytes.",
             "format": "int64",
@@ -561,66 +533,44 @@
         ],
         "type": "object"
       },
-      "FieldDef": {
-        "additionalProperties": false,
-        "description": "A field a form accepts.",
+      "FeedRejection": {
+        "description": "A refused delivery as the API shows it. It never holds the body.",
         "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/FieldKind",
-            "description": "How values are checked."
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the delivery arrived."
           },
-          "label": {
-            "description": "A label for the UI. The name when absent.",
-            "type": [
-              "string",
-              "null"
-            ]
+          "feed_id": {
+            "$ref": "#/components/schemas/FeedId",
+            "description": "The feed."
           },
-          "max_length": {
-            "description": "The longest value, 1-10000 characters. Default 10000.",
-            "format": "int32",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "multiple": {
-            "description": "A `choice` field may take several values.",
-            "type": "boolean"
-          },
-          "name": {
-            "description": "The input's `name`: 1-64 of `a-z`, `A-Z`, `0-9`, `_` and `-`, not\nstarting with `_` and not `altcha`, unique in the form.",
-            "type": "string"
-          },
-          "options": {
-            "description": "The allowed values of a `choice` field, 1-50 of them.",
-            "items": {
+          "headers": {
+            "additionalProperties": {
               "type": "string"
             },
-            "type": "array"
+            "description": "The headers an event would have stored, by lowercase name; a repeated\nname's values are joined with `, `. Credentials are not kept.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
           },
-          "required": {
-            "description": "At least one non-blank value is needed.",
-            "type": "boolean"
+          "id": {
+            "$ref": "#/components/schemas/RejectionId",
+            "description": "The rejection ID."
+          },
+          "reason": {
+            "description": "Why it was refused. For a verifier script that failed, how it failed.",
+            "type": "string"
           }
         },
         "required": [
-          "name",
-          "kind"
+          "id",
+          "feed_id",
+          "at",
+          "reason",
+          "headers"
         ],
         "type": "object"
-      },
-      "FieldKind": {
-        "description": "How a field's values are checked.",
-        "enum": [
-          "text",
-          "email",
-          "url",
-          "number",
-          "choice"
-        ],
-        "type": "string"
       },
       "FieldValue": {
         "description": "One field's submitted value.",
@@ -641,18 +591,6 @@
       "Form": {
         "description": "A form as the API shows it.",
         "properties": {
-          "bot_check": {
-            "$ref": "#/components/schemas/BotCheck",
-            "description": "The bot check."
-          },
-          "challenge_url": {
-            "description": "Where the ALTCHA widget loads its challenge: `<endpoint>/challenge`.\nOnly a form with `bot_check` `challenge` serves one.",
-            "type": "string"
-          },
-          "counts": {
-            "$ref": "#/components/schemas/SubmissionCounts",
-            "description": "How many submissions the form holds in the inbox and in spam."
-          },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When it was created."
@@ -665,33 +603,9 @@
             "description": "Where a page posts to: `<public_url>/f/<public_key>`, or just the\npath when the server has no public URL configured.",
             "type": "string"
           },
-          "fields": {
-            "description": "The fields the form accepts. Empty: every field is kept.",
-            "items": {
-              "$ref": "#/components/schemas/FieldDef"
-            },
-            "type": "array"
-          },
           "id": {
             "$ref": "#/components/schemas/FormId",
             "description": "The form ID."
-          },
-          "last_submission_at": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "When the newest inbox submission arrived. Absent when the inbox is\nempty."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "min_fill_ms": {
-            "description": "With `challenge`: the least time in ms between loading the challenge\nand submitting.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
           },
           "name": {
             "description": "A display name.",
@@ -719,11 +633,6 @@
           "enabled",
           "public_key",
           "endpoint",
-          "challenge_url",
-          "fields",
-          "bot_check",
-          "min_fill_ms",
-          "counts",
           "created_at",
           "updated_at"
         ],
@@ -1160,6 +1069,14 @@
           }
         ]
       },
+      "Prehash": {
+        "description": "What is hashed before the signature covers it.",
+        "enum": [
+          "none",
+          "sha256"
+        ],
+        "type": "string"
+      },
       "Preset": {
         "description": "A provider with a known signature scheme.",
         "enum": [
@@ -1237,6 +1154,26 @@
             "description": "By name.",
             "items": {
               "$ref": "#/components/schemas/Project"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "RejectionId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "RejectionList": {
+        "description": "A feed's rejections.",
+        "properties": {
+          "items": {
+            "description": "Newest first, at most 50.",
+            "items": {
+              "$ref": "#/components/schemas/FeedRejection"
             },
             "type": "array"
           }
@@ -1867,15 +1804,6 @@
         ],
         "type": "object"
       },
-      "StatusFilter": {
-        "description": "Which submissions a list or an export takes.",
-        "enum": [
-          "inbox",
-          "spam",
-          "all"
-        ],
-        "type": "string"
-      },
       "Submission": {
         "description": "What someone sent through a form.",
         "properties": {
@@ -1949,53 +1877,9 @@
         ],
         "type": "object"
       },
-      "SubmissionCounts": {
-        "description": "How many submissions a form holds in each status.",
-        "properties": {
-          "inbox": {
-            "description": "Submissions in the inbox.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "spam": {
-            "description": "Submissions marked or flagged as spam.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "inbox",
-          "spam"
-        ],
-        "type": "object"
-      },
       "SubmissionId": {
         "format": "uuid",
         "type": "string"
-      },
-      "SubmissionInvalid": {
-        "description": "A submission failed field validation.",
-        "properties": {
-          "errors": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "What is wrong, by field name. A field with several problems gets\nthem joined with `; `.",
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "ok": {
-            "description": "Always false.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok",
-          "errors"
-        ],
-        "type": "object"
       },
       "SubmissionList": {
         "description": "A page of submissions.",
@@ -2329,6 +2213,21 @@
               }
             ],
             "description": "An Ed25519 signature over a template, checked with a public key."
+          },
+          {
+            "description": "A script on `feeds.verify` decides. No secrets are listed here: the\nscript reads the ones it needs.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "script"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -5697,6 +5596,226 @@
         "x-bizkit-module": "feeds"
       }
     },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/rejections": {
+      "get": {
+        "operationId": "feeds.rejections.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List why a feed refused deliveries, newest first (headers and reason, never the body)",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/rotate-key": {
+      "post": {
+        "operationId": "feeds.rotate_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Give a feed a new ingest URL; the old one answers 404 at once",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "feeds"
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/test-verify": {
       "post": {
         "operationId": "feeds.test_verify",
@@ -5931,7 +6050,7 @@
             "bearer": []
           }
         ],
-        "summary": "List the project's forms with their submission counts",
+        "summary": "List the project's forms",
         "tags": [
           "forms"
         ],
@@ -5966,40 +6085,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
-                  "bot_check": {
-                    "oneOf": [
-                      {
-                        "$ref": "#/components/schemas/BotCheck",
-                        "description": "`honeypot` (default) or `challenge`, which adds an ALTCHA\nproof-of-work and the minimum fill time."
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "enabled": {
                     "description": "Whether the form takes submissions. On when left out.",
                     "type": [
                       "boolean",
-                      "null"
-                    ]
-                  },
-                  "fields": {
-                    "description": "The fields the form accepts, at most 50. Left out or empty: every\nfield a submission carries is kept.",
-                    "items": {
-                      "$ref": "#/components/schemas/FieldDef"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "min_fill_ms": {
-                    "description": "With `challenge`: the least time in ms between loading the challenge\nand submitting, at most 600,000. Default 2,000.",
-                    "format": "int32",
-                    "minimum": 0,
-                    "type": [
-                      "integer",
                       "null"
                     ]
                   },
@@ -6349,40 +6438,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
-                  "bot_check": {
-                    "oneOf": [
-                      {
-                        "$ref": "#/components/schemas/BotCheck",
-                        "description": "A new bot check."
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "enabled": {
                     "description": "Turns the form on or off.",
                     "type": [
                       "boolean",
-                      "null"
-                    ]
-                  },
-                  "fields": {
-                    "description": "New field definitions, replacing the old ones. An empty list keeps\nevery field.",
-                    "items": {
-                      "$ref": "#/components/schemas/FieldDef"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "min_fill_ms": {
-                    "description": "A new minimum fill time in ms, at most 600,000.",
-                    "format": "int32",
-                    "minimum": 0,
-                    "type": [
-                      "integer",
                       "null"
                     ]
                   },
@@ -6477,7 +6536,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change a form's name, fields, bot check, redirect URL or whether it takes submissions",
+        "summary": "Change a form's name, redirect URL or whether it takes submissions",
         "tags": [
           "forms"
         ],
@@ -6543,22 +6602,6 @@
               "type": [
                 "integer",
                 "null"
-              ]
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/StatusFilter",
-                  "description": "Which submissions to list: `inbox`, `spam` or `all`. `inbox` when\nleft out."
-                },
-                {
-                  "type": "null"
-                }
               ]
             }
           }
@@ -6633,7 +6676,7 @@
             "bearer": []
           }
         ],
-        "summary": "List a form's submissions, newest first. Inbox only unless `status` says otherwise",
+        "summary": "List a form's submissions, newest first",
         "tags": [
           "forms"
         ],
@@ -6642,116 +6685,6 @@
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions/{submission_id}": {
-      "delete": {
-        "operationId": "forms.submissions.delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/WorkspaceId",
-              "description": "The workspace."
-            }
-          },
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ProjectId",
-              "description": "The project."
-            }
-          },
-          {
-            "in": "path",
-            "name": "form_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/FormId",
-              "description": "The form."
-            }
-          },
-          {
-            "in": "path",
-            "name": "submission_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/SubmissionId",
-              "description": "The submission."
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete one submission",
-        "tags": [
-          "forms"
-        ],
-        "x-bizkit-access": "project:write",
-        "x-bizkit-module": "forms"
-      },
       "get": {
         "operationId": "forms.submissions.get",
         "parameters": [
@@ -6867,143 +6800,6 @@
           "forms"
         ],
         "x-bizkit-access": "project:read",
-        "x-bizkit-module": "forms"
-      },
-      "patch": {
-        "operationId": "forms.submissions.update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/WorkspaceId",
-              "description": "The workspace."
-            }
-          },
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ProjectId",
-              "description": "The project."
-            }
-          },
-          {
-            "in": "path",
-            "name": "form_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/FormId",
-              "description": "The form."
-            }
-          },
-          {
-            "in": "path",
-            "name": "submission_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/SubmissionId",
-              "description": "The submission."
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "status": {
-                    "$ref": "#/components/schemas/SubmissionStatus",
-                    "description": "`spam` marks the submission as spam. `inbox` moves it back and clears\nits spam reason. A move to the inbox does not publish\n`forms.submission_created` or capture a contact afterwards: only a\nsubmission that arrives in the inbox does."
-                  }
-                },
-                "required": [
-                  "status"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Submission"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Mark a submission as spam or move it to the inbox",
-        "tags": [
-          "forms"
-        ],
-        "x-bizkit-access": "project:write",
         "x-bizkit-module": "forms"
       }
     },
@@ -8835,7 +8631,7 @@
     },
     "/f/{public_key}": {
       "post": {
-        "description": "Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. Spam answers like a real submission: a filled `_gotcha` field, a missing, wrong, replayed or too fast ALTCHA proof, or a `forms.pre_validate` script that says spam. Field errors, and a script's reject, answer 422 with `{ok: false, errors: {field: message}}` for JSON clients and an HTML page for browsers.",
+        "description": "Takes an `application/x-www-form-urlencoded` or `application/json` body of at most 64 KiB and 100 fields. JSON clients (a JSON body or an `Accept` naming JSON) get JSON; browser form posts get a redirect or an HTML page. A filled `_gotcha` field marks the submission as spam, and the answer is the same as for a real one.",
         "operationId": "forms.public.submit",
         "parameters": [
           {
@@ -8916,21 +8712,6 @@
               }
             },
             "description": "No enabled form has this key"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionInvalid"
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The fields failed validation"
           }
         },
         "summary": "Submit a form",
@@ -8939,52 +8720,9 @@
         ]
       }
     },
-    "/f/{public_key}/challenge": {
-      "get": {
-        "description": "An ALTCHA v1 challenge, valid for one hour and for one submission. Point the widget's `challengeurl` at this route. Only forms with the `challenge` bot check serve it.",
-        "operationId": "forms.public.challenge",
-        "parameters": [
-          {
-            "description": "The form's public key",
-            "in": "path",
-            "name": "public_key",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Challenge"
-                }
-              }
-            },
-            "description": "A challenge"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "No enabled challenge form has this key"
-          }
-        },
-        "summary": "Get an ALTCHA challenge for a form",
-        "tags": [
-          "forms"
-        ]
-      }
-    },
     "/in/{public_key}": {
       "post": {
-        "description": "Verifies the delivery with the feed's verifier, then stores the method, query, headers and body. `Authorization` and `Cookie` are never stored. A delivery the feed already holds, by the sender's event ID, answers 200 and is not stored again.",
+        "description": "Verifies the delivery with the feed's verifier, then stores the method, query, headers and body. `Authorization` and `Cookie` are never stored. A delivery the feed already holds, by the sender's event ID, answers 200 and is not stored again. A feed with the `discord` preset answers a verified PING with `{\"type\":1}` and does not store it. Each feed takes a burst of 120 deliveries and 60 a minute after that.",
         "operationId": "feeds.public.ingest",
         "parameters": [
           {
@@ -9051,111 +8789,31 @@
               }
             },
             "description": "The body is over the feed's size limit"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The feed's rate limit is spent; `Retry-After` says when to try again"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            },
+            "description": "The verifier script failed or is missing; the delivery is refused so the sender retries"
           }
         },
         "summary": "Send a delivery to a feed",
         "tags": [
           "feeds"
-        ]
-      }
-    },
-    "/m/forms/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/export.csv": {
-      "get": {
-        "description": "Needs read access to the project, through a session or a token. Streams `text/csv; charset=utf-8` as an attachment, newest submission first, at most 50,000 rows and 8 MiB. An export over a limit ends at the last whole row that fits, without a marker. The columns are `id`, `created_at`, `status`, the form's field names in definition order, then the sorted names of other keys in the data. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` so spreadsheets do not run it as a formula. Several values of one field join with `; `.",
-        "operationId": "forms.submissions.export",
-        "parameters": [
-          {
-            "description": "The workspace",
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project",
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The form",
-            "in": "path",
-            "name": "form_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "`inbox` (default), `spam` or `all`",
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/StatusFilter"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/csv": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The CSV"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "An unknown status"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "The token or role cannot read, or the forms feature is off"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "No such workspace, project or form for this caller"
-          }
-        },
-        "summary": "Export a form's submissions as CSV",
-        "tags": [
-          "forms"
         ]
       }
     }

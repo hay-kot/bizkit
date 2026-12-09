@@ -16,17 +16,18 @@ const PRESET_LABELS: Record<string, string> = {
 /** The verifier in a few words for a table: the provider's name, "None", or "HMAC" for a hand-made check. */
 export function verifierLabel(verifier: Verifier): string {
   if (verifier.kind === "none") return "None";
+  if (verifier.kind === "script") return "Script";
   if (verifier.preset) return PRESET_LABELS[verifier.preset] ?? verifier.preset;
   return verifier.kind === "ed25519" ? "Ed25519" : "HMAC";
 }
 
 /** The names of the project secrets a verifier checks against. */
 export function verifierSecrets(verifier: Verifier): string[] {
-  if (verifier.kind === "none") return [];
+  if (verifier.kind === "none" || verifier.kind === "script") return [];
   return verifier.kind === "ed25519" ? verifier.public_keys : verifier.secrets;
 }
 
-function signatureHeader(verifier: Exclude<Verifier, { kind: "none" }>): string {
+function signatureHeader(verifier: Exclude<Verifier, { kind: "none" | "script" }>): string {
   switch (verifier.kind) {
     case "ed25519":
       return verifier.signature_header;
@@ -40,6 +41,7 @@ function signatureHeader(verifier: Exclude<Verifier, { kind: "none" }>): string 
 /** One sentence for the Setup tab. */
 export function verifierSummary(verifier: Verifier): string {
   if (verifier.kind === "none") return "Deliveries are not verified. Anyone with the URL can post.";
+  if (verifier.kind === "script") return "A script on the feeds.verify hook decides each delivery.";
   const header = signatureHeader(verifier);
   const names = verifierSecrets(verifier).join(", ");
   return `Each delivery must carry a valid ${header} header, signed with one of: ${names}.`;

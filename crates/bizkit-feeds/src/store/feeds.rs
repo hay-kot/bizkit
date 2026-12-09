@@ -1,6 +1,6 @@
 //! Feed rows.
 
-use bizkit_core::db::ProjectScope;
+use bizkit_core::db::{ProjectScope, WorkspaceScope};
 use bizkit_core::ids::{ProjectId, WorkspaceId};
 use bizkit_core::time::UnixMillis;
 use sqlx::types::Json;
@@ -29,7 +29,8 @@ pub(crate) async fn list_feeds(
         r#"SELECT id AS "id: FeedId", name, public_key, enabled AS "enabled: bool",
                   verifier AS "verifier: Json<Verifier>",
                   event_id_from AS "event_id_from: Json<EventIdSource>",
-                  max_body_bytes, created_at AS "created_at: UnixMillis",
+                  max_body_bytes, key_rotated_at AS "key_rotated_at: UnixMillis",
+                  created_at AS "created_at: UnixMillis",
                   updated_at AS "updated_at: UnixMillis"
            FROM feeds WHERE workspace_id = ? AND project_id = ?
            ORDER BY name COLLATE NOCASE, id"#,
@@ -48,6 +49,7 @@ pub(crate) async fn list_feeds(
             verifier: row.verifier.0,
             event_id_from: row.event_id_from.map(|json| json.0),
             max_body_bytes: row.max_body_bytes,
+            key_rotated_at: row.key_rotated_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
         })
@@ -65,7 +67,8 @@ pub(crate) async fn get_feed(
         r#"SELECT id AS "id: FeedId", name, public_key, enabled AS "enabled: bool",
                   verifier AS "verifier: Json<Verifier>",
                   event_id_from AS "event_id_from: Json<EventIdSource>",
-                  max_body_bytes, created_at AS "created_at: UnixMillis",
+                  max_body_bytes, key_rotated_at AS "key_rotated_at: UnixMillis",
+                  created_at AS "created_at: UnixMillis",
                   updated_at AS "updated_at: UnixMillis"
            FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?"#,
         workspace_id,
@@ -82,6 +85,7 @@ pub(crate) async fn get_feed(
         verifier: row.verifier.0,
         event_id_from: row.event_id_from.map(|json| json.0),
         max_body_bytes: row.max_body_bytes,
+        key_rotated_at: row.key_rotated_at,
         created_at: row.created_at,
         updated_at: row.updated_at,
     }))
@@ -202,4 +206,48 @@ pub(crate) async fn find_by_id(
     .fetch_optional(exec)
     .await?;
     Ok(row.map(|row| (row.workspace_id, row.project_id)))
+}
+
+/// Gives the feed a new ingest key at once; the old key finds nothing. False
+/// when the feed is gone.
+pub(crate) async fn rotate_key(
+    conn: &mut SqliteConnection,
+    scope: &ProjectScope,
+    id: FeedId,
+    new_key: &str,
+    now: UnixMillis,
+) -> sqlx::Result<bool> {
+    let workspace_id = scope.workspace_id();
+    let project_id = scope.project_id();
+    let done = sqlx::query!(
+        "UPDATE feeds SET public_key = ?, key_rotated_at = ?, updated_at = ?
+         WHERE workspace_id = ? AND project_id = ? AND id = ?",
+        new_key,
+        now,
+        now,
+        workspace_id,
+        project_id,
+        id
+    )
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// The project and name of a feed in the workspace.
+pub(crate) async fn find_in_workspace(
+    exec: impl SqliteExecutor<'_>,
+    scope: &WorkspaceScope,
+    id: FeedId,
+) -> sqlx::Result<Option<(ProjectId, String)>> {
+    let workspace_id = scope.workspace_id();
+    let row = sqlx::query!(
+        r#"SELECT project_id AS "project_id: ProjectId", name
+           FROM feeds WHERE workspace_id = ? AND id = ?"#,
+        workspace_id,
+        id
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|row| (row.project_id, row.name)))
 }

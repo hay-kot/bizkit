@@ -77,7 +77,48 @@ fn standard_webhooks(secrets: Vec<String>, preset: Preset) -> Verifier {
     })
 }
 
+/// A request a provider sends to check the endpoint, and the answer it
+/// expects. A verified request that matches is answered and not stored.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Handshake {
+    /// Where in the JSON body the marker is.
+    pointer: &'static str,
+    /// The value the marker has in a handshake.
+    marker: i64,
+    /// The JSON body of the answer.
+    reply: &'static str,
+}
+
+impl Handshake {
+    /// The answer, if `body` is this handshake.
+    pub(crate) fn answer(&self, body: &[u8]) -> Option<serde_json::Value> {
+        let json: serde_json::Value = serde_json::from_slice(body).ok()?;
+        (json.pointer(self.pointer)?.as_i64()? == self.marker)
+            .then(|| serde_json::from_str(self.reply).ok())
+            .flatten()
+    }
+}
+
 impl Preset {
+    /// The provider's endpoint check, if it has one. Discord sends a PING
+    /// (`{"type":1}`) and wants `{"type":1}` back.
+    pub(crate) const fn handshake(self) -> Option<Handshake> {
+        match self {
+            Self::Discord => {
+                Some(Handshake { pointer: "/type", marker: 1, reply: r#"{"type":1}"# })
+            }
+            Self::Github
+            | Self::Shopify
+            | Self::Linear
+            | Self::Sentry
+            | Self::Stripe
+            | Self::Slack
+            | Self::StandardWebhooks
+            | Self::GitlabToken
+            | Self::GitlabSigning => None,
+        }
+    }
+
     /// The full config this preset stands for, with `secrets` as the key
     /// names, and where the provider puts its event ID.
     pub(crate) fn expand(self, secrets: Vec<String>) -> Expanded {

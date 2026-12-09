@@ -43,6 +43,8 @@ pub(crate) enum Rejection {
     Stale,
     /// No listed secret produced the signature, or none of them opened.
     NoMatch,
+    /// The verifier is a script, which runs only on live deliveries.
+    Script,
 }
 
 impl Rejection {
@@ -54,6 +56,7 @@ impl Rejection {
             Self::NoId => "the delivery ID header is missing",
             Self::Stale => "the timestamp is outside the tolerance",
             Self::NoMatch => "no listed secret produced this signature",
+            Self::Script => "a script verifier runs only on live deliveries",
         }
     }
 }
@@ -61,7 +64,7 @@ impl Rejection {
 impl Verifier {
     /// True when [`Verifier::verify`] reads secrets.
     pub(crate) const fn needs_secrets(&self) -> bool {
-        !matches!(self, Self::None)
+        !matches!(self, Self::None | Self::Script)
     }
 
     /// Checks the delivery's raw headers and raw body. `secrets` are the
@@ -85,6 +88,7 @@ impl Verifier {
             Self::HmacBody(config) => config.verify(headers, body, secrets),
             Self::HmacTemplate(config) => config.verify(headers, body, secrets, now),
             Self::Ed25519(config) => config.verify(headers, body, secrets, now),
+            Self::Script => Err(Rejection::Script),
         }
     }
 }

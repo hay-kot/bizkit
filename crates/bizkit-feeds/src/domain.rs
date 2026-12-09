@@ -4,6 +4,8 @@
 mod event;
 mod feed;
 mod presets;
+mod rejection;
+mod script;
 mod verifier;
 mod verify;
 
@@ -12,6 +14,13 @@ pub(crate) use self::event::{
     StoredEvent, captured_headers, content_type_of,
 };
 pub(crate) use self::feed::{
-    DEFAULT_MAX_BODY_BYTES, Feed, FeedId, FeedRow, check_max_body_bytes, new_public_key,
+    DEFAULT_MAX_BODY_BYTES, Feed, FeedId, FeedRow, INGEST_BURST, INGEST_REFILL,
+    check_max_body_bytes, new_public_key,
 };
+pub(crate) use self::presets::Preset;
+pub(crate) use self::rejection::{
+    FeedRejection, KEEP_REJECTIONS, NewRejection, RejectionId, RejectionList, cap_reason,
+    header_map,
+};
+pub(crate) use self::script::{Verdict, event_input, verify_input};
 pub(crate) use self::verifier::{Expanded, Verifier, VerifierInput};

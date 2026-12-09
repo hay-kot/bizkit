@@ -3,6 +3,8 @@
 //! that token holders read.
 
 mod domain;
+mod events;
+mod hooks;
 mod module;
 mod ops;
 mod public;
@@ -12,4 +14,4 @@ mod store;
 pub use crate::module::FeedsModule;
 
 /// The tables that hold tenant data.
-const TABLES: [&str; 2] = ["feeds", "feed_events"];
+const TABLES: [&str; 3] = ["feeds", "feed_events", "feed_rejections"];

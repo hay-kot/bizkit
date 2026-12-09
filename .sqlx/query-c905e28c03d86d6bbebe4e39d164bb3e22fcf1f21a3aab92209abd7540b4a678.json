@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE feeds SET public_key = ?, key_rotated_at = ?, updated_at = ?\n         WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "c905e28c03d86d6bbebe4e39d164bb3e22fcf1f21a3aab92209abd7540b4a678"
+}
