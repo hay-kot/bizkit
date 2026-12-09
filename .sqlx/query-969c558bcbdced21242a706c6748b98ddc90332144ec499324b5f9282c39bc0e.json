@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE feeds SET name = ?, enabled = ?, verifier = ?, event_id_from = ?,\n                          max_body_bytes = ?, retention_days = ?, retention_count = ?,\n                          updated_at = ?\n         WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "969c558bcbdced21242a706c6748b98ddc90332144ec499324b5f9282c39bc0e"
+}

@@ -123,21 +123,81 @@ pub(crate) async fn list_events(
         .collect())
 }
 
-/// The `seq` of the feed's oldest stored event.
-pub(crate) async fn oldest_seq(
+/// Where a feed's stored events start and where the next one goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Bounds {
+    /// The `seq` of the oldest stored event; `None` when the feed holds none.
+    pub oldest: Option<i64>,
+    /// The `seq` the next event gets.
+    pub next_seq: i64,
+}
+
+/// The feed's bounds, or `None` when the feed is gone.
+pub(crate) async fn bounds(
     exec: impl SqliteExecutor<'_>,
     scope: &ProjectScope,
     feed_id: FeedId,
-) -> sqlx::Result<Option<i64>> {
+) -> sqlx::Result<Option<Bounds>> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
-    sqlx::query_scalar!(
-        r#"SELECT MIN(seq) AS "oldest: i64" FROM feed_events
-           WHERE workspace_id = ? AND project_id = ? AND feed_id = ?"#,
+    let row = sqlx::query!(
+        r#"SELECT next_seq,
+                  (SELECT MIN(seq) FROM feed_events
+                   WHERE workspace_id = feeds.workspace_id AND feed_id = feeds.id)
+                      AS "oldest: i64"
+           FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?"#,
         workspace_id,
         project_id,
         feed_id
     )
-    .fetch_one(exec)
-    .await
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|row| Bounds { oldest: row.oldest, next_seq: row.next_seq }))
+}
+
+/// Deletes all but the newest `keep` events, given the feed's newest `seq`.
+/// `seq` has no gaps while events are stored, so this is a range delete.
+pub(crate) async fn prune_by_count(
+    conn: &mut SqliteConnection,
+    scope: &ProjectScope,
+    feed_id: FeedId,
+    newest: i64,
+    keep: i64,
+) -> sqlx::Result<u64> {
+    let workspace_id = scope.workspace_id();
+    let project_id = scope.project_id();
+    let last_dropped = newest.saturating_sub(keep);
+    let done = sqlx::query!(
+        "DELETE FROM feed_events
+         WHERE workspace_id = ? AND project_id = ? AND feed_id = ? AND seq <= ?",
+        workspace_id,
+        project_id,
+        feed_id,
+        last_dropped
+    )
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// Deletes the events received before `cutoff`.
+pub(crate) async fn prune_by_age(
+    conn: &mut SqliteConnection,
+    scope: &ProjectScope,
+    feed_id: FeedId,
+    cutoff: UnixMillis,
+) -> sqlx::Result<u64> {
+    let workspace_id = scope.workspace_id();
+    let project_id = scope.project_id();
+    let done = sqlx::query!(
+        "DELETE FROM feed_events
+         WHERE workspace_id = ? AND project_id = ? AND feed_id = ? AND received_at < ?",
+        workspace_id,
+        project_id,
+        feed_id,
+        cutoff
+    )
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected())
 }

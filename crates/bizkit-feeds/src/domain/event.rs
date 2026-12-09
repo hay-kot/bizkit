@@ -205,9 +205,14 @@ pub(crate) struct EventPage {
     /// the next `after`.
     pub next_cursor: i64,
     /// The `seq` of the oldest stored event, `null` when the feed has none.
+    /// Pruned events no longer count.
     pub oldest_seq: Option<i64>,
     /// True when more events wait past this page.
     pub more: bool,
+    /// With `cursor=stored`: the cursor the read started from, 0 when the
+    /// caller has none. Left out otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<i64>,
 }
 
 /// The headers worth keeping, as lowercase `[name, value]` pairs in arrival

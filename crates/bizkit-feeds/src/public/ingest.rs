@@ -24,12 +24,20 @@ use crate::domain::{
     cap_reason, captured_headers, content_type_of,
 };
 use crate::events::EventReceived;
+use crate::hub::Hub;
+use crate::retention;
 use crate::store::{self, Appended};
 
 /// The public router, nested at `/in`.
-pub(crate) fn router() -> Router {
-    let limiter = Arc::new(Limiter::new(INGEST_BURST, INGEST_REFILL));
-    Router::new().route("/{public_key}", post(ingest)).layer(Extension(limiter))
+pub(crate) fn router(hub: Arc<Hub>) -> Router {
+    let state = Arc::new(IngestState { limiter: Limiter::new(INGEST_BURST, INGEST_REFILL), hub });
+    Router::new().route("/{public_key}", post(ingest)).layer(Extension(state))
+}
+
+/// What ingest shares between deliveries.
+struct IngestState {
+    limiter: Limiter,
+    hub: Arc<Hub>,
 }
 
 /// The answer to a delivery. It never echoes request data.
@@ -85,13 +93,13 @@ impl<E: Into<ApiError>> From<E> for Refused {
 async fn ingest(
     Extension(platform): Extension<Platform>,
     Extension(owner): Extension<PublicOwner>,
-    Extension(limiter): Extension<Arc<Limiter>>,
+    Extension(state): Extension<Arc<IngestState>>,
     request: Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
     let request_id =
         parts.headers.get("x-request-id").and_then(|v| v.to_str().ok()).unwrap_or("-").to_owned();
-    match take(&platform, &limiter, &owner, &parts, body).await {
+    match take(&platform, &state, &owner, &parts, body).await {
         Ok(Taken::Stored) => Json(Ack { ok: true }).into_response(),
         Ok(Taken::Handshake(reply)) => Json(reply).into_response(),
         Err(Refused::TooLarge) => {
@@ -119,7 +127,7 @@ enum Taken {
 
 async fn take(
     platform: &Platform,
-    limiter: &Limiter,
+    state: &IngestState,
     owner: &PublicOwner,
     parts: &Parts,
     body: Body,
@@ -132,7 +140,8 @@ async fn take(
         .filter(|feed| feed.enabled)
         .ok_or(ApiError::NotFound)?;
     // Before the body is read, so a flood costs a lookup and nothing more.
-    limiter
+    state
+        .limiter
         .allow(&feed.id.to_string(), platform.now())
         .map_err(|retry_after_secs| ApiError::RateLimited { retry_after_secs })?;
     let max = usize::try_from(feed.max_body_bytes).unwrap_or(usize::MAX);
@@ -167,9 +176,17 @@ async fn take(
     let mut tx = platform.db().write().await.map_err(ApiError::Internal)?;
     match store::append_event(&mut tx, scope, feed.id, &event).await? {
         Appended::Stored(seq) => {
+            if let Some(keep) = feed.retention_count {
+                store::prune_by_count(&mut tx, scope, feed.id, seq, keep).await?;
+            }
+            if let Some(cutoff) = retention::expiry_due(&state.hub, &feed, platform.now()) {
+                store::prune_by_age(&mut tx, scope, feed.id, cutoff).await?;
+            }
             let published = EventReceived { scope: *scope, feed_id: feed.id, seq };
             platform.bus().publish(&mut tx, &published).await.map_err(ApiError::Internal)?;
             tx.commit().await.map_err(ApiError::Internal)?;
+            // After the commit, so a woken reader finds the event.
+            state.hub.notify(feed.id);
         }
         // Nothing changed; dropping the transaction rolls it back.
         Appended::Duplicate => {}

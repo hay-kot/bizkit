@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM feed_events\n         WHERE workspace_id = ? AND project_id = ? AND feed_id = ? AND seq <= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6aae9af9ea253c930c716d37754d09087c5940c2999ab7e1e06d2be4160acf96"
+}

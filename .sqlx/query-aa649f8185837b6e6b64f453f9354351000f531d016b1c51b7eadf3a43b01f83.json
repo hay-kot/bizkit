@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: FeedId\", name, public_key, enabled AS \"enabled: bool\",\n                  verifier AS \"verifier: Json<Verifier>\",\n                  event_id_from AS \"event_id_from: Json<EventIdSource>\",\n                  max_body_bytes, key_rotated_at AS \"key_rotated_at: UnixMillis\",\n                  created_at AS \"created_at: UnixMillis\",\n                  updated_at AS \"updated_at: UnixMillis\"\n           FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "query": "SELECT id AS \"id: FeedId\", name, public_key, enabled AS \"enabled: bool\",\n                  verifier AS \"verifier: Json<Verifier>\",\n                  event_id_from AS \"event_id_from: Json<EventIdSource>\",\n                  max_body_bytes, retention_days, retention_count,\n                  key_rotated_at AS \"key_rotated_at: UnixMillis\",\n                  created_at AS \"created_at: UnixMillis\",\n                  updated_at AS \"updated_at: UnixMillis\"\n           FROM feeds WHERE workspace_id = ? AND project_id = ?\n           ORDER BY name COLLATE NOCASE, id",
   "describe": {
     "columns": [
       {
@@ -81,8 +81,30 @@
         }
       },
       {
-        "name": "key_rotated_at: UnixMillis",
+        "name": "retention_days",
         "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "retention_days"
+          }
+        }
+      },
+      {
+        "name": "retention_count",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "retention_count"
+          }
+        }
+      },
+      {
+        "name": "key_rotated_at: UnixMillis",
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +115,7 @@
       },
       {
         "name": "created_at: UnixMillis",
-        "ordinal": 8,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +126,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 9,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -115,7 +137,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 2
     },
     "nullable": [
       false,
@@ -126,9 +148,11 @@
       true,
       false,
       true,
+      true,
+      true,
       false,
       false
     ]
   },
-  "hash": "ae3e2038e2e2c8117317a029e76c8924025ddc574d2f2a4192772833c1f31545"
+  "hash": "aa649f8185837b6e6b64f453f9354351000f531d016b1c51b7eadf3a43b01f83"
 }

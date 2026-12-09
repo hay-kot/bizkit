@@ -17,6 +17,8 @@ pub(crate) struct NewFeed<'a> {
     pub verifier: &'a Verifier,
     pub event_id_from: Option<&'a EventIdSource>,
     pub max_body_bytes: i64,
+    pub retention_days: Option<i64>,
+    pub retention_count: Option<i64>,
 }
 
 pub(crate) async fn list_feeds(
@@ -29,7 +31,8 @@ pub(crate) async fn list_feeds(
         r#"SELECT id AS "id: FeedId", name, public_key, enabled AS "enabled: bool",
                   verifier AS "verifier: Json<Verifier>",
                   event_id_from AS "event_id_from: Json<EventIdSource>",
-                  max_body_bytes, key_rotated_at AS "key_rotated_at: UnixMillis",
+                  max_body_bytes, retention_days, retention_count,
+                  key_rotated_at AS "key_rotated_at: UnixMillis",
                   created_at AS "created_at: UnixMillis",
                   updated_at AS "updated_at: UnixMillis"
            FROM feeds WHERE workspace_id = ? AND project_id = ?
@@ -49,6 +52,8 @@ pub(crate) async fn list_feeds(
             verifier: row.verifier.0,
             event_id_from: row.event_id_from.map(|json| json.0),
             max_body_bytes: row.max_body_bytes,
+            retention_days: row.retention_days,
+            retention_count: row.retention_count,
             key_rotated_at: row.key_rotated_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -67,7 +72,8 @@ pub(crate) async fn get_feed(
         r#"SELECT id AS "id: FeedId", name, public_key, enabled AS "enabled: bool",
                   verifier AS "verifier: Json<Verifier>",
                   event_id_from AS "event_id_from: Json<EventIdSource>",
-                  max_body_bytes, key_rotated_at AS "key_rotated_at: UnixMillis",
+                  max_body_bytes, retention_days, retention_count,
+                  key_rotated_at AS "key_rotated_at: UnixMillis",
                   created_at AS "created_at: UnixMillis",
                   updated_at AS "updated_at: UnixMillis"
            FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?"#,
@@ -85,6 +91,8 @@ pub(crate) async fn get_feed(
         verifier: row.verifier.0,
         event_id_from: row.event_id_from.map(|json| json.0),
         max_body_bytes: row.max_body_bytes,
+        retention_days: row.retention_days,
+        retention_count: row.retention_count,
         key_rotated_at: row.key_rotated_at,
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -104,8 +112,9 @@ pub(crate) async fn create_feed(
     let event_id_from = new.event_id_from.map(Json);
     sqlx::query!(
         "INSERT INTO feeds (id, workspace_id, project_id, name, public_key, enabled, verifier,
-                            event_id_from, max_body_bytes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            event_id_from, max_body_bytes, retention_days, retention_count,
+                            created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         id,
         workspace_id,
         project_id,
@@ -115,6 +124,8 @@ pub(crate) async fn create_feed(
         verifier,
         event_id_from,
         new.max_body_bytes,
+        new.retention_days,
+        new.retention_count,
         now,
         now
     )
@@ -136,13 +147,16 @@ pub(crate) async fn save_feed(
     let event_id_from = feed.event_id_from.as_ref().map(Json);
     let done = sqlx::query!(
         "UPDATE feeds SET name = ?, enabled = ?, verifier = ?, event_id_from = ?,
-                          max_body_bytes = ?, updated_at = ?
+                          max_body_bytes = ?, retention_days = ?, retention_count = ?,
+                          updated_at = ?
          WHERE workspace_id = ? AND project_id = ? AND id = ?",
         feed.name,
         feed.enabled,
         verifier,
         event_id_from,
         feed.max_body_bytes,
+        feed.retention_days,
+        feed.retention_count,
         now,
         workspace_id,
         project_id,

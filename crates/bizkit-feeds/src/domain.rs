@@ -15,7 +15,7 @@ pub(crate) use self::event::{
 };
 pub(crate) use self::feed::{
     DEFAULT_MAX_BODY_BYTES, Feed, FeedId, FeedRow, INGEST_BURST, INGEST_REFILL,
-    check_max_body_bytes, new_public_key,
+    check_max_body_bytes, check_retention_count, check_retention_days, new_public_key,
 };
 pub(crate) use self::presets::Preset;
 pub(crate) use self::rejection::{

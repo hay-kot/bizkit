@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a feed's events after a position, oldest first */
+        /** Read a feed's events after a position, oldest first; `wait` holds the request until one arrives */
         get: operations["feeds.events.list.alias"];
         put?: never;
         post?: never;
@@ -356,6 +356,23 @@ export interface paths {
         patch: operations["feeds.update"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/cursor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Store the caller's position in a feed, for `cursor=stored` reads */
+        put: operations["feeds.cursor.put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/events": {
         parameters: {
             query?: never;
@@ -363,7 +380,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a feed's events after a position, oldest first */
+        /** Read a feed's events after a position, oldest first; `wait` holds the request until one arrives */
         get: operations["feeds.events.list"];
         put?: never;
         post?: never;
@@ -773,6 +790,19 @@ export interface components {
             /** @description The token's record. */
             token: components["schemas"]["TokenView"];
         };
+        /** @description The cursor as stored. */
+        Cursor: {
+            /**
+             * Format: int64
+             * @description The stored position.
+             */
+            seq: number;
+        };
+        /**
+         * @description Where `after` comes from when the caller doesn't give it.
+         * @enum {string}
+         */
+        CursorSource: "stored";
         /** @description A signature checked with a public key. */
         Ed25519: {
             /**
@@ -859,6 +889,12 @@ export interface components {
         };
         /** @description One page of a feed's events. */
         EventPage: {
+            /**
+             * Format: int64
+             * @description With `cursor=stored`: the cursor the read started from, 0 when the
+             *     caller has none. Left out otherwise.
+             */
+            cursor?: number | null;
             /** @description The events after the requested position, oldest first. */
             items: components["schemas"]["FeedEvent"][];
             /** @description True when more events wait past this page. */
@@ -872,6 +908,7 @@ export interface components {
             /**
              * Format: int64
              * @description The `seq` of the oldest stored event, `null` when the feed has none.
+             *     Pruned events no longer count.
              */
             oldest_seq?: number | null;
         };
@@ -918,6 +955,16 @@ export interface components {
             max_body_bytes: number;
             /** @description A display name. */
             name: string;
+            /**
+             * Format: int64
+             * @description Only the newest this many events are kept. `null` keeps them all.
+             */
+            retention_count?: number | null;
+            /**
+             * Format: int64
+             * @description Events older than this many days are deleted. `null` keeps them.
+             */
+            retention_days?: number | null;
             /** @description When it last changed. */
             updated_at: components["schemas"]["Timestamp"];
             /** @description How deliveries are verified. */
@@ -1679,7 +1726,9 @@ export interface operations {
         parameters: {
             query?: {
                 after?: number | null;
+                cursor?: components["schemas"]["CursorSource"] | null;
                 limit?: number | null;
+                wait?: number | null;
             };
             header?: never;
             path: {
@@ -1718,6 +1767,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3533,6 +3591,18 @@ export interface operations {
                     /** @description A display name, 1 to 120 characters. */
                     name: string;
                     /**
+                     * Format: int64
+                     * @description Keep only the newest this many events, 1 to 1000000. All stay when
+                     *     left out.
+                     */
+                    retention_count?: number | null;
+                    /**
+                     * Format: int64
+                     * @description Delete events older than this many days, 1 to 365. Events stay when
+                     *     left out.
+                     */
+                    retention_days?: number | null;
+                    /**
                      * @description How to verify deliveries: `{"preset": "github", "secrets": [names]}`
                      *     or a full config. A preset also sets `event_id_from`.
                      */
@@ -3757,6 +3827,16 @@ export interface operations {
                     max_body_bytes?: number | null;
                     /** @description A new display name, 1 to 120 characters. */
                     name?: string | null;
+                    /**
+                     * Format: int64
+                     * @description A new retention in events, 1 to 1000000. `null` keeps all events.
+                     */
+                    retention_count?: number | null;
+                    /**
+                     * Format: int64
+                     * @description A new retention in days, 1 to 365. `null` keeps events however old.
+                     */
+                    retention_days?: number | null;
                     verifier?: components["schemas"]["VerifierInput"] | null;
                 };
             };
@@ -3818,11 +3898,93 @@ export interface operations {
             };
         };
     };
+    "feeds.cursor.put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: int64
+                     * @description The last `seq` the caller handled; `feeds.events.list` with
+                     *     `cursor=stored` reads after it.
+                     */
+                    seq: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cursor"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "feeds.events.list": {
         parameters: {
             query?: {
                 after?: number | null;
+                cursor?: components["schemas"]["CursorSource"] | null;
                 limit?: number | null;
+                wait?: number | null;
             };
             header?: never;
             path: {
@@ -3863,6 +4025,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

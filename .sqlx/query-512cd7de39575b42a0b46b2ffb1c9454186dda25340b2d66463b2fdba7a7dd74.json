@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO feed_cursors (workspace_id, project_id, feed_id, holder, seq, updated_at)\n         VALUES (?, ?, ?, ?, ?, ?)\n         ON CONFLICT (feed_id, holder) DO UPDATE SET seq = excluded.seq,\n                                                     updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "512cd7de39575b42a0b46b2ffb1c9454186dda25340b2d66463b2fdba7a7dd74"
+}

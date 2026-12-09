@@ -16,6 +16,12 @@ pub(crate) const DEFAULT_MAX_BODY_BYTES: i64 = 1024 * 1024;
 /// The largest body size a feed may accept: 8 MiB. Bodies live in SQLite.
 pub(crate) const MAX_BODY_BYTES: i64 = 8 * 1024 * 1024;
 
+/// The most days a feed may keep events for.
+pub(crate) const MAX_RETENTION_DAYS: i64 = 365;
+
+/// The most events a feed may keep.
+pub(crate) const MAX_RETENTION_COUNT: i64 = 1_000_000;
+
 /// How many deliveries a feed takes at once. The limit refills at 60 a
 /// minute, which is [`INGEST_BURST`] over [`INGEST_REFILL`].
 pub(crate) const INGEST_BURST: u32 = 120;
@@ -33,6 +39,8 @@ pub(crate) struct FeedRow {
     pub verifier: Verifier,
     pub event_id_from: Option<EventIdSource>,
     pub max_body_bytes: i64,
+    pub retention_days: Option<i64>,
+    pub retention_count: Option<i64>,
     pub key_rotated_at: Option<UnixMillis>,
     pub created_at: UnixMillis,
     pub updated_at: UnixMillis,
@@ -57,6 +65,10 @@ pub(crate) struct Feed {
     pub event_id_from: Option<EventIdSource>,
     /// The largest body the feed accepts, in bytes.
     pub max_body_bytes: i64,
+    /// Events older than this many days are deleted. `null` keeps them.
+    pub retention_days: Option<i64>,
+    /// Only the newest this many events are kept. `null` keeps them all.
+    pub retention_count: Option<i64>,
     /// When the ingest key last changed; `null` for a feed that never rotated.
     pub key_rotated_at: Option<UnixMillis>,
     /// When it was created.
@@ -77,6 +89,8 @@ impl Feed {
             verifier: row.verifier,
             event_id_from: row.event_id_from,
             max_body_bytes: row.max_body_bytes,
+            retention_days: row.retention_days,
+            retention_count: row.retention_count,
             key_rotated_at: row.key_rotated_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -88,6 +102,20 @@ impl Feed {
 pub(crate) fn check_max_body_bytes(errors: &mut FieldErrors, field: &str, value: i64) {
     if !(1..=MAX_BODY_BYTES).contains(&value) {
         errors.add(field, format!("must be 1 to {MAX_BODY_BYTES} bytes (8 MiB)"));
+    }
+}
+
+/// Checks a requested retention in days.
+pub(crate) fn check_retention_days(errors: &mut FieldErrors, field: &str, value: i64) {
+    if !(1..=MAX_RETENTION_DAYS).contains(&value) {
+        errors.add(field, format!("must be 1 to {MAX_RETENTION_DAYS} days"));
+    }
+}
+
+/// Checks a requested retention in events.
+pub(crate) fn check_retention_count(errors: &mut FieldErrors, field: &str, value: i64) {
+    if !(1..=MAX_RETENTION_COUNT).contains(&value) {
+        errors.add(field, format!("must be 1 to {MAX_RETENTION_COUNT} events"));
     }
 }
 

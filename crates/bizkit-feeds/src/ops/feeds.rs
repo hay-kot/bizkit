@@ -5,13 +5,13 @@ use bizkit_core::db::ProjectScope;
 use bizkit_core::ids::{ProjectId, WorkspaceId};
 use bizkit_core::ops::{Access, Level, Method, NoContent, OpCtx, Operation, Success};
 use bizkit_core::validate::{FieldErrors, Validate, check_name};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
 use super::FeedsInProject;
 use crate::domain::{
     DEFAULT_MAX_BODY_BYTES, EventIdSource, Expanded, Feed, FeedId, FeedRow, VerifierInput,
-    check_max_body_bytes, new_public_key,
+    check_max_body_bytes, check_retention_count, check_retention_days, new_public_key,
 };
 use crate::store::{self, NewFeed};
 
@@ -24,6 +24,13 @@ fn check_event_id_from(errors: &mut FieldErrors, source: Option<&EventIdSource>)
     if let Some(source) = source {
         source.check(errors, "event_id_from");
     }
+}
+
+/// Tells a field left out from a field set to `null`: left out is `None`,
+/// `null` is `Some(None)`.
+#[expect(clippy::option_option, reason = "a PATCH tells a missing field from a null one")]
+fn nullable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::<i64>::deserialize(deserializer).map(Some)
 }
 
 /// The feeds of a project.
@@ -110,6 +117,12 @@ pub(crate) struct CreateFeed {
     pub enabled: Option<bool>,
     /// The largest accepted body in bytes, 1 to 8388608. 1 MiB when left out.
     pub max_body_bytes: Option<i64>,
+    /// Delete events older than this many days, 1 to 365. Events stay when
+    /// left out.
+    pub retention_days: Option<i64>,
+    /// Keep only the newest this many events, 1 to 1000000. All stay when
+    /// left out.
+    pub retention_count: Option<i64>,
     /// Where the sender puts its own event ID, to drop repeated deliveries.
     /// Overrides what a preset says.
     pub event_id_from: Option<EventIdSource>,
@@ -122,6 +135,12 @@ impl Validate for CreateFeed {
         self.verifier.check(&mut errors, "verifier");
         if let Some(bytes) = self.max_body_bytes {
             check_max_body_bytes(&mut errors, "max_body_bytes", bytes);
+        }
+        if let Some(days) = self.retention_days {
+            check_retention_days(&mut errors, "retention_days", days);
+        }
+        if let Some(count) = self.retention_count {
+            check_retention_count(&mut errors, "retention_count", count);
         }
         check_event_id_from(&mut errors, self.event_id_from.as_ref());
         errors.into_result()
@@ -154,6 +173,8 @@ impl Operation for FeedsCreate {
             verifier: &verifier,
             event_id_from: event_id_from.as_ref(),
             max_body_bytes: input.max_body_bytes.unwrap_or(DEFAULT_MAX_BODY_BYTES),
+            retention_days: input.retention_days,
+            retention_count: input.retention_count,
         };
         let mut tx = cx.write().await?;
         let id = store::create_feed(&mut tx, scope, &new, cx.now()).await?;
@@ -186,6 +207,14 @@ pub(crate) struct UpdateFeed {
     pub verifier: Option<VerifierInput>,
     /// A new body size limit in bytes, 1 to 8388608.
     pub max_body_bytes: Option<i64>,
+    /// A new retention in days, 1 to 365. `null` keeps events however old.
+    #[serde(default, deserialize_with = "nullable")]
+    #[expect(clippy::option_option, reason = "a PATCH tells a missing field from a null one")]
+    pub retention_days: Option<Option<i64>>,
+    /// A new retention in events, 1 to 1000000. `null` keeps all events.
+    #[serde(default, deserialize_with = "nullable")]
+    #[expect(clippy::option_option, reason = "a PATCH tells a missing field from a null one")]
+    pub retention_count: Option<Option<i64>>,
     /// Where the sender puts its own event ID. Overrides what a preset says.
     pub event_id_from: Option<EventIdSource>,
 }
@@ -202,6 +231,12 @@ impl Validate for UpdateFeed {
         if let Some(bytes) = self.max_body_bytes {
             check_max_body_bytes(&mut errors, "max_body_bytes", bytes);
         }
+        if let Some(Some(days)) = self.retention_days {
+            check_retention_days(&mut errors, "retention_days", days);
+        }
+        if let Some(Some(count)) = self.retention_count {
+            check_retention_count(&mut errors, "retention_count", count);
+        }
         check_event_id_from(&mut errors, self.event_id_from.as_ref());
         errors.into_result()
     }
@@ -216,6 +251,12 @@ fn apply(row: &mut FeedRow, input: UpdateFeed) {
     }
     if let Some(bytes) = input.max_body_bytes {
         row.max_body_bytes = bytes;
+    }
+    if let Some(days) = input.retention_days {
+        row.retention_days = days;
+    }
+    if let Some(count) = input.retention_count {
+        row.retention_count = count;
     }
     let preset_id = input.verifier.map(|verifier| {
         let Expanded { verifier, event_id_from } = verifier.expand();
@@ -323,6 +364,8 @@ mod tests {
             verifier: Verifier::None,
             event_id_from: Some(EventIdSource::Pointer("/id".to_owned())),
             max_body_bytes: 10,
+            retention_days: Some(7),
+            retention_count: None,
             key_rotated_at: None,
             created_at: bizkit_core::time::UnixMillis(0),
             updated_at: bizkit_core::time::UnixMillis(0),
@@ -345,6 +388,15 @@ mod tests {
         assert!(!feed.enabled);
         assert_eq!(feed.max_body_bytes, 10, "untouched");
         assert!(feed.event_id_from.is_some(), "untouched");
+    }
+
+    #[test]
+    fn retention_changes_clears_or_stays() {
+        let mut feed = row();
+        apply(&mut feed, patch(serde_json::json!({ "retention_count": 50 })));
+        assert_eq!((feed.retention_days, feed.retention_count), (Some(7), Some(50)), "set one");
+        apply(&mut feed, patch(serde_json::json!({ "retention_days": null })));
+        assert_eq!((feed.retention_days, feed.retention_count), (None, Some(50)), "null clears");
     }
 
     #[test]

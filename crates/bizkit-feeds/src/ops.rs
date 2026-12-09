@@ -1,10 +1,13 @@
 //! The feeds operations, under
 //! `/workspaces/{workspace_id}/projects/{project_id}/feeds`.
 
+mod cursor;
 mod events;
 mod feeds;
 mod rejections;
 mod test_verify;
+
+use std::sync::Arc;
 
 use bizkit_core::ModuleContext;
 use bizkit_core::ids::{ProjectId, WorkspaceId};
@@ -13,6 +16,7 @@ use bizkit_core::validate::Validate;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
+use crate::hub::Hub;
 use crate::resolve::FeedById;
 
 /// The input of the operations that name only the project.
@@ -29,7 +33,7 @@ pub(crate) struct FeedsInProject {
 
 impl Validate for FeedsInProject {}
 
-pub(crate) fn register(cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
+pub(crate) fn register(cx: &mut ModuleContext<'_>, hub: &Arc<Hub>) -> anyhow::Result<()> {
     cx.op(feeds::FeedsList)?;
     cx.op(feeds::FeedsGet)?;
     cx.op(feeds::FeedsCreate)?;
@@ -38,6 +42,7 @@ pub(crate) fn register(cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
     cx.op(feeds::FeedsRotateKey)?;
     cx.op(test_verify::FeedsTestVerify)?;
     cx.op(rejections::RejectionsList)?;
-    cx.op(events::EventsList)?;
+    cx.op(events::EventsList::new(Arc::clone(hub)))?;
+    cx.op(cursor::CursorPut)?;
     cx.op_alias(events::EventsList::ID, "/feeds/{feed_id}/events", FeedById)
 }

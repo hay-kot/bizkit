@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT next_seq,\n                  (SELECT MIN(seq) FROM feed_events\n                   WHERE workspace_id = feeds.workspace_id AND feed_id = feeds.id)\n                      AS \"oldest: i64\"\n           FROM feeds WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "next_seq",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "next_seq"
+          }
+        }
+      },
+      {
+        "name": "oldest: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "f633627ea9994808c01efe9164018c5bfaa3ab0016573c90f8012dce0756667d"
+}
