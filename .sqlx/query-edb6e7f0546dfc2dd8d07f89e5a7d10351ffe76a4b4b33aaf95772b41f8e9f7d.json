@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cause, status, attempt, duration_ms, error, logs, output,\n                  created_at AS \"created_at: UnixMillis\"\n           FROM script_runs\n           WHERE workspace_id = ? AND project_id = ? AND script_id = ? AND id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "cause",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "cause"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "attempt",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "attempt"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "error",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "name": "logs",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "logs"
+          }
+        }
+      },
+      {
+        "name": "output",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "output"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "edb6e7f0546dfc2dd8d07f89e5a7d10351ffe76a4b4b33aaf95772b41f8e9f7d"
+}

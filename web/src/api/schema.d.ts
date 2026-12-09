@@ -302,6 +302,111 @@ export interface paths {
         patch: operations["projects.update"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the project's scripts, optionally for one hook point */
+        get: operations["scripts.list"];
+        put?: never;
+        /** Create a script on a hook point */
+        post: operations["scripts.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the hook points scripts can run on, with their limits and sample input */
+        get: operations["scripts.hooks.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the entities of a target kind in the project, for a target picker */
+        get: operations["scripts.targets.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a script with its source and targets */
+        get: operations["scripts.get"];
+        put?: never;
+        post?: never;
+        /** Delete a script with its targets and recorded runs */
+        delete: operations["scripts.delete"];
+        options?: never;
+        head?: never;
+        /** Change a script's name, source, targets or whether it runs; its hook point is fixed */
+        patch: operations["scripts.update"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a script's recorded runs, newest first */
+        get: operations["scripts.runs.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one recorded run with its logs, output and error */
+        get: operations["scripts.runs.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/secrets": {
         parameters: {
             query?: never;
@@ -462,6 +567,11 @@ export interface components {
             /** @description One per compiled-in module, in registration order. */
             items: components["schemas"]["Feature"][];
         };
+        /**
+         * @description When a hook point runs.
+         * @enum {string}
+         */
+        HookKindName: "sync" | "async";
         /** @description An invite, without its token. */
         Invite: {
             /** @description When it was made. */
@@ -556,6 +666,11 @@ export interface components {
             /** @description The caller's role. */
             role: components["schemas"]["Role"];
         };
+        /**
+         * @description What a failed sync run means for the request.
+         * @enum {string}
+         */
+        OnFailureName: "open" | "closed";
         /** @description A project. */
         Project: {
             /** @description When it was created. */
@@ -579,6 +694,189 @@ export interface components {
          * @enum {string}
          */
         Role: "admin" | "member";
+        /** Format: uuid */
+        RunId: string;
+        /**
+         * @description How a script run ended. The names match the stored `script_runs.status`.
+         * @enum {string}
+         */
+        RunStatus: "ok" | "error" | "timeout" | "invalid_output" | "busy";
+        /** @description A script as the API shows it. */
+        Script: {
+            /** @description When it was created. */
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * @description Whether the script runs. A disabled script keeps its place on a sync
+             *     hook point, so enabling it again can't clash with a newer script.
+             */
+            enabled: boolean;
+            /**
+             * @description The hook point it runs on, such as `forms.submission_created`. Fixed
+             *     after create.
+             */
+            hook: string;
+            /** @description The script ID. */
+            id: components["schemas"]["ScriptId"];
+            /** @description A display name. */
+            name: string;
+            /** @description The JavaScript module. Its default export runs. */
+            source: string;
+            /**
+             * @description The entities it runs for: IDs of the hook point's target kind, or
+             *     `*` for every entity.
+             */
+            targets: string[];
+            /** @description When it last changed. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /** Format: uuid */
+        ScriptId: string;
+        /** @description The scripts of a project. */
+        ScriptList: {
+            /** @description By name, without their sources. */
+            items: components["schemas"]["ScriptSummary"][];
+        };
+        /**
+         * @description One run with everything it recorded. Secret values in the error, the
+         *     logs and the output are replaced by `[secret:NAME]`.
+         */
+        ScriptRun: {
+            /**
+             * Format: int32
+             * @description Which attempt of the job this was, for runs caused by an event.
+             */
+            attempt?: number | null;
+            /** @description What started it. */
+            cause: components["schemas"]["ScriptRunCause"];
+            /** @description When it was recorded. */
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description How long it took, in milliseconds.
+             */
+            duration_ms: number;
+            /** @description Why it failed. */
+            error?: string | null;
+            /** @description The run ID. */
+            id: components["schemas"]["RunId"];
+            /** @description What the script logged, at most 50 lines. */
+            logs: string[];
+            /**
+             * @description The value the script returned. Absent when it returned nothing or
+             *     failed.
+             */
+            output?: unknown;
+            /** @description The script. */
+            script_id: components["schemas"]["ScriptId"];
+            /** @description How it ended. */
+            status: components["schemas"]["RunStatus"];
+        };
+        /**
+         * @description What started a run.
+         * @enum {string}
+         */
+        ScriptRunCause: "sync" | "event" | "test";
+        /** @description The runs of one script. */
+        ScriptRunList: {
+            /** @description Newest first. */
+            items: components["schemas"]["ScriptRunSummary"][];
+        };
+        /** @description A run in a list: how it went, without its logs and output. */
+        ScriptRunSummary: {
+            /**
+             * Format: int32
+             * @description Which attempt of the job this was, for runs caused by an event.
+             */
+            attempt?: number | null;
+            /** @description What started it. */
+            cause: components["schemas"]["ScriptRunCause"];
+            /** @description When it was recorded. */
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description How long it took, in milliseconds.
+             */
+            duration_ms: number;
+            /** @description Why it failed, with secrets replaced by `[secret:NAME]`. */
+            error?: string | null;
+            /** @description The run ID. */
+            id: components["schemas"]["RunId"];
+            /** @description The script. */
+            script_id: components["schemas"]["ScriptId"];
+            /** @description How it ended. */
+            status: components["schemas"]["RunStatus"];
+        };
+        /** @description A script in a list: everything but the source. */
+        ScriptSummary: {
+            /** @description When it was created. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description Whether the script runs. */
+            enabled: boolean;
+            /** @description The hook point it runs on. */
+            hook: string;
+            /** @description The script ID. */
+            id: components["schemas"]["ScriptId"];
+            /** @description A display name. */
+            name: string;
+            /** @description The entities it runs for, or `*` for every entity. */
+            targets: string[];
+            /** @description When it last changed. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description What a script on a hook point may use besides `ctx.log`. */
+        ScriptsHookCaps: {
+            /** @description `ctx.fetch`: outbound HTTP to public addresses. */
+            fetch: boolean;
+            /** @description `ctx.secrets`: the project's secrets by name. */
+            secrets: boolean;
+        };
+        /** @description A place a script can run. */
+        ScriptsHookInfo: {
+            /**
+             * Format: int64
+             * @description The time budget of a sync script, in milliseconds. Absent on async
+             *     points.
+             */
+            budget_ms?: number | null;
+            /** @description What scripts on the point may use. */
+            caps: components["schemas"]["ScriptsHookCaps"];
+            /** @description The hook point ID, such as `forms.submission_created`. */
+            id: string;
+            /** @description Whether the point runs in the request or as a background job. */
+            kind: components["schemas"]["HookKindName"];
+            on_failure?: components["schemas"]["OnFailureName"] | null;
+            /** @description An example of the script's input. */
+            sample: Record<string, never>;
+            /** @description What the point is for, in one line. */
+            summary: string;
+            target?: components["schemas"]["ScriptsTargetKind"] | null;
+        };
+        /** @description The hook points of the server. */
+        ScriptsHookList: {
+            /** @description In registration order. */
+            items: components["schemas"]["ScriptsHookInfo"][];
+        };
+        /** @description The kind of entity a hook point's scripts bind to. */
+        ScriptsTargetKind: {
+            /** @description The kind ID, such as `forms.form`. Pass it to `scripts.targets.list`. */
+            id: string;
+            /** @description What to call one in the UI, such as `form`. */
+            noun: string;
+            /** @description The plural, such as `forms`. */
+            plural: string;
+        };
+        /** @description The entities of one target kind in the project. */
+        ScriptsTargetList: {
+            /** @description By name. */
+            items: components["schemas"]["ScriptsTargetOption"][];
+        };
+        /** @description One entity a script can bind to. */
+        ScriptsTargetOption: {
+            /** @description The ID to put in a script's `targets`. */
+            id: string;
+            /** @description A display name, such as the form's name. */
+            label: string;
+        };
         /** @description What the API shows of a secret: never the value. */
         SecretInfo: {
             /** @description When it was first set. */
@@ -2405,6 +2703,685 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.list": {
+        parameters: {
+            query?: {
+                hook?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Whether the script runs. On when left out. */
+                    enabled?: boolean | null;
+                    /**
+                     * @description The hook point to run on, from `scripts.hooks.list`. It can't change
+                     *     later.
+                     */
+                    hook: string;
+                    /** @description A display name, 1 to 120 characters. */
+                    name: string;
+                    /**
+                     * @description The JavaScript module, at most 64 KiB, with a default export that
+                     *     takes the input and `ctx`.
+                     */
+                    source: string;
+                    /**
+                     * @description The entities to run for: IDs of the hook point's target kind, or
+                     *     `["*"]` for every entity. `["*"]` when left out. A hook point without
+                     *     a target kind only accepts `*`. A sync hook point runs one script per
+                     *     entity, so a second one on the same entity is a conflict.
+                     */
+                    targets?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Script"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.hooks.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptsHookList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.targets.list": {
+        parameters: {
+            query: {
+                kind: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptsTargetList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Script"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Turns the script on or off. */
+                    enabled?: boolean | null;
+                    /** @description A new display name, 1 to 120 characters. */
+                    name?: string | null;
+                    /** @description A new source, checked like on create. */
+                    source?: string | null;
+                    /** @description New targets, replacing the old ones; see `scripts.create`. */
+                    targets?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Script"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.runs.list": {
+        parameters: {
+            query?: {
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptRunList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.runs.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+                run_id: components["schemas"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

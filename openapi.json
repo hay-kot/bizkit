@@ -174,6 +174,14 @@
         ],
         "type": "object"
       },
+      "HookKindName": {
+        "description": "When a hook point runs.",
+        "enum": [
+          "sync",
+          "async"
+        ],
+        "type": "string"
+      },
       "Invite": {
         "description": "An invite, without its token.",
         "properties": {
@@ -426,6 +434,14 @@
         ],
         "description": "A workspace with the calling user's role in it."
       },
+      "OnFailureName": {
+        "description": "What a failed sync run means for the request.",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "type": "string"
+      },
       "Project": {
         "description": "A project.",
         "properties": {
@@ -481,6 +497,439 @@
           "member"
         ],
         "type": "string"
+      },
+      "RunId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "RunStatus": {
+        "description": "How a script run ended. The names match the stored `script_runs.status`.",
+        "enum": [
+          "ok",
+          "error",
+          "timeout",
+          "invalid_output",
+          "busy"
+        ],
+        "type": "string"
+      },
+      "Script": {
+        "description": "A script as the API shows it.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was created."
+          },
+          "enabled": {
+            "description": "Whether the script runs. A disabled script keeps its place on a sync\nhook point, so enabling it again can't clash with a newer script.",
+            "type": "boolean"
+          },
+          "hook": {
+            "description": "The hook point it runs on, such as `forms.submission_created`. Fixed\nafter create.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ScriptId",
+            "description": "The script ID."
+          },
+          "name": {
+            "description": "A display name.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The JavaScript module. Its default export runs.",
+            "type": "string"
+          },
+          "targets": {
+            "description": "The entities it runs for: IDs of the hook point's target kind, or\n`*` for every entity.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it last changed."
+          }
+        },
+        "required": [
+          "id",
+          "hook",
+          "name",
+          "source",
+          "enabled",
+          "targets",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ScriptId": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "ScriptList": {
+        "description": "The scripts of a project.",
+        "properties": {
+          "items": {
+            "description": "By name, without their sources.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ScriptRun": {
+        "description": "One run with everything it recorded. Secret values in the error, the\nlogs and the output are replaced by `[secret:NAME]`.",
+        "properties": {
+          "attempt": {
+            "description": "Which attempt of the job this was, for runs caused by an event.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cause": {
+            "$ref": "#/components/schemas/ScriptRunCause",
+            "description": "What started it."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was recorded."
+          },
+          "duration_ms": {
+            "description": "How long it took, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run ID."
+          },
+          "logs": {
+            "description": "What the script logged, at most 50 lines.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "output": {
+            "description": "The value the script returned. Absent when it returned nothing or\nfailed."
+          },
+          "script_id": {
+            "$ref": "#/components/schemas/ScriptId",
+            "description": "The script."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus",
+            "description": "How it ended."
+          }
+        },
+        "required": [
+          "id",
+          "script_id",
+          "cause",
+          "status",
+          "duration_ms",
+          "logs",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ScriptRunCause": {
+        "description": "What started a run.",
+        "enum": [
+          "sync",
+          "event",
+          "test"
+        ],
+        "type": "string"
+      },
+      "ScriptRunList": {
+        "description": "The runs of one script.",
+        "properties": {
+          "items": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptRunSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ScriptRunSummary": {
+        "description": "A run in a list: how it went, without its logs and output.",
+        "properties": {
+          "attempt": {
+            "description": "Which attempt of the job this was, for runs caused by an event.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cause": {
+            "$ref": "#/components/schemas/ScriptRunCause",
+            "description": "What started it."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was recorded."
+          },
+          "duration_ms": {
+            "description": "How long it took, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why it failed, with secrets replaced by `[secret:NAME]`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run ID."
+          },
+          "script_id": {
+            "$ref": "#/components/schemas/ScriptId",
+            "description": "The script."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus",
+            "description": "How it ended."
+          }
+        },
+        "required": [
+          "id",
+          "script_id",
+          "cause",
+          "status",
+          "duration_ms",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ScriptSummary": {
+        "description": "A script in a list: everything but the source.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was created."
+          },
+          "enabled": {
+            "description": "Whether the script runs.",
+            "type": "boolean"
+          },
+          "hook": {
+            "description": "The hook point it runs on.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ScriptId",
+            "description": "The script ID."
+          },
+          "name": {
+            "description": "A display name.",
+            "type": "string"
+          },
+          "targets": {
+            "description": "The entities it runs for, or `*` for every entity.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it last changed."
+          }
+        },
+        "required": [
+          "id",
+          "hook",
+          "name",
+          "enabled",
+          "targets",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ScriptsHookCaps": {
+        "description": "What a script on a hook point may use besides `ctx.log`.",
+        "properties": {
+          "fetch": {
+            "description": "`ctx.fetch`: outbound HTTP to public addresses.",
+            "type": "boolean"
+          },
+          "secrets": {
+            "description": "`ctx.secrets`: the project's secrets by name.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "secrets",
+          "fetch"
+        ],
+        "type": "object"
+      },
+      "ScriptsHookInfo": {
+        "description": "A place a script can run.",
+        "properties": {
+          "budget_ms": {
+            "description": "The time budget of a sync script, in milliseconds. Absent on async\npoints.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "caps": {
+            "$ref": "#/components/schemas/ScriptsHookCaps",
+            "description": "What scripts on the point may use."
+          },
+          "id": {
+            "description": "The hook point ID, such as `forms.submission_created`.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HookKindName",
+            "description": "Whether the point runs in the request or as a background job."
+          },
+          "on_failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnFailureName",
+                "description": "What a failed run means. Absent on async points, which retry."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sample": {
+            "description": "An example of the script's input.",
+            "type": "object"
+          },
+          "summary": {
+            "description": "What the point is for, in one line.",
+            "type": "string"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScriptsTargetKind",
+                "description": "The entity kind scripts bind to. Absent when scripts on the point\nare project-wide, which only `*` as the target means."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "summary",
+          "kind",
+          "caps",
+          "sample"
+        ],
+        "type": "object"
+      },
+      "ScriptsHookList": {
+        "description": "The hook points of the server.",
+        "properties": {
+          "items": {
+            "description": "In registration order.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsHookInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ScriptsTargetKind": {
+        "description": "The kind of entity a hook point's scripts bind to.",
+        "properties": {
+          "id": {
+            "description": "The kind ID, such as `forms.form`. Pass it to `scripts.targets.list`.",
+            "type": "string"
+          },
+          "noun": {
+            "description": "What to call one in the UI, such as `form`.",
+            "type": "string"
+          },
+          "plural": {
+            "description": "The plural, such as `forms`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "noun",
+          "plural"
+        ],
+        "type": "object"
+      },
+      "ScriptsTargetList": {
+        "description": "The entities of one target kind in the project.",
+        "properties": {
+          "items": {
+            "description": "By name.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsTargetOption"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ScriptsTargetOption": {
+        "description": "One entity a script can bind to.",
+        "properties": {
+          "id": {
+            "description": "The ID to put in a script's `targets`.",
+            "type": "string"
+          },
+          "label": {
+            "description": "A display name, such as the form's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
       },
       "SecretInfo": {
         "description": "What the API shows of a secret: never the value.",
@@ -3184,6 +3633,1102 @@
         ],
         "x-bizkit-access": "project:write",
         "x-bizkit-module": "core"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts": {
+      "get": {
+        "operationId": "scripts.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "query",
+            "name": "hook",
+            "required": false,
+            "schema": {
+              "description": "Only the scripts on this hook point.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the project's scripts, optionally for one hook point",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      },
+      "post": {
+        "operationId": "scripts.create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "Whether the script runs. On when left out.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "hook": {
+                    "description": "The hook point to run on, from `scripts.hooks.list`. It can't change\nlater.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "A display name, 1 to 120 characters.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "The JavaScript module, at most 64 KiB, with a default export that\ntakes the input and `ctx`.",
+                    "type": "string"
+                  },
+                  "targets": {
+                    "description": "The entities to run for: IDs of the hook point's target kind, or\n`[\"*\"]` for every entity. `[\"*\"]` when left out. A hook point without\na target kind only accepts `*`. A sync hook point runs one script per\nentity, so a second one on the same entity is a conflict.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "hook",
+                  "name",
+                  "source"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a script on a hook point",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "scripts"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/hooks": {
+      "get": {
+        "operationId": "scripts.hooks.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsHookList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the hook points scripts can run on, with their limits and sample input",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/targets": {
+      "get": {
+        "operationId": "scripts.targets.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "The target kind ID, from the `target` of a hook point, such as\n`forms.form`.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsTargetList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the entities of a target kind in the project, for a target picker",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}": {
+      "delete": {
+        "operationId": "scripts.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a script with its targets and recorded runs",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "scripts"
+      },
+      "get": {
+        "operationId": "scripts.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a script with its source and targets",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      },
+      "patch": {
+        "operationId": "scripts.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "Turns the script on or off.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "A new display name, 1 to 120 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "description": "A new source, checked like on create.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "targets": {
+                    "description": "New targets, replacing the old ones; see `scripts.create`.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a script's name, source, targets or whether it runs; its hook point is fixed",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "scripts"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}/runs": {
+      "get": {
+        "operationId": "scripts.runs.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many runs to return, 1 to 100. 50 when left out.",
+              "format": "int32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptRunList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a script's recorded runs, newest first",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}/runs/{run_id}": {
+      "get": {
+        "operationId": "scripts.runs.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RunId",
+              "description": "The run."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get one recorded run with its logs, output and error",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/secrets": {

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO script_targets (workspace_id, project_id, script_id, hook, sync, target_id)\n             VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "a57f446991e5234425b66669030138e460c77e91c6ce135fcb8bf761bc600778"
+}

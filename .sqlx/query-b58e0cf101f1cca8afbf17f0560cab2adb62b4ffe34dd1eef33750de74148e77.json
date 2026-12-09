@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id: RunId\", cause, status, attempt, duration_ms, error,\n                  created_at AS \"created_at: UnixMillis\"\n           FROM script_runs\n           WHERE workspace_id = ? AND project_id = ? AND script_id = ?\n           ORDER BY created_at DESC, id DESC\n           LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: RunId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "cause",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "cause"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "attempt",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "attempt"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "error",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "name": "created_at: UnixMillis",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "b58e0cf101f1cca8afbf17f0560cab2adb62b4ffe34dd1eef33750de74148e77"
+}

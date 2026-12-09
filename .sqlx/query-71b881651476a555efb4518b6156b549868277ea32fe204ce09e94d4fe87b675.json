@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT target_id FROM script_targets\n         WHERE workspace_id = ? AND project_id = ? AND script_id = ?\n         ORDER BY target_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "target_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_targets",
+            "name": "target_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "71b881651476a555efb4518b6156b549868277ea32fe204ce09e94d4fe87b675"
+}

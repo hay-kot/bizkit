@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM script_runs\n         WHERE workspace_id = ? AND script_id = ?\n           AND id NOT IN (SELECT id FROM script_runs WHERE workspace_id = ? AND script_id = ?\n                          ORDER BY created_at DESC, id DESC LIMIT ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "96e43cae66880babcdf3f996b0c4b7ac568e3a0f58a689ab48786688e3c67acb"
+}

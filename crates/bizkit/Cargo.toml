@@ -14,12 +14,13 @@ publish.workspace = true
 
 [features]
 # Fakes and test constructors in core. Release builds leave it off.
-test-hooks = ["bizkit-core/test-hooks"]
+test-hooks = ["bizkit-core/test-hooks", "bizkit-scripts/test-hooks"]
 
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
 bizkit-core.workspace = true
+bizkit-scripts = { path = "../bizkit-scripts" }
 bizkit-web = { path = "../bizkit-web" }
 clap.workspace = true
 serde_json.workspace = true

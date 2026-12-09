@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE scripts\n         SET name = COALESCE(?, name), source = COALESCE(?, source),\n             enabled = COALESCE(?, enabled), updated_at = ?\n         WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "f6827c9dff85614be3c52d0661063c807ad99d2b575bf204ba5f15f906bc8047"
+}

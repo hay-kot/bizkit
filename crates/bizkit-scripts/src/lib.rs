@@ -1,10 +1,17 @@
-//! The bizkit scripts module. This part is the sandbox engine: it runs one
-//! user script in QuickJS and reports how it ended. Storage, operations and
-//! hook points come later.
+//! The bizkit scripts module: user scripts that run on hook points other
+//! modules declare, in a QuickJS sandbox. It stores scripts and their runs,
+//! exposes them as operations and provides core's hook runner.
 
+mod domain;
+mod module;
+mod ops;
 mod redact;
+mod runner;
 mod sandbox;
+mod store;
 
+pub use crate::domain::{RunId, ScriptId};
+pub use crate::module::ScriptsModule;
 pub use crate::sandbox::{
     ASYNC_BUDGET, ASYNC_HARD, FETCH_TIMEOUT, MAX_ASYNC_INPUT_BYTES, MAX_ERROR_CHARS, MAX_FETCHES,
     MAX_LOG_CHARS, MAX_LOG_LINES, MAX_OUTPUT_BYTES, MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES,
