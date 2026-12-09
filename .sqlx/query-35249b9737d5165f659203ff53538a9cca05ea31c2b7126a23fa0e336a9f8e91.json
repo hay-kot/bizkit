@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: the ingest key is the only key; the workspace is read from the row\n           SELECT workspace_id AS \"workspace_id: WorkspaceId\",\n                  project_id AS \"project_id: ProjectId\", id AS \"id: FeedId\"\n           FROM feeds WHERE public_key = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "workspace_id: WorkspaceId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "project_id: ProjectId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "name": "id: FeedId",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "35249b9737d5165f659203ff53538a9cca05ea31c2b7126a23fa0e336a9f8e91"
+}

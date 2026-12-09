@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(body["version"], env!("CARGO_PKG_VERSION"), "meta version");
         assert_eq!(
             body["modules"],
-            serde_json::json!(["forms", "scripts"]),
+            serde_json::json!(["feeds", "forms", "scripts"]),
             "the compiled-in modules"
         );
         let missing = get(&format!("http://{addr}"), "/api/v1/nope").await.unwrap();

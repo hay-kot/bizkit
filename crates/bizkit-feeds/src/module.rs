@@ -1,0 +1,72 @@
+//! The module definition.
+
+use bizkit_core::{Module, ModuleContext};
+use sqlx::migrate::Migrator;
+use utoipa::OpenApi as _;
+
+use crate::public::{self, IngestDocs};
+use crate::resolve::ByPublicKey;
+use crate::{TABLES, ops};
+
+/// Feeds: webhook endpoints that verify deliveries, store them as ordered
+/// events and serve them to token holders.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FeedsModule;
+
+impl FeedsModule {
+    /// The module.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl Module for FeedsModule {
+    fn name(&self) -> &'static str {
+        "feeds"
+    }
+
+    fn describe(&self) -> &'static str {
+        "Collect webhook deliveries into feeds that agents and scripts read; off, ingest URLs answer 404"
+    }
+
+    fn migrations(&self) -> Option<Migrator> {
+        Some(sqlx::migrate!())
+    }
+
+    fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
+        cx.tenant_tables(&TABLES)?;
+        ops::register(cx)?;
+        cx.public_routes("/in", public::router(), ByPublicKey, IngestDocs::openapi())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use bizkit_core::db::tenancy_lint::assert_tenancy;
+
+    use crate::TABLES;
+
+    #[test]
+    fn queries_on_feeds_tables_filter_on_workspace_id() {
+        let report = assert_tenancy(Path::new(env!("CARGO_MANIFEST_DIR")), &TABLES);
+        assert!(report.checked >= 9, "the lint saw {} queries", report.checked);
+        let reasons: Vec<_> = report.exceptions.iter().map(|found| found.detail.as_str()).collect();
+        assert_eq!(reasons.len(), 2, "only the two key lookups are unscoped: {reasons:?}");
+    }
+
+    #[test]
+    fn domain_code_does_not_use_sqlx_or_axum() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/domain");
+        let mut files = vec![dir.with_extension("rs")];
+        files.extend(std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()));
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for banned in ["sqlx", "axum"] {
+                assert!(!text.contains(banned), "{} mentions {banned}", file.display());
+            }
+        }
+    }
+}

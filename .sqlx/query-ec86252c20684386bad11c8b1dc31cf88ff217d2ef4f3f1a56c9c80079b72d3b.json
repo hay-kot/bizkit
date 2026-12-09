@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: the alias route knows only the feed; the access check runs on the workspace this finds\n           SELECT workspace_id AS \"workspace_id: WorkspaceId\",\n                  project_id AS \"project_id: ProjectId\"\n           FROM feeds WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "workspace_id: WorkspaceId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "project_id: ProjectId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ec86252c20684386bad11c8b1dc31cf88ff217d2ef4f3f1a56c9c80079b72d3b"
+}

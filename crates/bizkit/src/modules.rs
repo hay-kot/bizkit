@@ -4,7 +4,11 @@ use bizkit_core::Module;
 
 /// The modules this binary serves. Each feature crate adds one line.
 pub(crate) fn modules() -> Vec<Box<dyn Module>> {
-    vec![Box::new(bizkit_forms::FormsModule::new()), Box::new(bizkit_scripts::ScriptsModule::new())]
+    vec![
+        Box::new(bizkit_feeds::FeedsModule::new()),
+        Box::new(bizkit_forms::FormsModule::new()),
+        Box::new(bizkit_scripts::ScriptsModule::new()),
+    ]
 }
 
 #[cfg(test)]

@@ -368,6 +368,7 @@ dependencies = [
  "assert_cmd",
  "axum",
  "bizkit-core",
+ "bizkit-feeds",
  "bizkit-forms",
  "bizkit-scripts",
  "bizkit-web",
@@ -417,6 +418,27 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "url",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "bizkit-feeds"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "bizkit-core",
+ "futures",
+ "hex",
+ "hmac 0.13.0",
+ "http",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "tracing",
  "utoipa",
  "uuid",
 ]
@@ -479,13 +501,17 @@ dependencies = [
  "async-trait",
  "axum-test",
  "bizkit-core",
+ "bizkit-feeds",
  "bizkit-forms",
  "bizkit-scripts",
  "futures",
+ "hex",
+ "hmac 0.13.0",
  "http",
  "jsonschema",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx",
  "tempfile",
  "tokio",

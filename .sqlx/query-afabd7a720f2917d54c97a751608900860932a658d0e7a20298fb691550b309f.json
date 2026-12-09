@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MIN(seq) AS \"oldest: i64\" FROM feed_events\n           WHERE workspace_id = ? AND project_id = ? AND feed_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "oldest: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "afabd7a720f2917d54c97a751608900860932a658d0e7a20298fb691550b309f"
+}

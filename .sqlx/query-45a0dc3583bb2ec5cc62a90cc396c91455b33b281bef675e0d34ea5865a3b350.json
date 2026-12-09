@@ -1,0 +1,146 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT seq, id AS \"id: EventId\", received_at AS \"received_at: UnixMillis\", origin,\n                  method, query, headers AS \"headers: Json<Vec<(String, String)>>\",\n                  content_type, body, provider_event_id, verified_by\n           FROM feed_events\n           WHERE workspace_id = ? AND project_id = ? AND feed_id = ? AND seq > ?\n           ORDER BY seq LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "seq",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "name": "id: EventId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "received_at: UnixMillis",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "received_at"
+          }
+        }
+      },
+      {
+        "name": "origin",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "name": "method",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "name": "query",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "query"
+          }
+        }
+      },
+      {
+        "name": "headers: Json<Vec<(String, String)>>",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "headers"
+          }
+        }
+      },
+      {
+        "name": "content_type",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 8,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "provider_event_id",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "provider_event_id"
+          }
+        }
+      },
+      {
+        "name": "verified_by",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feed_events",
+            "name": "verified_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "45a0dc3583bb2ec5cc62a90cc396c91455b33b281bef675e0d34ea5865a3b350"
+}
