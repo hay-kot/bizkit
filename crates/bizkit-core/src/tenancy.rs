@@ -12,7 +12,7 @@ pub(crate) mod workspaces;
 
 #[cfg(feature = "test-hooks")]
 pub(crate) use self::invites::new_token as new_invite_token;
-pub use self::secrets::{ProjectSecrets, SecretValue};
+pub use self::secrets::{OpenedSecrets, ProjectSecrets, SecretValue};
 
 use crate::module::ModuleContext;
 

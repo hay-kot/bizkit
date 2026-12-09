@@ -32,7 +32,7 @@ pub use crate::config::Config;
 pub use crate::core_module::Meta;
 pub use crate::error::ApiError;
 pub use crate::module::{Module, ModuleContext, PublicOwner, PublicResolver, PublicTarget};
-pub use crate::tenancy::{ProjectSecrets, SecretValue};
+pub use crate::tenancy::{OpenedSecrets, ProjectSecrets, SecretValue};
 
 #[cfg(test)]
 mod testing;

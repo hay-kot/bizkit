@@ -10,6 +10,15 @@ use crate::db::{Db, ProjectScope};
 use crate::secrets::Secrets;
 use crate::time::UnixMillis;
 
+/// What [`ProjectSecrets::open_all`] found.
+#[derive(Debug, Default)]
+pub struct OpenedSecrets {
+    /// The secrets that opened, by name.
+    pub values: BTreeMap<String, SecretValue>,
+    /// The names of the secrets that did not open.
+    pub unreadable: Vec<String>,
+}
+
 /// A project's secrets. Get it from [`crate::Platform::secrets`].
 #[derive(Debug, Clone)]
 pub struct ProjectSecrets {
@@ -57,6 +66,31 @@ impl ProjectSecrets {
                 Ok((name, value))
             })
             .collect()
+    }
+
+    /// Every secret of the project that opens, plus the names of the ones
+    /// that don't. A secret sealed under another key must not stop scripts
+    /// that never read it, so this keeps going where [`ProjectSecrets::get_all`]
+    /// fails.
+    ///
+    /// # Errors
+    ///
+    /// When the database fails.
+    pub async fn open_all(&self, scope: &ProjectScope) -> anyhow::Result<OpenedSecrets> {
+        let rows = store::all_sealed(&self.db, scope).await?;
+        let mut opened = OpenedSecrets::default();
+        for (name, sealed) in rows {
+            match self.open(scope, &name, &sealed) {
+                Ok(value) => {
+                    opened.values.insert(name, value);
+                }
+                Err(err) => {
+                    tracing::warn!(secret = %name, "a project secret does not open: {err:#}");
+                    opened.unreadable.push(name);
+                }
+            }
+        }
+        Ok(opened)
     }
 
     fn open(&self, scope: &ProjectScope, name: &str, sealed: &[u8]) -> anyhow::Result<SecretValue> {

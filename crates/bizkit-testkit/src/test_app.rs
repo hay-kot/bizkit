@@ -8,6 +8,7 @@ use std::sync::Arc;
 use axum_test::TestServer;
 use bizkit_core::auth::fake_issuer::{FakeIssuer, MOUNT_PATH};
 use bizkit_core::config::GoogleConfig;
+use bizkit_core::egress::HttpClient;
 use bizkit_core::jobs::RunStats;
 use bizkit_core::secrets::SecretKey;
 use bizkit_core::time::{Clock, FakeClock, UnixMillis};
@@ -43,6 +44,7 @@ pub struct TestApp {
 pub struct TestAppBuilder {
     config: Config,
     modules: Vec<Box<dyn Module>>,
+    http: Option<Arc<dyn HttpClient>>,
 }
 
 impl TestAppBuilder {
@@ -57,6 +59,13 @@ impl TestAppBuilder {
     #[must_use]
     pub fn module(mut self, module: impl Module) -> Self {
         self.modules.push(Box::new(module));
+        self
+    }
+
+    /// Sets the client scripts fetch through, such as a `RecordingHttp`.
+    #[must_use]
+    pub fn http(mut self, http: Arc<dyn HttpClient>) -> Self {
+        self.http = Some(http);
         self
     }
 
@@ -98,6 +107,7 @@ impl TestAppBuilder {
             google_client_secret: Some("test-secret".to_owned()),
             oidc_http: Some(issuer.http_client()),
             fake_issuer: Some(issuer.clone()),
+            http: self.http,
             ..AppOptions::default()
         };
         let app = App::build(config, self.modules, options)
@@ -135,7 +145,7 @@ impl TestApp {
         };
         let mut config = Config { public_url: Some(public_url), ..Config::default() };
         config.auth.google = Some(google);
-        TestAppBuilder { config, modules: Vec::new() }
+        TestAppBuilder { config, modules: Vec::new(), http: None }
     }
 
     /// The platform, for reading the database and config.

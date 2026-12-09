@@ -10,7 +10,7 @@ mod store;
 use crate::module::ModuleContext;
 
 pub use self::domain::SecretValue;
-pub use self::service::ProjectSecrets;
+pub use self::service::{OpenedSecrets, ProjectSecrets};
 
 pub(crate) fn register(cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
     cx.op(ops::SecretsList)?;
