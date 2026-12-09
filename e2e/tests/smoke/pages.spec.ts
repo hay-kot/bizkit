@@ -249,13 +249,49 @@ test.describe('forms, as an admin', () => {
     await expect(page.getByRole('complementary', { name: 'Submission details' })).toBeVisible()
     await expectCleanPage(page, errors)
 
-    for (const tab of ['Embed', 'Settings', 'Scripts']) {
+    for (const tab of ['Fields', 'Embed', 'Settings', 'Scripts']) {
       await page.getByRole('tab', { name: tab }).click()
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
       if (tab === 'Scripts') await expect(page.getByRole('heading', { name: 'No scripts for this form' })).toBeVisible()
       await expectCleanPage(page, errors)
     }
+  })
+})
+
+test.describe('forms fields, settings and spam, as an admin', () => {
+  test.use({ persona: 'team' })
+
+  test('the fields builder, both bot modes and the spam view are clean', async ({ page, world, baseURL }) => {
+    const errors = trackPageErrors(page)
+    const form = await createForm(page.request, world, {
+      name: 'Typed',
+      fields: [
+        { name: 'topic', kind: 'choice', options: ['Sales', 'Support'], multiple: true },
+      ],
+    })
+    await postSubmission(baseURL!, form.public_key, { topic: 'Sales', _gotcha: 'x' })
+    const at = `/w/${world.workspace.id}/p/${world.project.id}/forms/${form.id}`
+
+    await page.goto(`${at}?tab=fields`)
+    await expect(page.getByRole('group', { name: 'Field 1' })).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    await page.goto(`${at}?tab=settings`)
+    await expect(page.getByRole('radio', { name: /Honeypot/ })).toBeChecked()
+    await expectCleanPage(page, errors)
+    await page.getByRole('radio', { name: /Challenge/ }).check()
+    await expect(page.getByLabel('minimum fill time (seconds)')).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    await page.goto(at)
+    await page.getByRole('tab', { name: /^Spam/ }).click()
+    const row = page.getByRole('row', { name: /honeypot/ })
+    await expect(row).toBeVisible()
+    await expectCleanPage(page, errors)
+    await row.getByRole('button').click()
+    await expect(page.getByRole('button', { name: 'Not spam' })).toBeVisible()
+    await expectCleanPage(page, errors)
   })
 })
 

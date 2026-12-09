@@ -22,6 +22,10 @@ export async function expectCleanPage(page: Page, errors: Error[], { exclude = [
     // Popovers placed from script (Select, TimeRangePicker) move on the
     // resize event's next render, so measure after two frames.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    // Axe takes the colour behind text that sits below the fold as the page's default white, so a long page is
+    // measured in a viewport as tall as the page.
+    const height = await page.evaluate(() => Math.max(900, document.documentElement.scrollHeight))
+    if (height > 900) await page.setViewportSize({ width, height })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0)
     const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

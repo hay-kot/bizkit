@@ -120,11 +120,12 @@ test('a post that fills the honeypot is stored as spam and does not notify', asy
   await Promise.all([guest.waitForNavigation(), guest.getByRole('button', { name: 'Send' }).click()])
 
   await page.getByRole('tab', { name: 'Submissions' }).click()
+  await page.getByRole('tab', { name: /^Spam/ }).click()
   const row = page.getByRole('row', { name: new RegExp(`Buy now ${namespace}`) })
   await expect(async () => {
     await page.getByRole('button', { name: 'Refresh submissions' }).click()
     await expect(row).toBeVisible({ timeout: 1000 })
   }).toPass()
-  await expect(row.getByText('spam')).toBeVisible()
+  await expect(row.getByText('honeypot')).toBeVisible()
   expect(await sinkRequests(baseURL!, namespace)).toHaveLength(0)
 })
