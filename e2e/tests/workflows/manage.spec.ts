@@ -87,7 +87,7 @@ test('an admin renames and deletes a workspace', async ({ page, world }) => {
 test.describe('as a member', () => {
   test.use({ as: 'member' })
 
-  test('does not see settings in the bar, and cannot open them', async ({ page, world }) => {
+  test('does not see settings in the sidebar, and cannot open them', async ({ page, world }) => {
     await page.goto(`/w/${world.workspace.id}/projects`)
     await expect(page.getByRole('link', { name: 'Projects', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0)
