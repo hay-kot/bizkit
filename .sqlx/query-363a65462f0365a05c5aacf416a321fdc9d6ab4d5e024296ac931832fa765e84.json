@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE scripts SET tests = ?, updated_at = ?\n         WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "363a65462f0365a05c5aacf416a321fdc9d6ab4d5e024296ac931832fa765e84"
+}

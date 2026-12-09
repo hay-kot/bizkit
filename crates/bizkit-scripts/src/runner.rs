@@ -7,7 +7,9 @@ mod job;
 mod record;
 mod secrets;
 mod sensitive;
+mod stub_http;
 mod sync;
+mod testing;
 
 use std::sync::{Arc, OnceLock};
 

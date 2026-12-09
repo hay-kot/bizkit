@@ -66,6 +66,73 @@
         ],
         "type": "string"
       },
+      "CaseOutcome": {
+        "description": "How a case ended.",
+        "enum": [
+          "pass",
+          "fail",
+          "error"
+        ],
+        "type": "string"
+      },
+      "CaseResult": {
+        "description": "The result of one case.",
+        "properties": {
+          "duration_ms": {
+            "description": "How long the run took, in milliseconds.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the run failed. Set on `error`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetch_calls": {
+            "description": "The `ctx.fetch` calls, in order.",
+            "items": {
+              "$ref": "#/components/schemas/FetchCall"
+            },
+            "type": "array"
+          },
+          "logs": {
+            "description": "What the script logged.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The case name.",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CaseOutcome",
+            "description": "How it ended."
+          },
+          "output": {
+            "description": "What the script returned. Absent when it returned nothing or failed."
+          },
+          "reason": {
+            "description": "Which expectation the result missed. Set on `fail`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "outcome",
+          "logs",
+          "fetch_calls",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "Challenge": {
         "description": "An ALTCHA v1 challenge.",
         "properties": {
@@ -388,6 +455,45 @@
         ],
         "type": "object"
       },
+      "Expect": {
+        "description": "What a case needs of the script's return value.",
+        "oneOf": [
+          {
+            "description": "The run only has to end without an error. Use it on points that\nignore the return value.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "any"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The return value must equal `output`, compared as JSON. A script\nthat returns nothing returns `null`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "output"
+                ],
+                "type": "string"
+              },
+              "output": {
+                "description": "The expected return value."
+              }
+            },
+            "required": [
+              "output",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Feature": {
         "description": "One compiled-in module and whether the workspace has it on.",
         "properties": {
@@ -693,6 +799,60 @@
           "feed_id",
           "source_kind",
           "source_id"
+        ],
+        "type": "object"
+      },
+      "FetchCall": {
+        "description": "A `ctx.fetch` call of a case. It was recorded and answered by the case's\ncanned reply, never sent.",
+        "properties": {
+          "body": {
+            "description": "The request body, cut at 8 KiB.",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The request headers. Secrets show as `<NAME>`.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "method": {
+            "description": "The HTTP method.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The full URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "url",
+          "headers",
+          "body"
+        ],
+        "type": "object"
+      },
+      "FetchReply": {
+        "additionalProperties": false,
+        "description": "The answer every `ctx.fetch` call of a case gets. Nothing is sent.",
+        "properties": {
+          "body": {
+            "description": "The response body, at most 64 KiB.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status, 100 to 599.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       },
@@ -2291,6 +2451,83 @@
           "spam"
         ],
         "type": "string"
+      },
+      "TestCase": {
+        "additionalProperties": false,
+        "description": "One saved test of a script.",
+        "properties": {
+          "expect": {
+            "$ref": "#/components/schemas/Expect",
+            "description": "What the return value must be. `any` when left out."
+          },
+          "fetch_reply": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FetchReply",
+                "description": "The answer to `ctx.fetch`. `200` with an empty body when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input": {
+            "description": "The script's first argument. The hook point's `sample` shows the\nshape."
+          },
+          "logs_contain": {
+            "description": "Text that at least one log line must contain.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "A name, 1 to 120 characters, unique in the script.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "input"
+        ],
+        "type": "object"
+      },
+      "TestCaseList": {
+        "description": "The saved test cases of one script.",
+        "properties": {
+          "items": {
+            "description": "In the order they run.",
+            "items": {
+              "$ref": "#/components/schemas/TestCase"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "TestRun": {
+        "description": "The results of a test run.",
+        "properties": {
+          "hook": {
+            "description": "The hook point the cases ran on.",
+            "type": "string"
+          },
+          "results": {
+            "description": "One result per case, in order.",
+            "items": {
+              "$ref": "#/components/schemas/CaseResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hook",
+          "results"
+        ],
+        "type": "object"
       },
       "TestVerifyResult": {
         "description": "What the verifier made of the pasted request.",
@@ -8611,6 +8848,155 @@
         "x-bizkit-module": "scripts"
       }
     },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/test": {
+      "post": {
+        "operationId": "scripts.test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cases": {
+                    "description": "The cases to run, saved or not. The script's saved cases when left\nout. Required without `script_id`.",
+                    "items": {
+                      "$ref": "#/components/schemas/TestCase"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "hook": {
+                    "description": "The hook point to run on. Required without `script_id`; with it, it\nmust be the script's.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "script_id": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/ScriptId",
+                        "description": "A saved script. Its hook point, source and saved cases are the\ndefaults for the fields below."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "description": "The source to run, saved or not, with the same limits as on create.\nRequired without `script_id`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run test cases against saved or unsaved script source, with fetch stubbed and secrets as placeholders; nothing is sent or recorded",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "scripts"
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}": {
       "delete": {
         "operationId": "scripts.delete",
@@ -9204,6 +9590,247 @@
           "scripts"
         ],
         "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}/tests": {
+      "get": {
+        "operationId": "scripts.tests.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the saved test cases of a script",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:read",
+        "x-bizkit-module": "scripts"
+      },
+      "put": {
+        "operationId": "scripts.tests.put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScriptId",
+              "description": "The script."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cases": {
+                    "description": "The whole list of cases, at most 20 and 256 KiB. It replaces the\nsaved list.",
+                    "items": {
+                      "$ref": "#/components/schemas/TestCase"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "cases"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the saved test cases of a script",
+        "tags": [
+          "scripts"
+        ],
+        "x-bizkit-access": "project:write",
         "x-bizkit-module": "scripts"
       }
     },

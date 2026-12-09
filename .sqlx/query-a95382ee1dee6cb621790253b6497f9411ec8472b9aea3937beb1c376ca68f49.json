@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT tests FROM scripts WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "tests",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scripts",
+            "name": "tests"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a95382ee1dee6cb621790253b6497f9411ec8472b9aea3937beb1c376ca68f49"
+}

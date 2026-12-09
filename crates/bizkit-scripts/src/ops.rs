@@ -5,6 +5,7 @@ mod check;
 mod hooks;
 mod runs;
 mod scripts;
+mod tests;
 
 use bizkit_core::ModuleContext;
 
@@ -18,5 +19,8 @@ pub(crate) fn register(cx: &mut ModuleContext<'_>, runner: &ScriptsRunner) -> an
     cx.op(scripts::ScriptsUpdate(runner.clone()))?;
     cx.op(scripts::ScriptsDelete)?;
     cx.op(runs::RunsList)?;
-    cx.op(runs::RunsGet)
+    cx.op(runs::RunsGet)?;
+    cx.op(tests::TestsList)?;
+    cx.op(tests::TestsPut)?;
+    cx.op(tests::ScriptsTest(runner.clone()))
 }

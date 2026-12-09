@@ -1,0 +1,77 @@
+---
+source: crates/bizkit-testkit/tests/script_tests.rs
+expression: run.body
+---
+{
+  "hook": "stest.check",
+  "results": [
+    {
+      "duration_ms": "[ms]",
+      "error": null,
+      "fetch_calls": [],
+      "logs": [
+        "saw 1"
+      ],
+      "name": "passes",
+      "outcome": "pass",
+      "output": {
+        "ok": true
+      },
+      "reason": null
+    },
+    {
+      "duration_ms": "[ms]",
+      "error": null,
+      "fetch_calls": [],
+      "logs": [
+        "saw 1"
+      ],
+      "name": "fails",
+      "outcome": "fail",
+      "output": {
+        "ok": true
+      },
+      "reason": "expected the output {\"ok\":false}, got {\"ok\":true}"
+    },
+    {
+      "duration_ms": "[ms]",
+      "error": "Error: boom\n    at default (script:3:42)\n",
+      "fetch_calls": [],
+      "logs": [
+        "saw 3"
+      ],
+      "name": "throws",
+      "outcome": "error",
+      "output": null,
+      "reason": null
+    },
+    {
+      "duration_ms": "[ms]",
+      "error": "the result needs an ok field",
+      "fetch_calls": [],
+      "logs": [
+        "saw 4"
+      ],
+      "name": "bad shape",
+      "outcome": "error",
+      "output": {
+        "nope": 1
+      },
+      "reason": null
+    },
+    {
+      "duration_ms": "[ms]",
+      "error": null,
+      "fetch_calls": [],
+      "logs": [
+        "saw 1"
+      ],
+      "name": "log misses",
+      "outcome": "fail",
+      "output": {
+        "ok": true
+      },
+      "reason": "no log line contains \"absent\""
+    }
+  ]
+}

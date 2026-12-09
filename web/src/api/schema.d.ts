@@ -601,6 +601,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run test cases against saved or unsaved script source, with fetch stubbed and secrets as placeholders; nothing is sent or recorded */
+        post: operations["scripts.test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}": {
         parameters: {
             query?: never;
@@ -647,6 +664,24 @@ export interface paths {
         /** Get one recorded run with its logs, output and error */
         get: operations["scripts.runs.get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the saved test cases of a script */
+        get: operations["scripts.tests.list"];
+        /** Replace the saved test cases of a script */
+        put: operations["scripts.tests.put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -857,6 +892,33 @@ export interface components {
          * @enum {string}
          */
         BotCheck: "honeypot" | "challenge";
+        /**
+         * @description How a case ended.
+         * @enum {string}
+         */
+        CaseOutcome: "pass" | "fail" | "error";
+        /** @description The result of one case. */
+        CaseResult: {
+            /**
+             * Format: int64
+             * @description How long the run took, in milliseconds.
+             */
+            duration_ms: number;
+            /** @description Why the run failed. Set on `error`. */
+            error?: string | null;
+            /** @description The `ctx.fetch` calls, in order. */
+            fetch_calls: components["schemas"]["FetchCall"][];
+            /** @description What the script logged. */
+            logs: string[];
+            /** @description The case name. */
+            name: string;
+            /** @description How it ended. */
+            outcome: components["schemas"]["CaseOutcome"];
+            /** @description What the script returned. Absent when it returned nothing or failed. */
+            output?: unknown;
+            /** @description Which expectation the result missed. Set on `fail`. */
+            reason?: string | null;
+        };
         /** @description An ALTCHA v1 challenge. */
         Challenge: {
             /** @description Always `SHA-256`. */
@@ -1015,6 +1077,16 @@ export interface components {
              */
             oldest_seq?: number | null;
         };
+        /** @description What a case needs of the script's return value. */
+        Expect: {
+            /** @enum {string} */
+            kind: "any";
+        } | {
+            /** @enum {string} */
+            kind: "output";
+            /** @description The expected return value. */
+            output: unknown;
+        };
         /** @description One compiled-in module and whether the workspace has it on. */
         Feature: {
             /** @description What the module provides. */
@@ -1147,6 +1219,32 @@ export interface components {
             source_id: string;
             /** @description The source's kind, such as `forms.form`. */
             source_kind: string;
+        };
+        /**
+         * @description A `ctx.fetch` call of a case. It was recorded and answered by the case's
+         *     canned reply, never sent.
+         */
+        FetchCall: {
+            /** @description The request body, cut at 8 KiB. */
+            body: string;
+            /** @description The request headers. Secrets show as `<NAME>`. */
+            headers: {
+                [key: string]: string;
+            };
+            /** @description The HTTP method. */
+            method: string;
+            /** @description The full URL. */
+            url: string;
+        };
+        /** @description The answer every `ctx.fetch` call of a case gets. Nothing is sent. */
+        FetchReply: {
+            /** @description The response body, at most 64 KiB. */
+            body?: string;
+            /**
+             * Format: int32
+             * @description The HTTP status, 100 to 599.
+             */
+            status: number;
         };
         /** @description A field a form accepts. */
         FieldDef: {
@@ -1815,6 +1913,33 @@ export interface components {
          * @enum {string}
          */
         SubmissionStatus: "inbox" | "spam";
+        /** @description One saved test of a script. */
+        TestCase: {
+            /** @description What the return value must be. `any` when left out. */
+            expect?: components["schemas"]["Expect"];
+            fetch_reply?: components["schemas"]["FetchReply"] | null;
+            /**
+             * @description The script's first argument. The hook point's `sample` shows the
+             *     shape.
+             */
+            input: unknown;
+            /** @description Text that at least one log line must contain. */
+            logs_contain?: string | null;
+            /** @description A name, 1 to 120 characters, unique in the script. */
+            name: string;
+        };
+        /** @description The saved test cases of one script. */
+        TestCaseList: {
+            /** @description In the order they run. */
+            items: components["schemas"]["TestCase"][];
+        };
+        /** @description The results of a test run. */
+        TestRun: {
+            /** @description The hook point the cases ran on. */
+            hook: string;
+            /** @description One result per case, in order. */
+            results: components["schemas"]["CaseResult"][];
+        };
         /** @description What the verifier made of the pasted request. */
         TestVerifyResult: {
             /** @description True when the verifier would accept the request. */
@@ -5748,6 +5873,95 @@ export interface operations {
             };
         };
     };
+    "scripts.test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The cases to run, saved or not. The script's saved cases when left
+                     *     out. Required without `script_id`.
+                     */
+                    cases?: components["schemas"]["TestCase"][] | null;
+                    /**
+                     * @description The hook point to run on. Required without `script_id`; with it, it
+                     *     must be the script's.
+                     */
+                    hook?: string | null;
+                    script_id?: components["schemas"]["ScriptId"] | null;
+                    /**
+                     * @description The source to run, saved or not, with the same limits as on create.
+                     *     Required without `script_id`.
+                     */
+                    source?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "scripts.get": {
         parameters: {
             query?: never;
@@ -6056,6 +6270,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.tests.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "scripts.tests.put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                script_id: components["schemas"]["ScriptId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The whole list of cases, at most 20 and 256 KiB. It replaces the
+                     *     saved list.
+                     */
+                    cases: components["schemas"]["TestCase"][];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseList"];
                 };
             };
             /** @description Unauthorized */

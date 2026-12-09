@@ -5,12 +5,14 @@
 mod owner_migration_tests;
 mod runs;
 mod scripts;
+mod tests;
 
 pub(crate) use self::runs::{get_run, list_runs, record_run};
 pub(crate) use self::scripts::{
     NewScript, Owner, ScriptPatch, create_script, delete_for_owner, delete_script, enabled_id,
     get_runnable, get_script, list_scripts, sync_script, update_script,
 };
+pub(crate) use self::tests::{get_cases, put_cases};
 
 /// Why a script could not be saved.
 #[derive(Debug)]
