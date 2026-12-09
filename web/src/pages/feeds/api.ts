@@ -6,6 +6,7 @@ export type Feed = Schemas["Feed"];
 export type FeedEvent = Schemas["FeedEvent"];
 export type EventPage = Output<"/api/v1/feeds/{feed_id}/events", "get">;
 export type Verifier = Schemas["Verifier"];
+export type VerifierInput = Schemas["VerifierInput"];
 
 const FEEDS = "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds" as const;
 const FEED = `${FEEDS}/{feed_id}` as const;
@@ -19,7 +20,7 @@ export const feedsApi = {
   create: (
     workspace_id: string,
     project_id: string,
-    body: { name: string; verifier: { kind: "none" } | { preset: "github"; secrets: string[] } },
+    body: { name: string; verifier: VerifierInput },
   ) => call("post", FEEDS, { path: { workspace_id, project_id }, body }),
   update: (
     workspace_id: string,

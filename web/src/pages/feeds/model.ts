@@ -1,23 +1,11 @@
 import type { FeedEvent, Verifier } from "./api";
-
-const PRESET_LABELS: Record<string, string> = {
-  github: "GitHub",
-  shopify: "Shopify",
-  linear: "Linear",
-  sentry: "Sentry",
-  stripe: "Stripe",
-  slack: "Slack",
-  standard_webhooks: "Standard Webhooks",
-  gitlab_token: "GitLab token",
-  gitlab_signing: "GitLab signing",
-  discord: "Discord",
-};
+import { presetInfo } from "./presets";
 
 /** The verifier in a few words for a table: the provider's name, "None", or "HMAC" for a hand-made check. */
 export function verifierLabel(verifier: Verifier): string {
   if (verifier.kind === "none") return "None";
   if (verifier.kind === "script") return "Script";
-  if (verifier.preset) return PRESET_LABELS[verifier.preset] ?? verifier.preset;
+  if (verifier.preset) return presetInfo(verifier.preset)?.label ?? verifier.preset;
   return verifier.kind === "ed25519" ? "Ed25519" : "HMAC";
 }
 

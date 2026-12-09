@@ -339,6 +339,11 @@ test.describe('feeds, as an admin', () => {
     await page.goto(`${list}?new=1`)
     await expect(page.getByRole('dialog', { name: 'New feed' })).toBeVisible()
     await expectCleanPage(page, errors)
+    const dialog = page.getByRole('dialog', { name: 'New feed' })
+    await dialog.getByLabel('Verifier').selectOption({ label: 'Discord' })
+    await dialog.getByRole('button', { name: 'Add another secret' }).click()
+    await expect(dialog.getByLabel('Secret 2', { exact: true })).toBeVisible()
+    await expectCleanPage(page, errors)
   })
 
   test('the feeds list and every tab of a feed are clean', async ({ page, world }) => {

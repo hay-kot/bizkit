@@ -1,6 +1,8 @@
 import { createHmac, randomUUID } from 'node:crypto'
 
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
+import { putSecret } from '../../fixtures/scripts'
+import { stripeSignature } from '../../fixtures/signing'
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
@@ -29,7 +31,7 @@ test('a signed GitHub delivery lands in the feed and reads back with an API toke
   const dialog = page.getByRole('dialog', { name: 'New feed' })
   await dialog.getByLabel('name', { exact: true }).fill('Repo events')
   await expect(dialog.getByLabel('Verifier')).toHaveValue('github')
-  await expect(dialog.getByLabel('Secret')).toHaveValue(SECRET)
+  await expect(dialog.getByLabel('Secret 1', { exact: true })).toHaveValue(SECRET)
   await dialog.getByRole('button', { name: 'Create feed' }).click()
   await expect(page.getByRole('heading', { name: 'Repo events' })).toBeVisible()
   const feedId = page.url().split('/').pop()!
@@ -107,4 +109,45 @@ test('a feed can be renamed, disabled and deleted', async ({ page, world }) => {
   await page.getByRole('button', { name: 'Delete feed' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete feed' }).click()
   await expect(page.getByRole('heading', { name: 'No feeds yet' })).toBeVisible()
+})
+
+test('a Stripe feed made with a secret that does not exist yet takes signed deliveries and refuses the rest', async ({
+  page,
+  world,
+  baseURL,
+}) => {
+  const errors = trackPageErrors(page)
+  const secret = 'whsec_stripe_e2e'
+  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/feeds?new=1`)
+  const dialog = page.getByRole('dialog', { name: 'New feed' })
+  await dialog.getByLabel('name', { exact: true }).fill('Payments')
+  await dialog.getByLabel('Verifier').selectOption({ label: 'Stripe' })
+  await expect(dialog.getByText(/Stripe sends Stripe-Signature/)).toBeVisible()
+  await dialog.getByLabel('Secret 1', { exact: true }).fill('1bad')
+  await expect(dialog.getByRole('alert').first()).toContainText('not a valid secret name')
+  await expect(dialog.getByRole('button', { name: 'Create feed' })).toBeDisabled()
+  await dialog.getByLabel('Secret 1', { exact: true }).fill('STRIPE_WEBHOOK_SECRET')
+  await dialog.getByRole('button', { name: 'Add another secret' }).click()
+  await dialog.getByLabel('Secret 2', { exact: true }).fill('STRIPE_OLD_SECRET')
+  await expectCleanPage(page, errors)
+  await dialog.getByRole('button', { name: 'Remove secret 2' }).click()
+  await dialog.getByRole('button', { name: 'Create feed' }).click()
+  await expect(page.getByRole('heading', { name: 'Payments' })).toBeVisible()
+  await putSecret(page.request, world, 'STRIPE_WEBHOOK_SECRET', secret)
+
+  await page.getByRole('tab', { name: 'Setup' }).click()
+  const shown = (await page.getByLabel('Ingest URL').textContent())!
+  const ingest = `${baseURL}/in/${shown.split('/in/')[1]}`
+  const body = JSON.stringify({ id: 'evt_1', type: 'invoice.paid' })
+  const post = (signature: string) =>
+    fetch(ingest, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': signature }, body })
+  expect((await post(stripeSignature(secret, body))).status).toBe(200)
+  expect((await post(stripeSignature('whsec_other', body))).status).toBe(401)
+
+  await page.getByRole('tab', { name: 'Events' }).click()
+  const row = page.getByRole('table', { name: 'Events' }).getByRole('row', { name: /evt_1/ })
+  await expect(row).toBeVisible()
+  await row.getByRole('button').click()
+  await expect(page.getByRole('complementary', { name: 'Event details' })).toContainText('hmac_template:STRIPE_WEBHOOK_SECRET')
+  await expectCleanPage(page, errors)
 })
