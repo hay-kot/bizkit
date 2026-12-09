@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: retention sweep runs across all workspaces\n           SELECT id AS \"id: FeedId\", retention_days AS \"retention_days!: i64\"\n           FROM feeds WHERE retention_days IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: FeedId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "retention_days!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "feeds",
+            "name": "retention_days"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "2cc9a52b3097be3b98895d61b1c8ca2747566628a385843c503c0836def38f65"
+}

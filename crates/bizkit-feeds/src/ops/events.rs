@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 
 use crate::domain::{EVENTS_DEFAULT_LIMIT, EVENTS_MAX_LIMIT, EventPage, FeedEvent, FeedId};
 use crate::hub::Hub;
-use crate::{retention, store};
+use crate::store;
 
 /// The longest `wait`, in seconds. MCP calls are capped lower by core.
 const MAX_WAIT_SECS: u32 = 25;
@@ -116,12 +116,6 @@ impl Operation for EventsList {
         let db = cx.platform().db().read();
         let scope = cx.project_scope()?;
         let feed = store::get_feed(db, scope, input.feed_id).await?.ok_or(ApiError::NotFound)?;
-        if let Some(cutoff) = retention::expiry_due(&self.hub, &feed, cx.now()) {
-            let mut tx = cx.write().await?;
-            store::prune_by_age(&mut tx, scope, feed.id, cutoff).await?;
-            tx.commit().await?;
-        }
-
         let (after, held, stored) = match input.cursor {
             Some(CursorSource::Stored) => {
                 let holder = cx.principal_key().ok_or(ApiError::Unauthenticated)?;

@@ -25,7 +25,6 @@ use crate::domain::{
 };
 use crate::events::EventReceived;
 use crate::hub::Hub;
-use crate::retention;
 use crate::store::{self, Appended};
 
 /// The public router, nested at `/in`.
@@ -179,9 +178,6 @@ async fn take(
         Appended::Stored(seq) => {
             if let Some(keep) = feed.retention_count {
                 store::prune_by_count(&mut tx, scope, feed.id, seq, keep).await?;
-            }
-            if let Some(cutoff) = retention::expiry_due(&state.hub, &feed, platform.now()) {
-                store::prune_by_age(&mut tx, scope, feed.id, cutoff).await?;
             }
             let published = EventReceived { scope: *scope, feed_id: feed.id, seq };
             platform.bus().publish(&mut tx, &published).await.map_err(ApiError::Internal)?;

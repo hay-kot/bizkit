@@ -1,6 +1,7 @@
 //! The module definition.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bizkit_core::records::RecordCaptured;
 use bizkit_core::{Module, ModuleContext};
@@ -13,6 +14,7 @@ use crate::hub::Hub;
 use crate::mirror::{Mirror, SourceCleanup};
 use crate::public::{self, IngestDocs};
 use crate::resolve::ByPublicKey;
+use crate::retention::AgeRetention;
 use crate::{TABLES, ops};
 
 /// The feature name admins turn on and off per workspace.
@@ -46,6 +48,7 @@ impl Module for FeedsModule {
 
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
         cx.tenant_tables(&TABLES)?;
+        cx.periodic("feeds.retention", Duration::from_mins(10), AgeRetention)?;
         let hub = Arc::new(Hub::default());
         ops::register(cx, &hub)?;
         cx.subscribe::<RecordCaptured, _>(Mirror::new(Arc::clone(&hub)))?;
@@ -79,7 +82,11 @@ mod tests {
         let report = assert_tenancy(Path::new(env!("CARGO_MANIFEST_DIR")), &TABLES);
         assert!(report.checked >= 9, "the lint saw {} queries", report.checked);
         let reasons: Vec<_> = report.exceptions.iter().map(|found| found.detail.as_str()).collect();
-        assert_eq!(reasons.len(), 2, "only the two key lookups are unscoped: {reasons:?}");
+        assert_eq!(
+            reasons.len(),
+            4,
+            "only the two key lookups and the two retention queries are unscoped: {reasons:?}"
+        );
     }
 
     #[test]

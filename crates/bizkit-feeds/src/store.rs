@@ -9,7 +9,8 @@ mod sources;
 
 pub(crate) use self::cursors::{get_cursor, put_cursor};
 pub(crate) use self::events::{
-    Appended, append_event, bounds, list_events, prune_by_age, prune_by_count,
+    Appended, append_event, bounds, delete_events_before, feeds_with_age_retention, list_events,
+    prune_by_count,
 };
 pub(crate) use self::feeds::{
     NewFeed, create_feed, delete_feed, find_by_id, find_by_public_key, find_in_workspace, get_feed,

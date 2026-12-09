@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: retention sweep runs across all workspaces\n         DELETE FROM feed_events WHERE feed_id = ? AND received_at < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "c34a76343d25e6cefa40cd409d4e363ef81b3938a51d65da170d48316e517bca"
+}

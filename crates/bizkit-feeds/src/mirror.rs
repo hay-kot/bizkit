@@ -13,7 +13,6 @@ use futures::future::BoxFuture;
 use crate::domain::{EventId, FeedId, MirroredRecord, NewEvent, SOURCE_VERIFIER};
 use crate::hub::Hub;
 use crate::module::FEATURE;
-use crate::retention;
 use crate::store::{self, Appended};
 
 /// Stores each captured record as an event in every enabled feed of the
@@ -87,9 +86,6 @@ impl Mirror {
         };
         if let Some(keep) = feed.retention_count {
             store::prune_by_count(tx, scope, feed_id, seq, keep).await?;
-        }
-        if let Some(cutoff) = retention::expiry_due(&self.hub, &feed, platform.now()) {
-            store::prune_by_age(tx, scope, feed_id, cutoff).await?;
         }
         Ok(true)
     }

@@ -263,37 +263,48 @@ mod feeds_consume {
     }
 
     #[tokio::test]
-    async fn retention_days_prunes_old_events_on_ingest_and_on_reads() {
+    async fn retention_days_prunes_old_events_when_the_periodic_job_runs() {
         let f = fixture().await;
         let feed = f.create(json!({ "retention_days": 2 })).await;
         f.deliver(&feed, "old").await;
         f.app.clock.advance(DAY);
         f.deliver(&feed, "day one").await;
         f.app.clock.advance(DAY + Duration::from_secs(120));
-        assert_eq!(seqs(&f.events(&feed, "").await), [2], "a read prunes the first");
+        f.app.run_jobs().await;
+        assert_eq!(seqs(&f.events(&feed, "").await), [2], "the job prunes the first");
 
         f.app.clock.advance(Duration::from_secs(120));
         f.deliver(&feed, "fresh").await;
+        f.app.run_jobs().await;
         let page = f.events(&feed, "").await;
-        assert_eq!(seqs(&page), [2, 3], "ingest prunes nothing that is young");
+        assert_eq!(seqs(&page), [2, 3], "nothing young is pruned");
         f.app.clock.advance(2 * DAY + Duration::from_secs(60));
-        f.deliver(&feed, "newest").await;
-        assert_eq!(seqs(&f.events(&feed, "").await), [4], "ingest prunes the rest");
-        assert_eq!(f.events(&feed, "").await["oldest_seq"], 4);
+        f.app.run_jobs().await;
+        assert_eq!(seqs(&f.events(&feed, "").await), Vec::<i64>::new(), "the job prunes the rest");
+        assert_eq!(f.events(&feed, "").await["oldest_seq"], Value::Null);
     }
 
     #[tokio::test]
-    async fn age_pruning_runs_at_most_once_a_minute_per_feed() {
+    async fn age_pruning_leaves_events_alone_until_the_job_runs() {
         let f = fixture().await;
         let feed = f.create(json!({ "retention_days": 1 })).await;
+        let other = f.create(json!({})).await;
         f.deliver(&feed, "old").await;
+        f.deliver(&other, "kept").await;
+        f.app.run_jobs().await;
         f.app.clock.advance(DAY + Duration::from_secs(30));
-        assert_eq!(seqs(&f.events(&feed, "").await), Vec::<i64>::new(), "first read prunes");
+        assert_eq!(seqs(&f.events(&feed, "").await), [1], "ingest and reads do not prune");
         f.deliver(&feed, "new").await;
-        f.app.clock.advance(Duration::from_secs(86_399));
-        assert_eq!(seqs(&f.events(&feed, "").await), [2], "within the minute: left alone");
-        f.app.clock.advance(Duration::from_secs(61));
-        assert_eq!(seqs(&f.events(&feed, "").await), Vec::<i64>::new(), "a minute later");
+        assert_eq!(seqs(&f.events(&feed, "").await), [1, 2], "ingest does not prune");
+
+        f.app.clock.advance(Duration::from_mins(10));
+        f.app.run_jobs().await;
+        assert_eq!(seqs(&f.events(&feed, "").await), [2], "the job prunes the old event");
+        assert_eq!(
+            seqs(&f.events(&other, "").await),
+            [1],
+            "a feed without age retention keeps all"
+        );
     }
 
     #[tokio::test]
@@ -368,6 +379,7 @@ mod feeds_consume {
             f.deliver(&aging, &format!("e{n}")).await;
         }
         f.app.clock.advance(2 * DAY);
+        f.app.run_jobs().await;
         let emptied = f.events(&aging, "").await;
         emptied.expect(StatusCode::OK);
         assert_eq!(emptied["oldest_seq"], Value::Null, "all events pruned");

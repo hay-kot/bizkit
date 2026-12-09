@@ -181,20 +181,30 @@ pub(crate) async fn prune_by_count(
     Ok(done.rows_affected())
 }
 
-/// Deletes the events received before `cutoff`.
-pub(crate) async fn prune_by_age(
+/// The feeds that keep events by age: their ID and how many days.
+pub(crate) async fn feeds_with_age_retention(
     conn: &mut SqliteConnection,
-    scope: &ProjectScope,
+) -> sqlx::Result<Vec<(FeedId, i64)>> {
+    let rows = sqlx::query!(
+        r#"-- unscoped: retention sweep runs across all workspaces
+           SELECT id AS "id: FeedId", retention_days AS "retention_days!: i64"
+           FROM feeds WHERE retention_days IS NOT NULL"#
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row.retention_days)).collect())
+}
+
+/// Deletes the events of one feed received before `cutoff`. Feed IDs are
+/// unique across workspaces, so the feed alone picks the rows.
+pub(crate) async fn delete_events_before(
+    conn: &mut SqliteConnection,
     feed_id: FeedId,
     cutoff: UnixMillis,
 ) -> sqlx::Result<u64> {
-    let workspace_id = scope.workspace_id();
-    let project_id = scope.project_id();
     let done = sqlx::query!(
-        "DELETE FROM feed_events
-         WHERE workspace_id = ? AND project_id = ? AND feed_id = ? AND received_at < ?",
-        workspace_id,
-        project_id,
+        "-- unscoped: retention sweep runs across all workspaces
+         DELETE FROM feed_events WHERE feed_id = ? AND received_at < ?",
         feed_id,
         cutoff
     )
