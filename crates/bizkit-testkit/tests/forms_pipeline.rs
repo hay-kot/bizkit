@@ -108,7 +108,7 @@ mod pipeline {
                     &self.scripts(),
                     &json!({
                         "hook": "forms.pre_validate", "name": "Check",
-                        "source": source, "targets": [form["id"]],
+                        "source": source, "target_kind": "forms.form", "target_id": form["id"],
                     }),
                 )
                 .await;
@@ -302,7 +302,7 @@ mod pipeline {
         let form = f.create(json!({ "name": "Contact", "fields": contact_fields() })).await;
         let script = json!({
             "hook": "forms.submission_created", "name": "Notify",
-            "source": "export default () => null", "targets": [form["id"]],
+            "source": "export default () => null", "target_kind": "forms.form", "target_id": form["id"],
         });
         f.admin.client.post(&f.scripts(), &script).await.expect(StatusCode::CREATED);
 
@@ -325,7 +325,7 @@ mod pipeline {
             .await;
         let script = json!({
             "hook": "forms.submission_created", "name": "Notify",
-            "source": "export default () => null", "targets": [form["id"]],
+            "source": "export default () => null", "target_kind": "forms.form", "target_id": form["id"],
         });
         f.admin.client.post(&f.scripts(), &script).await.expect(StatusCode::CREATED);
 

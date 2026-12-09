@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: ScriptId\", hook, name, enabled AS \"enabled: bool\",\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM scripts\n           WHERE workspace_id = ? AND project_id = ? AND (? IS NULL OR hook = ?)\n           ORDER BY name COLLATE NOCASE, id",
+  "query": "SELECT id AS \"id: ScriptId\", target_kind, target_id, hook, name, source,\n                  enabled AS \"enabled: bool\",\n                  created_at AS \"created_at: UnixMillis\", updated_at AS \"updated_at: UnixMillis\"\n           FROM scripts WHERE workspace_id = ? AND project_id = ? AND id = ?",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,30 @@
         }
       },
       {
-        "name": "hook",
+        "name": "target_kind",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scripts",
+            "name": "target_kind"
+          }
+        }
+      },
+      {
+        "name": "target_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scripts",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "name": "hook",
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +49,7 @@
       },
       {
         "name": "name",
-        "ordinal": 2,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,8 +59,19 @@
         }
       },
       {
+        "name": "source",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scripts",
+            "name": "source"
+          }
+        }
+      },
+      {
         "name": "enabled: bool",
-        "ordinal": 3,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -49,7 +82,7 @@
       },
       {
         "name": "created_at: UnixMillis",
-        "ordinal": 4,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +93,7 @@
       },
       {
         "name": "updated_at: UnixMillis",
-        "ordinal": 5,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -71,9 +104,12 @@
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 3
     },
     "nullable": [
+      false,
+      false,
+      false,
       false,
       false,
       false,
@@ -82,5 +118,5 @@
       false
     ]
   },
-  "hash": "01f02afd29ab5912d26a42271745f5162dc2dc383269a8e865fc6a7826ee4946"
+  "hash": "1eaea03a0d2e457fc1ecf82d48cf62ac83b9e2471640ec30b594ba46c8748a55"
 }

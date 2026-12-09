@@ -6,7 +6,7 @@ use bizkit_core::hooks::{HookPoint, HookTarget};
 use bizkit_core::jobs::Enqueue;
 
 use super::{FEATURE, RunScript, ScriptsRunner};
-use crate::store;
+use crate::store::{self, Owner};
 
 impl ScriptsRunner {
     /// Runs inside the publisher's transaction. The feature check reads
@@ -25,9 +25,11 @@ impl ScriptsRunner {
         if !platform.access().feature_enabled(workspace_id, FEATURE).await? {
             return Ok(());
         }
-        let ids = store::enabled_ids(&mut **tx, &target.scope, point.id, target.entity.as_deref())
-            .await?;
-        for script_id in ids {
+        let Some(kind) = point.target else { return Ok(()) };
+        let owner = Owner { kind: kind.id, id: &target.entity };
+        if let Some(script_id) =
+            store::enabled_id(&mut **tx, &target.scope, owner, point.id).await?
+        {
             let job = RunScript {
                 script_id,
                 scope: target.scope,

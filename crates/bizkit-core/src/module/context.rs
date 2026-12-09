@@ -226,7 +226,7 @@ impl<'a> ModuleContext<'a> {
     /// # Errors
     ///
     /// When the point is async, its ID is taken or outside the module, its
-    /// target kind isn't declared, its budget is out of range or it declares
+    /// target kind is missing or isn't declared, its budget is out of range or it declares
     /// `fetch`.
     pub fn sync_hook(&mut self, point: HookPoint) -> anyhow::Result<()> {
         let HookKind::Sync { budget, .. } = point.kind else {
@@ -287,9 +287,10 @@ impl<'a> ModuleContext<'a> {
         if self.registration.hooks.has_point(point.id) {
             bail!("hook point {} is already declared", point.id);
         }
-        if let Some(kind) = point.target
-            && !self.registration.hooks.has_kind(kind.id)
-        {
+        let Some(kind) = point.target else {
+            bail!("hook point {} has no target kind; every point belongs to one", point.id);
+        };
+        if !self.registration.hooks.has_kind(kind.id) {
             bail!(
                 "hook point {} targets {}, which isn't declared yet; call hook_target_kind first",
                 point.id,
@@ -299,8 +300,8 @@ impl<'a> ModuleContext<'a> {
         Ok(())
     }
 
-    /// Declares a kind of entity that scripts on this module's hook points
-    /// can bind to. Declare it before the points that target it.
+    /// Declares a kind of entity that owns scripts on this module's hook
+    /// points. Declare it before the points that target it.
     ///
     /// # Errors
     ///

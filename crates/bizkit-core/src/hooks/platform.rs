@@ -8,6 +8,7 @@ use super::{
     TargetResolver,
 };
 use crate::app::Platform;
+use crate::db::{ProjectScope, WriteTx};
 
 /// What a sync call means for the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,18 +40,28 @@ impl Platform {
         self.hooks().points.iter().find(|point| point.id == id)
     }
 
-    /// Every target kind with its resolver, by kind ID.
-    pub fn hook_target_kinds(
-        &self,
-    ) -> impl Iterator<Item = (&'static TargetKind, &dyn TargetResolver)> {
-        self.hooks().kinds.values().map(|(kind, resolver)| (*kind, resolver.as_ref()))
-    }
-
     /// The target kind with this ID and its resolver. Scripts use the
-    /// resolver to list entities for a picker and to check target IDs.
+    /// resolver to check that an owner exists.
     #[must_use]
     pub fn hook_target_kind(&self, id: &str) -> Option<(&'static TargetKind, &dyn TargetResolver)> {
         self.hooks().kinds.get(id).map(|(kind, resolver)| (*kind, resolver.as_ref()))
+    }
+
+    /// Deletes the scripts and their run logs that belong to a deleted
+    /// entity. The module that owns the entity calls it in the same
+    /// transaction that deletes the entity, so both go or neither does.
+    ///
+    /// # Errors
+    ///
+    /// When the runner fails to delete.
+    pub async fn hook_target_deleted(
+        &self,
+        tx: &mut WriteTx,
+        kind: &TargetKind,
+        scope: &ProjectScope,
+        entity_id: &str,
+    ) -> anyhow::Result<()> {
+        self.hooks().runner.delete_for_target(tx, scope, kind, entity_id).await
     }
 
     /// Runs a sync point's script for `target`.
@@ -76,7 +87,6 @@ impl Platform {
             tracing::warn!(point = point_id, "call_sync_hook on an async hook point");
             return HookResult::Continue;
         };
-        target.check_entity(point);
         let run = self.hooks().runner.run_sync(self, point, target, input);
         let outcome = tokio::time::timeout(budget + SYNC_GRACE, run).await.unwrap_or_else(|_| {
             SyncOutcome::Failed {

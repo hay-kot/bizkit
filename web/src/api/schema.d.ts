@@ -348,7 +348,7 @@ export interface paths {
         get: operations["feeds.get"];
         put?: never;
         post?: never;
-        /** Delete a feed and its events */
+        /** Delete a feed with its events and scripts */
         delete: operations["feeds.delete"];
         options?: never;
         head?: never;
@@ -470,7 +470,7 @@ export interface paths {
         get: operations["forms.get"];
         put?: never;
         post?: never;
-        /** Delete a form with its submissions */
+        /** Delete a form with its submissions and scripts */
         delete: operations["forms.delete"];
         options?: never;
         head?: never;
@@ -521,10 +521,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the project's scripts, optionally for one hook point */
+        /** List the scripts of one form or feed, one per hook point */
         get: operations["scripts.list"];
         put?: never;
-        /** Create a script on a hook point */
+        /** Create the script of a form or feed on one of its hook points */
         post: operations["scripts.create"];
         delete?: never;
         options?: never;
@@ -539,25 +539,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the hook points scripts can run on, with their limits and sample input */
+        /** List the hook points scripts can run on, with their limits and sample input, optionally for one kind of item */
         get: operations["scripts.hooks.list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/targets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the entities of a target kind in the project, for a target picker */
-        get: operations["scripts.targets.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -573,15 +556,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a script with its source and targets */
+        /** Get a script with its source */
         get: operations["scripts.get"];
         put?: never;
         post?: never;
-        /** Delete a script with its targets and recorded runs */
+        /** Delete a script with its recorded runs */
         delete: operations["scripts.delete"];
         options?: never;
         head?: never;
-        /** Change a script's name, source, targets or whether it runs; its hook point is fixed */
+        /** Change a script's name, source or whether it runs; its owner and hook point are fixed */
         patch: operations["scripts.update"];
         trace?: never;
     };
@@ -1392,14 +1375,11 @@ export interface components {
         Script: {
             /** @description When it was created. */
             created_at: components["schemas"]["Timestamp"];
-            /**
-             * @description Whether the script runs. A disabled script keeps its place on a sync
-             *     hook point, so enabling it again can't clash with a newer script.
-             */
+            /** @description Whether the script runs. */
             enabled: boolean;
             /**
              * @description The hook point it runs on, such as `forms.submission_created`. Fixed
-             *     after create.
+             *     after create. An item has at most one script per hook point.
              */
             hook: string;
             /** @description The script ID. */
@@ -1409,18 +1389,23 @@ export interface components {
             /** @description The JavaScript module. Its default export runs. */
             source: string;
             /**
-             * @description The entities it runs for: IDs of the hook point's target kind, or
-             *     `*` for every entity.
+             * @description The ID of the owning item. Fixed after create. The script is deleted
+             *     with the item.
              */
-            targets: string[];
+            target_id: string;
+            /**
+             * @description The kind of item that owns the script, such as `forms.form`. Fixed
+             *     after create.
+             */
+            target_kind: string;
             /** @description When it last changed. */
             updated_at: components["schemas"]["Timestamp"];
         };
         /** Format: uuid */
         ScriptId: string;
-        /** @description The scripts of a project. */
+        /** @description The scripts of one item. */
         ScriptList: {
-            /** @description By name, without their sources. */
+            /** @description By hook point, without their sources. */
             items: components["schemas"]["ScriptSummary"][];
         };
         /**
@@ -1505,8 +1490,16 @@ export interface components {
             id: components["schemas"]["ScriptId"];
             /** @description A display name. */
             name: string;
-            /** @description The entities it runs for, or `*` for every entity. */
-            targets: string[];
+            /**
+             * @description The ID of the owning item. Fixed after create. The script is deleted
+             *     with the item.
+             */
+            target_id: string;
+            /**
+             * @description The kind of item that owns the script, such as `forms.form`. Fixed
+             *     after create.
+             */
+            target_kind: string;
             /** @description When it last changed. */
             updated_at: components["schemas"]["Timestamp"];
         };
@@ -1536,7 +1529,8 @@ export interface components {
             sample: Record<string, never>;
             /** @description What the point is for, in one line. */
             summary: string;
-            target?: components["schemas"]["ScriptsTargetKind"] | null;
+            /** @description The kind of item that owns scripts on the point. */
+            target: components["schemas"]["ScriptsTargetKind"];
         };
         /** @description The hook points of the server. */
         ScriptsHookList: {
@@ -1545,24 +1539,15 @@ export interface components {
         };
         /** @description The kind of entity a hook point's scripts bind to. */
         ScriptsTargetKind: {
-            /** @description The kind ID, such as `forms.form`. Pass it to `scripts.targets.list`. */
+            /**
+             * @description The kind ID, such as `forms.form`. Pass it as `target_kind` to
+             *     `scripts.create`.
+             */
             id: string;
             /** @description What to call one in the UI, such as `form`. */
             noun: string;
             /** @description The plural, such as `forms`. */
             plural: string;
-        };
-        /** @description The entities of one target kind in the project. */
-        ScriptsTargetList: {
-            /** @description By name. */
-            items: components["schemas"]["ScriptsTargetOption"][];
-        };
-        /** @description One entity a script can bind to. */
-        ScriptsTargetOption: {
-            /** @description The ID to put in a script's `targets`. */
-            id: string;
-            /** @description A display name, such as the form's name. */
-            label: string;
         };
         /**
          * @description How the secret text turns into key bytes.
@@ -5105,8 +5090,9 @@ export interface operations {
     };
     "scripts.list": {
         parameters: {
-            query?: {
-                hook?: string | null;
+            query: {
+                target_id: string;
+                target_kind: string;
             };
             header?: never;
             path: {
@@ -5190,23 +5176,29 @@ export interface operations {
                     enabled?: boolean | null;
                     /**
                      * @description The hook point to run on, from `scripts.hooks.list`. It can't change
-                     *     later.
+                     *     later. An item has one script per hook point.
                      */
                     hook: string;
-                    /** @description A display name, 1 to 120 characters. */
-                    name: string;
+                    /**
+                     * @description A display name, 1 to 120 characters. The hook point's ID when left
+                     *     out.
+                     */
+                    name?: string | null;
                     /**
                      * @description The JavaScript module, at most 64 KiB, with a default export that
                      *     takes the input and `ctx`.
                      */
                     source: string;
                     /**
-                     * @description The entities to run for: IDs of the hook point's target kind, or
-                     *     `["*"]` for every entity. `["*"]` when left out. A hook point without
-                     *     a target kind only accepts `*`. A sync hook point runs one script per
-                     *     entity, so a second one on the same entity is a conflict.
+                     * @description The ID of the owning item, which must be in the project. It can't
+                     *     change later. The script is deleted with the item.
                      */
-                    targets?: string[] | null;
+                    target_id: string;
+                    /**
+                     * @description The kind of the owning item, such as `forms.form`. It must be the
+                     *     kind of the hook point. It can't change later.
+                     */
+                    target_kind: string;
                 };
             };
         };
@@ -5278,7 +5270,9 @@ export interface operations {
     };
     "scripts.hooks.list": {
         parameters: {
-            query?: never;
+            query?: {
+                target_kind?: string | null;
+            };
             header?: never;
             path: {
                 workspace_id: components["schemas"]["WorkspaceId"];
@@ -5295,76 +5289,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptsHookList"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "scripts.targets.list": {
-        parameters: {
-            query: {
-                kind: string;
-            };
-            header?: never;
-            path: {
-                workspace_id: components["schemas"]["WorkspaceId"];
-                project_id: components["schemas"]["ProjectId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScriptsTargetList"];
                 };
             };
             /** @description Unauthorized */
@@ -5570,8 +5494,6 @@ export interface operations {
                     name?: string | null;
                     /** @description A new source, checked like on create. */
                     source?: string | null;
-                    /** @description New targets, replacing the old ones; see `scripts.create`. */
-                    targets?: string[] | null;
                 };
             };
         };
@@ -5605,15 +5527,6 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

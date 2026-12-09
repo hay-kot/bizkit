@@ -64,8 +64,8 @@ pub struct HookPoint {
     pub sample: fn() -> Value,
     /// When the point runs.
     pub kind: HookKind,
-    /// The entity kind a script on this point binds to. `None`: scripts on
-    /// it are project-wide.
+    /// The kind of entity that owns scripts on this point. Registration
+    /// fails without it.
     pub target: Option<&'static TargetKind>,
     /// What scripts on this point may use.
     pub caps: Caps,

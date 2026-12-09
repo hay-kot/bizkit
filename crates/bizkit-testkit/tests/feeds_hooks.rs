@@ -82,7 +82,7 @@ mod feeds_hooks {
                 .client
                 .post(
                     &self.project_path("scripts"),
-                    &json!({ "hook": hook, "name": "s", "source": source, "targets": [feed["id"]] }),
+                    &json!({ "hook": hook, "name": "s", "source": source, "target_kind": "feeds.feed", "target_id": feed["id"] }),
                 )
                 .await;
             created.expect(StatusCode::CREATED);
@@ -329,8 +329,42 @@ mod feeds_hooks {
             .unwrap();
         assert_eq!(point["target"]["id"], "feeds.feed");
         assert_eq!(point["caps"], json!({ "secrets": true, "fetch": false }));
-        let targets = f.member.client.get(&f.project_path("scripts/targets?kind=feeds.feed")).await;
-        assert_eq!(targets["items"].as_array().unwrap().len(), 2);
+        let feed_points =
+            f.member.client.get(&f.project_path("scripts/hooks?target_kind=feeds.feed")).await;
+        assert!(
+            feed_points["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|p| p["target"]["id"] == "feeds.feed")
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_feed_deletes_its_scripts_and_their_runs() {
+        let f = fixture().await;
+        let gone = f.open_feed().await;
+        let kept = f.open_feed().await;
+        let source = "export default () => ({ ok: true })";
+        let doomed = f.script("feeds.event_received", &gone, source).await;
+        let spared = f.script("feeds.event_received", &kept, source).await;
+        f.deliver(&gone, &[], "a").await.expect(StatusCode::OK);
+        f.deliver(&kept, &[], "b").await.expect(StatusCode::OK);
+        f.app.run_jobs().await;
+        f.wait_for_runs(&doomed, 1).await;
+        f.wait_for_runs(&spared, 1).await;
+
+        let feed_path = f.project_path(&format!("feeds/{}", gone["id"].as_str().unwrap()));
+        f.admin.client.delete(&feed_path).await.expect(StatusCode::NO_CONTENT);
+        let script_path =
+            |script: &Value| f.project_path(&format!("scripts/{}", script["id"].as_str().unwrap()));
+        f.admin.client.get(&script_path(&doomed)).await.expect(StatusCode::NOT_FOUND);
+        f.admin.client.get(&script_path(&spared)).await.expect(StatusCode::OK);
+        let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM script_runs")
+            .fetch_one(f.app.platform().db().read())
+            .await
+            .unwrap();
+        assert_eq!(runs, 1, "the other feed keeps its run");
     }
 
     #[tokio::test]

@@ -35,6 +35,11 @@ impl Module for CoreModule {
         cx.op(TokensRevoke)?;
         cx.op(TokensSelf)?;
         #[cfg(feature = "test-hooks")]
+        cx.hook_target_kind(
+            &crate::hooks::test_point::THING,
+            crate::hooks::test_point::ThingResolver,
+        )?;
+        #[cfg(feature = "test-hooks")]
         cx.async_hook::<crate::hooks::TestEventFired, _>(
             crate::hooks::test_point::POINT,
             crate::hooks::test_point::Source,

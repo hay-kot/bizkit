@@ -10,15 +10,14 @@ use super::record::{PendingRun, new_run};
 use super::{FEATURE, ScriptsRunner, secrets, sensitive};
 use crate::RunRequest;
 use crate::domain::ScriptRunCause;
-use crate::store;
+use crate::store::{self, Owner};
 
 fn failed(status: RunStatus, message: impl Into<String>) -> SyncOutcome {
     SyncOutcome::Failed { status, message: message.into() }
 }
 
 impl ScriptsRunner {
-    /// Runs the one sync script for the entity, else the one for every
-    /// entity. Nothing here may panic or wait on the write lock: the request
+    /// Runs the entity's sync script on the point. Nothing here may panic or wait on the write lock: the request
     /// is waiting, and core stops waiting at the budget plus a grace period.
     pub(super) async fn sync(
         &self,
@@ -40,17 +39,16 @@ impl ScriptsRunner {
                 return failed(RunStatus::Error, "the scripts feature could not be read");
             }
         }
-        let script =
-            match store::sync_script(platform.db(), &scope, point.id, target.entity.as_deref())
-                .await
-            {
-                Ok(Some(script)) => script,
-                Ok(None) => return SyncOutcome::NoScript,
-                Err(err) => {
-                    tracing::error!(point = point.id, "finding the sync script: {err:#}");
-                    return failed(RunStatus::Error, "the script could not be loaded");
-                }
-            };
+        let Some(kind) = point.target else { return SyncOutcome::NoScript };
+        let owner = Owner { kind: kind.id, id: &target.entity };
+        let script = match store::sync_script(platform.db(), &scope, owner, point.id).await {
+            Ok(Some(script)) => script,
+            Ok(None) => return SyncOutcome::NoScript,
+            Err(err) => {
+                tracing::error!(point = point.id, "finding the sync script: {err:#}");
+                return failed(RunStatus::Error, "the script could not be loaded");
+            }
+        };
         let loaded = if point.caps.secrets {
             match secrets::load(platform, &scope).await {
                 Ok(loaded) => loaded,

@@ -60,7 +60,7 @@ const fn sync_point(id: &'static str, budget: Duration) -> HookPoint {
         summary: "",
         sample,
         kind: HookKind::Sync { budget, output: any_output },
-        target: None,
+        target: Some(&THING),
         caps: Caps { secrets: false, fetch: false },
         on_failure: OnFailure::Open,
         redact_input: &[],
@@ -73,7 +73,7 @@ const fn async_point(id: &'static str, event: &'static str) -> HookPoint {
         summary: "",
         sample,
         kind: HookKind::Async { event },
-        target: None,
+        target: Some(&THING),
         caps: Caps { secrets: true, fetch: true },
         on_failure: OnFailure::Open,
         redact_input: &[],
@@ -86,7 +86,19 @@ const ASYNC: HookPoint = async_point("demo.after", Happened::NAME);
 type Register = fn(&mut ModuleContext<'_>) -> anyhow::Result<()>;
 
 #[derive(Debug)]
-struct Demo(&'static str, Register);
+struct Demo(&'static str, Register, bool);
+
+impl Demo {
+    /// Declares `demo.thing` first, which the points target.
+    const fn new(name: &'static str, register: Register) -> Self {
+        Self(name, register, true)
+    }
+
+    /// Declares nothing first.
+    const fn bare(name: &'static str, register: Register) -> Self {
+        Self(name, register, false)
+    }
+}
 
 impl Module for Demo {
     fn name(&self) -> &'static str {
@@ -98,6 +110,9 @@ impl Module for Demo {
     }
 
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
+        if self.2 {
+            cx.hook_target_kind(&THING, NoTargets)?;
+        }
         (self.1)(cx)
     }
 }
@@ -125,27 +140,18 @@ impl TargetResolver for NoTargets {
     ) -> anyhow::Result<Vec<TargetEntity>> {
         Ok(Vec::new())
     }
-
-    async fn list(
-        &self,
-        _platform: &Platform,
-        _scope: &ProjectScope,
-    ) -> anyhow::Result<Vec<TargetEntity>> {
-        Ok(Vec::new())
-    }
 }
 
 static THING: TargetKind = TargetKind { id: "demo.thing", noun: "thing", plural: "things" };
-const TARGETED: HookPoint = HookPoint { target: Some(&THING), ..SYNC };
 
 #[test]
 fn modules_declare_points_and_one_runner() {
     let hooks = register(vec![
-        Demo("demo", |cx| {
+        Demo::new("demo", |cx| {
             cx.sync_hook(SYNC)?;
             cx.async_hook::<Happened, _>(ASYNC, Source)
         }),
-        Demo("runner", |cx| cx.hook_runner(NoHooks)),
+        Demo::bare("runner", |cx| cx.hook_runner(NoHooks)),
     ])
     .unwrap();
     let ids: Vec<&str> =
@@ -157,13 +163,13 @@ fn modules_declare_points_and_one_runner() {
 
 #[test]
 fn points_must_belong_to_the_module() {
-    let err = error(vec![Demo("other", |cx| cx.sync_hook(SYNC))]);
+    let err = error(vec![Demo::new("other", |cx| cx.sync_hook(SYNC))]);
     assert!(err.contains("must start with the module name"), "{err}");
 }
 
 #[test]
 fn point_ids_are_unique() {
-    let err = error(vec![Demo("demo", |cx| {
+    let err = error(vec![Demo::new("demo", |cx| {
         cx.sync_hook(SYNC)?;
         cx.sync_hook(SYNC)
     })]);
@@ -172,22 +178,22 @@ fn point_ids_are_unique() {
 
 #[test]
 fn sync_budgets_are_capped() {
-    let err = error(vec![Demo("demo", |cx| {
+    let err = error(vec![Demo::new("demo", |cx| {
         cx.sync_hook(sync_point("demo.slow", Duration::from_millis(101)))
     })]);
     assert!(err.contains("at most"), "{err}");
     let zero =
-        error(vec![Demo("demo", |cx| cx.sync_hook(sync_point("demo.zero", Duration::ZERO)))]);
+        error(vec![Demo::new("demo", |cx| cx.sync_hook(sync_point("demo.zero", Duration::ZERO)))]);
     assert!(zero.contains("above zero"), "{zero}");
 }
 
 #[test]
 fn sync_points_cant_declare_fetch() {
-    let err = error(vec![Demo("demo", |cx| {
+    let err = error(vec![Demo::new("demo", |cx| {
         cx.sync_hook(HookPoint { caps: Caps { secrets: true, fetch: true }, ..SYNC })
     })]);
     assert!(err.contains("can't declare fetch"), "{err}");
-    register(vec![Demo("demo", |cx| {
+    register(vec![Demo::new("demo", |cx| {
         cx.sync_hook(HookPoint { caps: Caps { secrets: true, fetch: false }, ..SYNC })
     })])
     .unwrap();
@@ -195,21 +201,21 @@ fn sync_points_cant_declare_fetch() {
 
 #[test]
 fn kinds_must_match_the_call() {
-    let err = error(vec![Demo("demo", |cx| cx.sync_hook(ASYNC))]);
+    let err = error(vec![Demo::new("demo", |cx| cx.sync_hook(ASYNC))]);
     assert!(err.contains("is async"), "{err}");
-    let swapped = error(vec![Demo("demo", |cx| cx.async_hook::<Happened, _>(SYNC, Source))]);
+    let swapped = error(vec![Demo::new("demo", |cx| cx.async_hook::<Happened, _>(SYNC, Source))]);
     assert!(swapped.contains("is sync"), "{swapped}");
 }
 
 #[test]
 fn async_points_name_their_event() {
-    let err = error(vec![Demo("demo", |cx| cx.async_hook::<Other, _>(ASYNC, Source))]);
+    let err = error(vec![Demo::new("demo", |cx| cx.async_hook::<Other, _>(ASYNC, Source))]);
     assert!(err.contains("names event demo.happened but is declared for demo.other"), "{err}");
 }
 
 #[test]
 fn an_event_has_at_most_one_async_point() {
-    let err = error(vec![Demo("demo", |cx| {
+    let err = error(vec![Demo::new("demo", |cx| {
         cx.async_hook::<Happened, _>(ASYNC, Source)?;
         cx.async_hook::<Happened, _>(async_point("demo.again", Happened::NAME), Source)
     })]);
@@ -218,21 +224,31 @@ fn an_event_has_at_most_one_async_point() {
 
 #[test]
 fn target_kinds_come_before_their_points() {
-    let hooks = register(vec![Demo("demo", |cx| {
+    let hooks = register(vec![Demo::bare("demo", |cx| {
         cx.hook_target_kind(&THING, NoTargets)?;
-        cx.sync_hook(TARGETED)
+        cx.sync_hook(SYNC)
     })])
     .unwrap();
     assert!(hooks.kinds.contains_key("demo.thing"), "kind registered");
-    let undeclared = error(vec![Demo("demo", |cx| cx.sync_hook(TARGETED))]);
+    let undeclared = error(vec![Demo::bare("demo", |cx| cx.sync_hook(SYNC))]);
     assert!(undeclared.contains("targets demo.thing, which isn't declared yet"), "{undeclared}");
 }
 
 #[test]
+fn points_must_have_a_target_kind() {
+    let err = error(vec![Demo::new("demo", |cx| cx.sync_hook(HookPoint { target: None, ..SYNC }))]);
+    assert!(err.contains("has no target kind"), "{err}");
+    let async_err = error(vec![Demo::new("demo", |cx| {
+        cx.async_hook::<Happened, _>(HookPoint { target: None, ..ASYNC }, Source)
+    })]);
+    assert!(async_err.contains("has no target kind"), "{async_err}");
+}
+
+#[test]
 fn target_kinds_are_owned_and_unique() {
-    let foreign = error(vec![Demo("other", |cx| cx.hook_target_kind(&THING, NoTargets))]);
+    let foreign = error(vec![Demo::bare("other", |cx| cx.hook_target_kind(&THING, NoTargets))]);
     assert!(foreign.contains("must start with the module name"), "{foreign}");
-    let twice = error(vec![Demo("demo", |cx| {
+    let twice = error(vec![Demo::bare("demo", |cx| {
         cx.hook_target_kind(&THING, NoTargets)?;
         cx.hook_target_kind(&THING, NoTargets)
     })]);
@@ -242,8 +258,8 @@ fn target_kinds_are_owned_and_unique() {
 #[test]
 fn only_one_runner() {
     let err = error(vec![
-        Demo("one", |cx| cx.hook_runner(NoHooks)),
-        Demo("two", |cx| cx.hook_runner(NoHooks)),
+        Demo::bare("one", |cx| cx.hook_runner(NoHooks)),
+        Demo::bare("two", |cx| cx.hook_runner(NoHooks)),
     ]);
     assert!(err.contains("one is already registered"), "{err}");
 }

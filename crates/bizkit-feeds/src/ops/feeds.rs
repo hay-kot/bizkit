@@ -307,15 +307,18 @@ impl Operation for FeedsDelete {
     const METHOD: Method = Method::Delete;
     const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}";
     const ACCESS: Access = Access::Project(Level::Write);
-    const SUMMARY: &'static str = "Delete a feed and its events";
+    const SUMMARY: &'static str = "Delete a feed with its events and scripts";
     const SUCCESS: Success = Success::NoContent;
     const TAGS: &'static [&'static str] = &["feeds"];
 
     async fn call(&self, cx: OpCtx, input: FeedPath) -> Result<NoContent, ApiError> {
+        let scope = cx.project_scope()?;
         let mut tx = cx.write().await?;
-        if !store::delete_feed(&mut tx, cx.project_scope()?, input.feed_id).await? {
+        if !store::delete_feed(&mut tx, scope, input.feed_id).await? {
             return Err(ApiError::NotFound);
         }
+        let feed_id = input.feed_id.to_string();
+        cx.platform().hook_target_deleted(&mut tx, &crate::hooks::FEED, scope, &feed_id).await?;
         tx.commit().await?;
         Ok(NoContent)
     }

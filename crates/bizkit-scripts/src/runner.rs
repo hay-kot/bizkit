@@ -12,15 +12,15 @@ use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use bizkit_core::Platform;
-use bizkit_core::db::WriteTx;
-use bizkit_core::hooks::{HookPoint, HookRunner, HookTarget, SyncOutcome};
+use bizkit_core::db::{ProjectScope, WriteTx};
+use bizkit_core::hooks::{HookPoint, HookRunner, HookTarget, SyncOutcome, TargetKind};
 use futures::future::BoxFuture;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
 pub(crate) use self::job::RunScript;
 use self::record::PendingRun;
-use crate::Sandbox;
+use crate::{Sandbox, store};
 
 /// The feature name of this module, which admins turn on and off per
 /// workspace.
@@ -81,5 +81,19 @@ impl HookRunner for ScriptsRunner {
         event_json: &'a str,
     ) -> BoxFuture<'a, anyhow::Result<()>> {
         Box::pin(self.queue_jobs(tx, point, target, event_json))
+    }
+
+    fn delete_for_target<'a>(
+        &'a self,
+        tx: &'a mut WriteTx,
+        scope: &'a ProjectScope,
+        kind: &'a TargetKind,
+        entity_id: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            let owner = store::Owner { kind: kind.id, id: entity_id };
+            store::delete_for_owner(tx, scope, owner).await?;
+            Ok(())
+        })
     }
 }

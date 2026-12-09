@@ -1408,11 +1408,11 @@
             "description": "When it was created."
           },
           "enabled": {
-            "description": "Whether the script runs. A disabled script keeps its place on a sync\nhook point, so enabling it again can't clash with a newer script.",
+            "description": "Whether the script runs.",
             "type": "boolean"
           },
           "hook": {
-            "description": "The hook point it runs on, such as `forms.submission_created`. Fixed\nafter create.",
+            "description": "The hook point it runs on, such as `forms.submission_created`. Fixed\nafter create. An item has at most one script per hook point.",
             "type": "string"
           },
           "id": {
@@ -1427,12 +1427,13 @@
             "description": "The JavaScript module. Its default export runs.",
             "type": "string"
           },
-          "targets": {
-            "description": "The entities it runs for: IDs of the hook point's target kind, or\n`*` for every entity.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+          "target_id": {
+            "description": "The ID of the owning item. Fixed after create. The script is deleted\nwith the item.",
+            "type": "string"
+          },
+          "target_kind": {
+            "description": "The kind of item that owns the script, such as `forms.form`. Fixed\nafter create.",
+            "type": "string"
           },
           "updated_at": {
             "$ref": "#/components/schemas/Timestamp",
@@ -1441,11 +1442,12 @@
         },
         "required": [
           "id",
+          "target_kind",
+          "target_id",
           "hook",
           "name",
           "source",
           "enabled",
-          "targets",
           "created_at",
           "updated_at"
         ],
@@ -1456,10 +1458,10 @@
         "type": "string"
       },
       "ScriptList": {
-        "description": "The scripts of a project.",
+        "description": "The scripts of one item.",
         "properties": {
           "items": {
-            "description": "By name, without their sources.",
+            "description": "By hook point, without their sources.",
             "items": {
               "$ref": "#/components/schemas/ScriptSummary"
             },
@@ -1640,12 +1642,13 @@
             "description": "A display name.",
             "type": "string"
           },
-          "targets": {
-            "description": "The entities it runs for, or `*` for every entity.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+          "target_id": {
+            "description": "The ID of the owning item. Fixed after create. The script is deleted\nwith the item.",
+            "type": "string"
+          },
+          "target_kind": {
+            "description": "The kind of item that owns the script, such as `forms.form`. Fixed\nafter create.",
+            "type": "string"
           },
           "updated_at": {
             "$ref": "#/components/schemas/Timestamp",
@@ -1654,10 +1657,11 @@
         },
         "required": [
           "id",
+          "target_kind",
+          "target_id",
           "hook",
           "name",
           "enabled",
-          "targets",
           "created_at",
           "updated_at"
         ],
@@ -1725,15 +1729,8 @@
             "type": "string"
           },
           "target": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ScriptsTargetKind",
-                "description": "The entity kind scripts bind to. Absent when scripts on the point\nare project-wide, which only `*` as the target means."
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/ScriptsTargetKind",
+            "description": "The kind of item that owns scripts on the point."
           }
         },
         "required": [
@@ -1741,6 +1738,7 @@
           "summary",
           "kind",
           "caps",
+          "target",
           "sample"
         ],
         "type": "object"
@@ -1765,7 +1763,7 @@
         "description": "The kind of entity a hook point's scripts bind to.",
         "properties": {
           "id": {
-            "description": "The kind ID, such as `forms.form`. Pass it to `scripts.targets.list`.",
+            "description": "The kind ID, such as `forms.form`. Pass it as `target_kind` to\n`scripts.create`.",
             "type": "string"
           },
           "noun": {
@@ -1781,40 +1779,6 @@
           "id",
           "noun",
           "plural"
-        ],
-        "type": "object"
-      },
-      "ScriptsTargetList": {
-        "description": "The entities of one target kind in the project.",
-        "properties": {
-          "items": {
-            "description": "By name.",
-            "items": {
-              "$ref": "#/components/schemas/ScriptsTargetOption"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "ScriptsTargetOption": {
-        "description": "One entity a script can bind to.",
-        "properties": {
-          "id": {
-            "description": "The ID to put in a script's `targets`.",
-            "type": "string"
-          },
-          "label": {
-            "description": "A display name, such as the form's name.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label"
         ],
         "type": "object"
       },
@@ -5481,7 +5445,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a feed and its events",
+        "summary": "Delete a feed with its events and scripts",
         "tags": [
           "feeds"
         ],
@@ -6806,7 +6770,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a form with its submissions",
+        "summary": "Delete a form with its submissions and scripts",
         "tags": [
           "forms"
         ],
@@ -7640,14 +7604,20 @@
           },
           {
             "in": "query",
-            "name": "hook",
-            "required": false,
+            "name": "target_id",
+            "required": true,
             "schema": {
-              "description": "Only the scripts on this hook point.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "description": "The ID of the owning item.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_kind",
+            "required": true,
+            "schema": {
+              "description": "The kind of the owning item, such as `forms.form`.",
+              "type": "string"
             }
           }
         ],
@@ -7721,7 +7691,7 @@
             "bearer": []
           }
         ],
-        "summary": "List the project's scripts, optionally for one hook point",
+        "summary": "List the scripts of one form or feed, one per hook point",
         "tags": [
           "scripts"
         ],
@@ -7764,31 +7734,33 @@
                     ]
                   },
                   "hook": {
-                    "description": "The hook point to run on, from `scripts.hooks.list`. It can't change\nlater.",
+                    "description": "The hook point to run on, from `scripts.hooks.list`. It can't change\nlater. An item has one script per hook point.",
                     "type": "string"
                   },
                   "name": {
-                    "description": "A display name, 1 to 120 characters.",
-                    "type": "string"
+                    "description": "A display name, 1 to 120 characters. The hook point's ID when left\nout.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "source": {
                     "description": "The JavaScript module, at most 64 KiB, with a default export that\ntakes the input and `ctx`.",
                     "type": "string"
                   },
-                  "targets": {
-                    "description": "The entities to run for: IDs of the hook point's target kind, or\n`[\"*\"]` for every entity. `[\"*\"]` when left out. A hook point without\na target kind only accepts `*`. A sync hook point runs one script per\nentity, so a second one on the same entity is a conflict.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
+                  "target_id": {
+                    "description": "The ID of the owning item, which must be in the project. It can't\nchange later. The script is deleted with the item.",
+                    "type": "string"
+                  },
+                  "target_kind": {
+                    "description": "The kind of the owning item, such as `forms.form`. It must be the\nkind of the hook point. It can't change later.",
+                    "type": "string"
                   }
                 },
                 "required": [
+                  "target_kind",
+                  "target_id",
                   "hook",
-                  "name",
                   "source"
                 ],
                 "type": "object"
@@ -7877,7 +7849,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create a script on a hook point",
+        "summary": "Create the script of a form or feed on one of its hook points",
         "tags": [
           "scripts"
         ],
@@ -7905,6 +7877,18 @@
             "schema": {
               "$ref": "#/components/schemas/ProjectId",
               "description": "The project."
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_kind",
+            "required": false,
+            "schema": {
+              "description": "Only the hook points of items of this kind, such as `forms.form`.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -7978,117 +7962,7 @@
             "bearer": []
           }
         ],
-        "summary": "List the hook points scripts can run on, with their limits and sample input",
-        "tags": [
-          "scripts"
-        ],
-        "x-bizkit-access": "project:read",
-        "x-bizkit-module": "scripts"
-      }
-    },
-    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts/targets": {
-      "get": {
-        "operationId": "scripts.targets.list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/WorkspaceId",
-              "description": "The workspace."
-            }
-          },
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ProjectId",
-              "description": "The project."
-            }
-          },
-          {
-            "in": "query",
-            "name": "kind",
-            "required": true,
-            "schema": {
-              "description": "The target kind ID, from the `target` of a hook point, such as\n`forms.form`.",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScriptsTargetList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List the entities of a target kind in the project, for a target picker",
+        "summary": "List the hook points scripts can run on, with their limits and sample input, optionally for one kind of item",
         "tags": [
           "scripts"
         ],
@@ -8191,7 +8065,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a script with its targets and recorded runs",
+        "summary": "Delete a script with its recorded runs",
         "tags": [
           "scripts"
         ],
@@ -8299,7 +8173,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get a script with its source and targets",
+        "summary": "Get a script with its source",
         "tags": [
           "scripts"
         ],
@@ -8363,16 +8237,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "targets": {
-                    "description": "New targets, replacing the old ones; see `scripts.create`.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
                   }
                 },
                 "type": "object"
@@ -8422,16 +8286,6 @@
             },
             "description": "Not Found"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -8461,7 +8315,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change a script's name, source, targets or whether it runs; its hook point is fixed",
+        "summary": "Change a script's name, source or whether it runs; its owner and hook point are fixed",
         "tags": [
           "scripts"
         ],

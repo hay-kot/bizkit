@@ -1,5 +1,4 @@
-//! Checks that need the platform: the hook point, the source and the
-//! targets.
+//! Checks that need the platform: the hook point, the source and the owner.
 
 use bizkit_core::ApiError;
 use bizkit_core::Platform;
@@ -7,7 +6,6 @@ use bizkit_core::db::ProjectScope;
 use bizkit_core::hooks::HookPoint;
 use bizkit_core::validate::FieldErrors;
 
-use crate::domain::{ANY_ENTITY, clean_targets};
 use crate::runner::ScriptsRunner;
 
 pub(super) fn field_error(field: &str, message: impl Into<String>) -> ApiError {
@@ -39,40 +37,35 @@ pub(super) async fn check_loads(
         .map_err(|message| field_error("source", message))
 }
 
-/// Cleans the targets and asks the target kind's resolver about each ID.
-/// The result holds canonical IDs, as the resolver spells them.
-pub(super) async fn resolve_targets(
+/// Checks that the hook point belongs to `target_kind` and that the item
+/// exists in the project. Returns the item's canonical ID, as its resolver
+/// spells it.
+pub(super) async fn resolve_owner(
     platform: &Platform,
     scope: &ProjectScope,
     point: &HookPoint,
-    raw: &[String],
-) -> Result<Vec<String>, ApiError> {
-    let cleaned = clean_targets(raw, point.target.is_some(), point.id)
-        .map_err(|message| field_error("targets", message))?;
-    let Some(kind) = point.target else { return Ok(cleaned) };
-    let (_, entities) = platform.hook_target_kind(kind.id).ok_or_else(|| {
-        ApiError::Internal(anyhow::anyhow!("target kind {} has no resolver", kind.id))
+    (target_kind, target_id): (&str, &str),
+) -> Result<String, ApiError> {
+    if point.target.map(|kind| kind.id) != Some(target_kind) {
+        return Err(field_error(
+            "target_kind",
+            format!("hook point {} belongs to {}, not {target_kind}", point.id, kind_of(point)),
+        ));
+    }
+    let (kind, resolver) = platform.hook_target_kind(target_kind).ok_or_else(|| {
+        ApiError::Internal(anyhow::anyhow!("target kind {target_kind} has no resolver"))
     })?;
-    let mut resolved: Vec<String> = Vec::with_capacity(cleaned.len());
-    let mut unknown = Vec::new();
-    for id in cleaned {
-        if id == ANY_ENTITY {
-            resolved.push(id);
-            continue;
-        }
-        let found = entities.find(platform, &scope.workspace(), std::slice::from_ref(&id)).await?;
-        match found.into_iter().find(|entity| entity.project_id == scope.project_id()) {
-            Some(entity) if !resolved.contains(&entity.id) => resolved.push(entity.id),
-            Some(_) => {}
-            None => unknown.push(id),
-        }
-    }
-    if unknown.is_empty() {
-        Ok(resolved)
-    } else {
-        Err(field_error(
-            "targets",
-            format!("no {} in this project with ID {}", kind.noun, unknown.join(", ")),
-        ))
-    }
+    let id = target_id.trim();
+    let found = resolver.find(platform, &scope.workspace(), &[id.to_owned()]).await?;
+    found
+        .into_iter()
+        .find(|entity| entity.project_id == scope.project_id())
+        .map(|entity| entity.id)
+        .ok_or_else(|| {
+            field_error("target_id", format!("no {} in this project with ID {id}", kind.noun))
+        })
+}
+
+fn kind_of(point: &HookPoint) -> &'static str {
+    point.target.map_or("no item", |kind| kind.id)
 }

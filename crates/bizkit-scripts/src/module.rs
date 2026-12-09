@@ -36,7 +36,7 @@ impl Module for ScriptsModule {
     }
 
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
-        cx.tenant_tables(&["scripts", "script_targets", "script_runs"])?;
+        cx.tenant_tables(&["scripts", "script_runs"])?;
         ops::register(cx, &self.runner)?;
         cx.job::<RunScript, _>(self.runner.clone())?;
         cx.hook_runner(self.runner.clone())
@@ -56,11 +56,9 @@ mod tests {
 
     #[test]
     fn queries_on_scripts_tables_filter_on_workspace_id() {
-        let report = assert_tenancy(
-            Path::new(env!("CARGO_MANIFEST_DIR")),
-            &["scripts", "script_targets", "script_runs"],
-        );
-        assert!(report.checked >= 15, "the lint saw {} queries", report.checked);
+        let report =
+            assert_tenancy(Path::new(env!("CARGO_MANIFEST_DIR")), &["scripts", "script_runs"]);
+        assert!(report.checked >= 12, "the lint saw {} queries", report.checked);
         assert!(report.exceptions.is_empty(), "no query is unscoped on purpose");
     }
 

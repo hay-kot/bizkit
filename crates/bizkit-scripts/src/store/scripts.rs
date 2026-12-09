@@ -5,18 +5,23 @@ use bizkit_core::time::UnixMillis;
 use sqlx::{SqliteConnection, SqliteExecutor};
 
 use super::SaveError;
-use super::targets::{self, Binding};
-use crate::domain::{ANY_ENTITY, Script, ScriptId, ScriptSummary};
+use crate::domain::{Script, ScriptId, ScriptSummary};
+
+/// The item that owns scripts, and the hook point of one of them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Owner<'a> {
+    pub kind: &'a str,
+    pub id: &'a str,
+}
 
 /// A script to create.
 #[derive(Debug)]
 pub(crate) struct NewScript<'a> {
+    pub owner: Owner<'a>,
     pub hook: &'a str,
-    pub sync: bool,
     pub name: &'a str,
     pub source: &'a str,
     pub enabled: bool,
-    pub targets: &'a [String],
 }
 
 /// Changes to a script. `None` leaves a field alone.
@@ -25,7 +30,6 @@ pub(crate) struct ScriptPatch<'a> {
     pub name: Option<&'a str>,
     pub source: Option<&'a str>,
     pub enabled: Option<bool>,
-    pub targets: Option<&'a [String]>,
 }
 
 /// What a run needs of a script.
@@ -35,39 +39,29 @@ pub(crate) struct Runnable {
     pub source: String,
 }
 
+/// The scripts of one item, by hook point.
 pub(crate) async fn list_scripts(
     db: &Db,
     scope: &ProjectScope,
-    hook: Option<&str>,
+    owner: Owner<'_>,
 ) -> sqlx::Result<Vec<ScriptSummary>> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
-    let rows = sqlx::query!(
-        r#"SELECT id AS "id: ScriptId", hook, name, enabled AS "enabled: bool",
+    sqlx::query_as!(
+        ScriptSummary,
+        r#"SELECT id AS "id: ScriptId", target_kind, target_id, hook, name,
+                  enabled AS "enabled: bool",
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
            FROM scripts
-           WHERE workspace_id = ? AND project_id = ? AND (? IS NULL OR hook = ?)
-           ORDER BY name COLLATE NOCASE, id"#,
+           WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?
+           ORDER BY hook"#,
         workspace_id,
         project_id,
-        hook,
-        hook
+        owner.kind,
+        owner.id
     )
     .fetch_all(db.read())
-    .await?;
-    let mut targets = targets::for_project(db, scope, hook).await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| ScriptSummary {
-            targets: targets.remove(&row.id).unwrap_or_default(),
-            id: row.id,
-            hook: row.hook,
-            name: row.name,
-            enabled: row.enabled,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        })
-        .collect())
+    .await
 }
 
 pub(crate) async fn get_script(
@@ -77,8 +71,10 @@ pub(crate) async fn get_script(
 ) -> sqlx::Result<Option<Script>> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
-    let row = sqlx::query!(
-        r#"SELECT id AS "id: ScriptId", hook, name, source, enabled AS "enabled: bool",
+    sqlx::query_as!(
+        Script,
+        r#"SELECT id AS "id: ScriptId", target_kind, target_id, hook, name, source,
+                  enabled AS "enabled: bool",
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
            FROM scripts WHERE workspace_id = ? AND project_id = ? AND id = ?"#,
         workspace_id,
@@ -86,21 +82,11 @@ pub(crate) async fn get_script(
         id
     )
     .fetch_optional(db.read())
-    .await?;
-    let Some(row) = row else { return Ok(None) };
-    let targets = targets::for_script(db, scope, id).await?;
-    Ok(Some(Script {
-        id: row.id,
-        hook: row.hook,
-        name: row.name,
-        source: row.source,
-        enabled: row.enabled,
-        targets,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-    }))
+    .await
 }
 
+/// [`SaveError::OwnerHookTaken`] when the item already has a script on the
+/// hook point.
 pub(crate) async fn create_script(
     conn: &mut SqliteConnection,
     scope: &ProjectScope,
@@ -110,13 +96,15 @@ pub(crate) async fn create_script(
     let id = ScriptId::new();
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
-    sqlx::query!(
-        "INSERT INTO scripts (id, workspace_id, project_id, hook, name, source, enabled,
-                              created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    let inserted = sqlx::query!(
+        "INSERT INTO scripts (id, workspace_id, project_id, target_kind, target_id, hook, name,
+                              source, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         id,
         workspace_id,
         project_id,
+        new.owner.kind,
+        new.owner.id,
         new.hook,
         new.name,
         new.source,
@@ -124,22 +112,24 @@ pub(crate) async fn create_script(
         now,
         now
     )
-    .execute(&mut *conn)
-    .await?;
-    let binding = Binding { script_id: id, hook: new.hook, sync: new.sync };
-    targets::insert_all(conn, scope, binding, new.targets).await?;
-    Ok(id)
+    .execute(conn)
+    .await;
+    match inserted {
+        Ok(_) => Ok(id),
+        Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
+            Err(SaveError::OwnerHookTaken)
+        }
+        Err(err) => Err(err.into()),
+    }
 }
 
-/// Applies `patch`. False when the project has no such script. `hook` and
-/// `sync` are the script's own, which the target rows repeat.
+/// Applies `patch`. False when the project has no such script.
 pub(crate) async fn update_script(
     conn: &mut SqliteConnection,
     scope: &ProjectScope,
     id: ScriptId,
-    binding: (&str, bool),
     (patch, now): (&ScriptPatch<'_>, UnixMillis),
-) -> Result<bool, SaveError> {
+) -> sqlx::Result<bool> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
     let done = sqlx::query!(
@@ -155,21 +145,12 @@ pub(crate) async fn update_script(
         project_id,
         id
     )
-    .execute(&mut *conn)
+    .execute(conn)
     .await?;
-    if done.rows_affected() == 0 {
-        return Ok(false);
-    }
-    if let Some(new_targets) = patch.targets {
-        targets::delete_for_script(conn, scope, id).await?;
-        let (hook, sync) = binding;
-        targets::insert_all(conn, scope, Binding { script_id: id, hook, sync }, new_targets)
-            .await?;
-    }
-    Ok(true)
+    Ok(done.rows_affected() > 0)
 }
 
-/// False when the project has no such script. Its targets and runs go with it.
+/// False when the project has no such script. Its runs go with it.
 pub(crate) async fn delete_script(
     conn: &mut SqliteConnection,
     scope: &ProjectScope,
@@ -188,29 +169,48 @@ pub(crate) async fn delete_script(
     Ok(done.rows_affected() > 0)
 }
 
-/// The enabled scripts on `hook` that run for `entity`: those bound to it
-/// and those bound to every entity.
-pub(crate) async fn enabled_ids<'e>(
+/// Deletes every script of a deleted item. The runs go with them.
+pub(crate) async fn delete_for_owner(
+    conn: &mut SqliteConnection,
+    scope: &ProjectScope,
+    owner: Owner<'_>,
+) -> sqlx::Result<()> {
+    let workspace_id = scope.workspace_id();
+    let project_id = scope.project_id();
+    sqlx::query!(
+        "DELETE FROM scripts
+         WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?",
+        workspace_id,
+        project_id,
+        owner.kind,
+        owner.id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The item's enabled script on `hook`.
+pub(crate) async fn enabled_id<'e>(
     executor: impl SqliteExecutor<'e>,
     scope: &ProjectScope,
+    owner: Owner<'_>,
     hook: &str,
-    entity: Option<&str>,
-) -> sqlx::Result<Vec<ScriptId>> {
+) -> sqlx::Result<Option<ScriptId>> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
     sqlx::query_scalar!(
-        r#"SELECT DISTINCT s.id AS "id: ScriptId"
-           FROM scripts s JOIN script_targets t ON t.script_id = s.id
-           WHERE s.workspace_id = ? AND s.project_id = ? AND s.hook = ? AND s.enabled = 1
-             AND (t.target_id = ? OR t.target_id = ?)
-           ORDER BY s.id"#,
+        r#"SELECT id AS "id: ScriptId"
+           FROM scripts
+           WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?
+             AND hook = ? AND enabled = 1"#,
         workspace_id,
         project_id,
-        hook,
-        ANY_ENTITY,
-        entity
+        owner.kind,
+        owner.id,
+        hook
     )
-    .fetch_all(executor)
+    .fetch_optional(executor)
     .await
 }
 
@@ -235,30 +235,26 @@ pub(crate) async fn get_runnable(
     .await
 }
 
-/// The enabled sync script for `entity` on `hook`, else the one for every
-/// entity.
+/// The item's enabled script on a sync `hook`.
 pub(crate) async fn sync_script(
     db: &Db,
     scope: &ProjectScope,
+    owner: Owner<'_>,
     hook: &str,
-    entity: Option<&str>,
 ) -> sqlx::Result<Option<Runnable>> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
     sqlx::query_as!(
         Runnable,
-        r#"SELECT s.id AS "id: ScriptId", s.source
-           FROM scripts s JOIN script_targets t ON t.script_id = s.id
-           WHERE s.workspace_id = ? AND s.project_id = ? AND s.hook = ? AND s.enabled = 1
-             AND t.sync = 1 AND (t.target_id = ? OR t.target_id = ?)
-           ORDER BY t.target_id = ?
-           LIMIT 1"#,
+        r#"SELECT id AS "id: ScriptId", source
+           FROM scripts
+           WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?
+             AND hook = ? AND enabled = 1"#,
         workspace_id,
         project_id,
-        hook,
-        entity,
-        ANY_ENTITY,
-        ANY_ENTITY
+        owner.kind,
+        owner.id,
+        hook
     )
     .fetch_optional(db.read())
     .await

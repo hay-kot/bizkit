@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use futures::future::BoxFuture;
 use serde_json::Value;
 
-use super::{HookPoint, HookTarget, RunStatus};
+use super::{HookPoint, HookTarget, RunStatus, TargetKind};
 use crate::app::Platform;
-use crate::db::WriteTx;
+use crate::db::{ProjectScope, WriteTx};
 
 /// What a runner reports for a sync call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +54,16 @@ pub trait HookRunner: Send + Sync + fmt::Debug + 'static {
         target: &'a HookTarget,
         event_json: &'a str,
     ) -> BoxFuture<'a, anyhow::Result<()>>;
+
+    /// Deletes every script of one entity, and their runs. Core calls it
+    /// inside the transaction that deletes the entity.
+    fn delete_for_target<'a>(
+        &'a self,
+        tx: &'a mut WriteTx,
+        scope: &'a ProjectScope,
+        kind: &'a TargetKind,
+        entity_id: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<()>>;
 }
 
 /// The runner when no module provides one: no scripts, ever.
@@ -78,6 +88,16 @@ impl HookRunner for NoHooks {
         _point: &'a HookPoint,
         _target: &'a HookTarget,
         _event_json: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn delete_for_target<'a>(
+        &'a self,
+        _tx: &'a mut WriteTx,
+        _scope: &'a ProjectScope,
+        _kind: &'a TargetKind,
+        _entity_id: &'a str,
     ) -> BoxFuture<'a, anyhow::Result<()>> {
         Box::pin(std::future::ready(Ok(())))
     }

@@ -1,4 +1,4 @@
-//! What scripts can attach to: hook points and their target entities.
+//! What scripts can run on: hook points and the items that own them.
 
 use bizkit_core::ApiError;
 use bizkit_core::hooks::{HookKind, HookPoint, OnFailure, TargetKind};
@@ -8,9 +8,6 @@ use bizkit_core::validate::Validate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
-
-use super::ScriptsInProject;
-use super::check::field_error;
 
 /// When a hook point runs.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -44,7 +41,8 @@ pub(crate) struct ScriptsHookCaps {
 /// The kind of entity a hook point's scripts bind to.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct ScriptsTargetKind {
-    /// The kind ID, such as `forms.form`. Pass it to `scripts.targets.list`.
+    /// The kind ID, such as `forms.form`. Pass it as `target_kind` to
+    /// `scripts.create`.
     pub id: String,
     /// What to call one in the UI, such as `form`.
     pub noun: String,
@@ -74,16 +72,17 @@ pub(crate) struct ScriptsHookInfo {
     pub caps: ScriptsHookCaps,
     /// What a failed run means. Absent on async points, which retry.
     pub on_failure: Option<OnFailureName>,
-    /// The entity kind scripts bind to. Absent when scripts on the point
-    /// are project-wide, which only `*` as the target means.
-    pub target: Option<ScriptsTargetKind>,
+    /// The kind of item that owns scripts on the point.
+    pub target: ScriptsTargetKind,
     /// An example of the script's input.
     #[schema(value_type = Object)]
     pub sample: Value,
 }
 
-impl From<&HookPoint> for ScriptsHookInfo {
-    fn from(point: &HookPoint) -> Self {
+impl ScriptsHookInfo {
+    /// `None` for a point without a target kind, which registration refuses.
+    fn new(point: &HookPoint) -> Option<Self> {
+        let owner = point.target?;
         let (kind, budget_ms) = match point.kind {
             HookKind::Sync { budget, .. } => {
                 (HookKindName::Sync, Some(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX)))
@@ -94,16 +93,16 @@ impl From<&HookPoint> for ScriptsHookInfo {
             OnFailure::Open => OnFailureName::Open,
             OnFailure::Closed => OnFailureName::Closed,
         });
-        Self {
+        Some(Self {
             id: point.id.to_owned(),
             summary: point.summary.to_owned(),
             kind,
             budget_ms,
             caps: ScriptsHookCaps { secrets: point.caps.secrets, fetch: point.caps.fetch },
             on_failure,
-            target: point.target.map(ScriptsTargetKind::from),
+            target: ScriptsTargetKind::from(owner),
             sample: (point.sample)(),
-        }
+        })
     }
 }
 
@@ -114,92 +113,47 @@ pub(crate) struct ScriptsHookList {
     pub items: Vec<ScriptsHookInfo>,
 }
 
-/// `GET /workspaces/{workspace_id}/projects/{project_id}/scripts/hooks`
-pub(crate) struct HooksList;
-
-impl Operation for HooksList {
-    type Input = ScriptsInProject;
-    type Output = ScriptsHookList;
-    const ID: &'static str = "scripts.hooks.list";
-    const METHOD: Method = Method::Get;
-    const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/scripts/hooks";
-    const ACCESS: Access = Access::Project(Level::Read);
-    const SUMMARY: &'static str =
-        "List the hook points scripts can run on, with their limits and sample input";
-    const TAGS: &'static [&'static str] = &["scripts"];
-
-    fn call(
-        &self,
-        cx: OpCtx,
-        _input: ScriptsInProject,
-    ) -> impl Future<Output = Result<ScriptsHookList, ApiError>> + Send {
-        let items = cx.platform().hook_points().iter().map(ScriptsHookInfo::from).collect();
-        std::future::ready(Ok(ScriptsHookList { items }))
-    }
-}
-
-/// The input of `scripts.targets.list`.
+/// The input of `scripts.hooks.list`.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ScriptsTargetsQuery {
+pub(crate) struct ListHooks {
     /// The workspace.
     #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
     pub workspace_id: WorkspaceId,
     /// The project.
     #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
     pub project_id: ProjectId,
-    /// The target kind ID, from the `target` of a hook point, such as
-    /// `forms.form`.
-    pub kind: String,
+    /// Only the hook points of items of this kind, such as `forms.form`.
+    pub target_kind: Option<String>,
 }
 
-impl Validate for ScriptsTargetsQuery {}
+impl Validate for ListHooks {}
 
-/// One entity a script can bind to.
-#[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct ScriptsTargetOption {
-    /// The ID to put in a script's `targets`.
-    pub id: String,
-    /// A display name, such as the form's name.
-    pub label: String,
-}
+/// `GET /workspaces/{workspace_id}/projects/{project_id}/scripts/hooks`
+pub(crate) struct HooksList;
 
-/// The entities of one target kind in the project.
-#[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct ScriptsTargetList {
-    /// By name.
-    pub items: Vec<ScriptsTargetOption>,
-}
-
-/// `GET /workspaces/{workspace_id}/projects/{project_id}/scripts/targets`
-pub(crate) struct TargetsList;
-
-impl Operation for TargetsList {
-    type Input = ScriptsTargetsQuery;
-    type Output = ScriptsTargetList;
-    const ID: &'static str = "scripts.targets.list";
+impl Operation for HooksList {
+    type Input = ListHooks;
+    type Output = ScriptsHookList;
+    const ID: &'static str = "scripts.hooks.list";
     const METHOD: Method = Method::Get;
-    const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/scripts/targets";
+    const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/scripts/hooks";
     const ACCESS: Access = Access::Project(Level::Read);
-    const SUMMARY: &'static str =
-        "List the entities of a target kind in the project, for a target picker";
+    const SUMMARY: &'static str = "List the hook points scripts can run on, with their limits and sample input, optionally for one kind of item";
     const TAGS: &'static [&'static str] = &["scripts"];
 
-    async fn call(
+    fn call(
         &self,
         cx: OpCtx,
-        input: ScriptsTargetsQuery,
-    ) -> Result<ScriptsTargetList, ApiError> {
-        let platform = cx.platform();
-        let (_, resolver) = platform
-            .hook_target_kind(&input.kind)
-            .ok_or_else(|| field_error("kind", format!("unknown target kind {}", input.kind)))?;
-        let items = resolver
-            .list(platform, cx.project_scope()?)
-            .await?
-            .into_iter()
-            .map(|entity| ScriptsTargetOption { id: entity.id, label: entity.label })
+        input: ListHooks,
+    ) -> impl Future<Output = Result<ScriptsHookList, ApiError>> + Send {
+        let items = cx
+            .platform()
+            .hook_points()
+            .iter()
+            .filter_map(ScriptsHookInfo::new)
+            .filter(|info| input.target_kind.as_ref().is_none_or(|kind| *kind == info.target.id))
             .collect();
-        Ok(ScriptsTargetList { items })
+        std::future::ready(Ok(ScriptsHookList { items }))
     }
 }

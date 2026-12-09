@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM scripts\n         WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "220dc64065da07b242f5728288c8bbb175709929b63226bf40e5b114d6e4c6be"
+}

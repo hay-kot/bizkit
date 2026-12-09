@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT s.id AS \"id: ScriptId\", s.source\n           FROM scripts s JOIN script_targets t ON t.script_id = s.id\n           WHERE s.workspace_id = ? AND s.project_id = ? AND s.hook = ? AND s.enabled = 1\n             AND t.sync = 1 AND (t.target_id = ? OR t.target_id = ?)\n           ORDER BY t.target_id = ?\n           LIMIT 1",
+  "query": "SELECT id AS \"id: ScriptId\", source\n           FROM scripts\n           WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?\n             AND hook = ? AND enabled = 1",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 6
+      "Right": 5
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "de3db88e218a81bba398500c010ab61a658aaa0b5e7c9a07c53da600de85fea9"
+  "hash": "f5344985fc78e7c9afee00264b7111b5ce20962f8ad2e06a9846deca1399589b"
 }

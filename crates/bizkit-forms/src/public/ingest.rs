@@ -200,7 +200,7 @@ async fn run_pre_validate(
     form: &StoredForm,
     raw: &BTreeMap<String, Vec<String>>,
 ) -> Verdict {
-    let target = HookTarget { scope: owner.scope, entity: Some(form.id.to_string()) };
+    let target = HookTarget { scope: owner.scope, entity: form.id.to_string() };
     let input = pre_validate_input(form, owner.scope.project_id(), raw);
     match platform.call_sync_hook(PRE_VALIDATE.id, target, &input).await {
         HookResult::Returned(value) => verdict::decode(&value).unwrap_or(Verdict::Accept),

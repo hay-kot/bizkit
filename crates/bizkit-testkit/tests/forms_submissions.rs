@@ -153,7 +153,7 @@ mod submissions {
         let form = f.create(json!({ "name": "Contact" })).await;
         let script = json!({
             "hook": "forms.submission_created", "name": "Notify",
-            "source": "export default () => ({ ok: true })", "targets": [form["id"]],
+            "source": "export default () => ({ ok: true })", "target_kind": "forms.form", "target_id": form["id"],
         });
         let scripts = format!("/api/v1/workspaces/{}/projects/{}/scripts", f.workspace, f.project);
         f.admin.client.post(&scripts, &script).await.expect(StatusCode::CREATED);

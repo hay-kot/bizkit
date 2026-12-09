@@ -43,7 +43,7 @@ mod hooks {
     #[derive(Debug, Serialize, Deserialize)]
     struct RunScript {
         point: String,
-        entity: Option<String>,
+        entity: String,
         event_json: String,
     }
 
@@ -56,8 +56,9 @@ mod hooks {
     struct Inner {
         outcome: Mutex<Option<SyncOutcome>>,
         delay: Mutex<Duration>,
-        sync_calls: Mutex<Vec<(String, Option<String>)>>,
-        enqueued: Mutex<Vec<(String, Option<String>, String)>>,
+        sync_calls: Mutex<Vec<(String, String)>>,
+        enqueued: Mutex<Vec<(String, String, String)>>,
+        deleted: Mutex<Vec<(String, String)>>,
         ran: Mutex<Vec<(String, Option<Value>)>>,
         platform: OnceLock<Platform>,
     }
@@ -108,6 +109,17 @@ mod hooks {
                 Ok(())
             })
         }
+
+        fn delete_for_target<'a>(
+            &'a self,
+            _tx: &'a mut WriteTx,
+            _scope: &'a ProjectScope,
+            kind: &'a TargetKind,
+            entity_id: &'a str,
+        ) -> BoxFuture<'a, anyhow::Result<()>> {
+            locked(&self.0.deleted).push((kind.id.to_owned(), entity_id.to_owned()));
+            Box::pin(std::future::ready(Ok(())))
+        }
     }
 
     impl JobHandler<RunScript> for Fake {
@@ -134,20 +146,8 @@ mod hooks {
             Ok(ids
                 .iter()
                 .filter(|id| id.starts_with("thing-"))
-                .map(|id| TargetEntity {
-                    id: id.clone(),
-                    project_id: ProjectId::new(),
-                    label: id.clone(),
-                })
+                .map(|id| TargetEntity { id: id.clone(), project_id: ProjectId::new() })
                 .collect())
-        }
-
-        async fn list(
-            &self,
-            _platform: &Platform,
-            _scope: &ProjectScope,
-        ) -> anyhow::Result<Vec<TargetEntity>> {
-            Ok(Vec::new())
         }
     }
 
@@ -190,7 +190,7 @@ mod hooks {
     impl HookSource<Happened> for AfterSource {
         fn target(&self, event: &Happened) -> Option<HookTarget> {
             (!event.entity.is_empty())
-                .then(|| HookTarget { scope: event.scope, entity: Some(event.entity.clone()) })
+                .then(|| HookTarget { scope: event.scope, entity: event.entity.clone() })
         }
 
         fn input(
@@ -247,7 +247,7 @@ mod hooks {
     }
 
     fn target(entity: &str) -> HookTarget {
-        HookTarget { scope: scope(), entity: Some(entity.to_owned()) }
+        HookTarget { scope: scope(), entity: entity.to_owned() }
     }
 
     fn failed(status: RunStatus, message: &str) -> SyncOutcome {
@@ -283,8 +283,8 @@ mod hooks {
         assert_eq!(
             calls,
             [
-                ("hooktest.open".to_owned(), Some("thing-1".to_owned())),
-                ("hooktest.closed".to_owned(), Some("thing-1".to_owned())),
+                ("hooktest.open".to_owned(), "thing-1".to_owned()),
+                ("hooktest.closed".to_owned(), "thing-1".to_owned()),
             ],
             "the runner saw the point and the entity"
         );
@@ -381,7 +381,6 @@ mod hooks {
             .unwrap();
         assert_eq!(found.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["thing-1"]);
         assert!(platform.hook_target_kind("hooktest.none").is_none());
-        assert!(platform.hook_target_kinds().any(|(listed, _)| listed.id == "hooktest.thing"));
     }
 
     fn happened(entity: &str) -> Happened {
@@ -397,7 +396,7 @@ mod hooks {
         let enqueued = locked(&fake.0.enqueued).clone();
         assert_eq!(enqueued.len(), 1);
         assert_eq!(enqueued[0].0, "hooktest.after");
-        assert_eq!(enqueued[0].1.as_deref(), Some("thing-7"), "target from the event");
+        assert_eq!(enqueued[0].1, "thing-7", "target from the event");
         assert_eq!(serde_json::from_str::<Value>(&enqueued[0].2).unwrap()["entity"], "thing-7");
 
         let run = app.run_jobs().await;
@@ -452,6 +451,19 @@ mod hooks {
         assert_eq!(job_count(&app).await, 0, "NoHooks queues nothing");
     }
 
+    #[tokio::test]
+    async fn deleting_a_target_asks_the_runner_in_the_callers_transaction() {
+        let (app, fake) = app().await;
+        let platform = app.platform();
+        let mut tx = platform.db().write().await.unwrap();
+        platform.hook_target_deleted(&mut tx, &THING, &scope(), "thing-3").await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(
+            locked(&fake.0.deleted).clone(),
+            [("hooktest.thing".to_owned(), "thing-3".to_owned())]
+        );
+    }
+
     fn fire_path(workspace: WorkspaceId, project: ProjectId) -> String {
         format!("/__test/hooks/workspaces/{workspace}/projects/{project}/fire")
     }
@@ -464,7 +476,8 @@ mod hooks {
             app.seed_workspace("acme", &[(owner.id, bizkit_core::ops::Role::Admin)]).await;
         let project = app.seed_project(workspace, "site").await;
         let point = app.platform().hook_point("test.event").unwrap();
-        assert!(point.caps.secrets && point.caps.fetch && point.target.is_none());
+        assert!(point.caps.secrets && point.caps.fetch);
+        assert_eq!(point.target.map(|kind| kind.id), Some("test.thing"));
 
         let response = app
             .client()
@@ -478,7 +491,7 @@ mod hooks {
         assert_eq!(job_count(&app).await, 1);
         let enqueued = locked(&fake.0.enqueued).clone();
         assert_eq!(enqueued[0].0, "test.event");
-        assert_eq!(enqueued[0].1, None, "project-wide");
+        assert_eq!(enqueued[0].1, project.to_string(), "the project is the thing");
 
         app.run_jobs().await;
         let ran = locked(&fake.0.ran).clone();

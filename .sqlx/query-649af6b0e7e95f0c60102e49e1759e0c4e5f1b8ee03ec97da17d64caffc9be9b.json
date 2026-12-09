@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id: ScriptId\"\n           FROM scripts\n           WHERE workspace_id = ? AND project_id = ? AND target_kind = ? AND target_id = ?\n             AND hook = ? AND enabled = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: ScriptId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scripts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "649af6b0e7e95f0c60102e49e1759e0c4e5f1b8ee03ec97da17d64caffc9be9b"
+}

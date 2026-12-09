@@ -32,7 +32,6 @@ impl EventFanOut for HookFanOut {
         Box::pin(async move {
             let Some((point, source)) = self.hooks.async_point(event) else { return Ok(()) };
             let Some(target) = source.target(payload)? else { return Ok(()) };
-            target.check_entity(point);
             self.hooks.runner.enqueue(tx, point, &target, payload).await
         })
     }

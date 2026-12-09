@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bizkit_core::Platform;
-use bizkit_core::db::{ProjectScope, WorkspaceScope};
+use bizkit_core::db::WorkspaceScope;
 use bizkit_core::hooks::{
     Caps, HookKind, HookPoint, HookSource, HookTarget, OnFailure, TargetEntity, TargetKind,
     TargetResolver,
@@ -97,29 +97,13 @@ impl TargetResolver for FeedResolver {
     ) -> anyhow::Result<Vec<TargetEntity>> {
         let mut found = Vec::new();
         for id in ids.iter().filter_map(|id| id.parse::<FeedId>().ok()) {
-            if let Some((project_id, name)) =
+            if let Some((project_id, _)) =
                 store::find_in_workspace(platform.db().read(), scope, id).await?
             {
-                found.push(TargetEntity { id: id.to_string(), project_id, label: name });
+                found.push(TargetEntity { id: id.to_string(), project_id });
             }
         }
         Ok(found)
-    }
-
-    async fn list(
-        &self,
-        platform: &Platform,
-        scope: &ProjectScope,
-    ) -> anyhow::Result<Vec<TargetEntity>> {
-        let feeds = store::list_feeds(platform.db().read(), scope).await?;
-        Ok(feeds
-            .into_iter()
-            .map(|feed| TargetEntity {
-                id: feed.id.to_string(),
-                project_id: scope.project_id(),
-                label: feed.name,
-            })
-            .collect())
     }
 }
 
@@ -129,7 +113,7 @@ pub(crate) struct EventSource;
 
 impl HookSource<EventReceived> for EventSource {
     fn target(&self, event: &EventReceived) -> Option<HookTarget> {
-        Some(HookTarget { scope: event.scope, entity: Some(event.feed_id.to_string()) })
+        Some(HookTarget { scope: event.scope, entity: event.feed_id.to_string() })
     }
 
     async fn input(

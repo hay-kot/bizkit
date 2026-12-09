@@ -46,25 +46,7 @@ mod scripts {
                     things.get(&canonical).map(|project_id| TargetEntity {
                         id: canonical.clone(),
                         project_id: *project_id,
-                        label: canonical,
                     })
-                })
-                .collect())
-        }
-
-        async fn list(
-            &self,
-            _platform: &Platform,
-            scope: &ProjectScope,
-        ) -> anyhow::Result<Vec<TargetEntity>> {
-            let things = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            Ok(things
-                .iter()
-                .filter(|(_, project_id)| **project_id == scope.project_id())
-                .map(|(id, project_id)| TargetEntity {
-                    id: id.clone(),
-                    project_id: *project_id,
-                    label: format!("Thing {id}"),
                 })
                 .collect())
         }
@@ -105,7 +87,7 @@ mod scripts {
         sample,
         kind: HookKind::Async { event: ThingHappened::NAME },
         target: Some(&THING),
-        caps: Caps { secrets: false, fetch: true },
+        caps: Caps { secrets: true, fetch: true },
         on_failure: OnFailure::Open,
         redact_input: &[],
     };
@@ -114,7 +96,7 @@ mod scripts {
 
     impl HookSource<ThingHappened> for HappenedSource {
         fn target(&self, event: &ThingHappened) -> Option<HookTarget> {
-            Some(HookTarget { scope: event.scope, entity: Some(event.entity.clone()) })
+            Some(HookTarget { scope: event.scope, entity: event.entity.clone() })
         }
 
         fn input(
@@ -190,6 +172,22 @@ mod scripts {
                 .insert(id.to_owned(), self.project);
         }
 
+        /// The body of a script on `stest.check` or `stest.happened` for a thing.
+        fn thing_script(hook: &str, thing: &str, source: &str) -> Value {
+            json!({
+                "target_kind": "stest.thing", "target_id": thing, "hook": hook,
+                "name": format!("{hook} on {thing}"), "source": source,
+            })
+        }
+
+        /// The body of a script on `test.event`, whose thing is the project.
+        fn event_script(&self, name: &str, source: &str) -> Value {
+            json!({
+                "target_kind": "test.thing", "target_id": self.project.to_string(),
+                "hook": "test.event", "name": name, "source": source,
+            })
+        }
+
         async fn create(&self, body: Value) -> Value {
             let created = self.admin.client.post(&self.base(), &body).await;
             created.expect(StatusCode::CREATED);
@@ -246,7 +244,7 @@ mod scripts {
         }
 
         async fn sync_call(&self, entity: &str) -> HookResult {
-            let target = HookTarget { scope: self.scope(), entity: Some(entity.to_owned()) };
+            let target = HookTarget { scope: self.scope(), entity: entity.to_owned() };
             self.app.platform().call_sync_hook("stest.check", target, &json!({ "n": 2 })).await
         }
 
@@ -263,10 +261,17 @@ mod scripts {
         }
     }
 
+    fn event_owner(f: &Fixture) -> String {
+        f.project.to_string()
+    }
+
+    fn list_path(f: &Fixture, kind: &str, id: &str) -> String {
+        format!("{}?target_kind={kind}&target_id={id}", f.base())
+    }
+
     #[tokio::test]
-    async fn hooks_and_targets_describe_what_scripts_can_attach_to() {
+    async fn hooks_describe_what_scripts_can_run_on() {
         let f = fixture().await;
-        f.add_thing("thing-1");
         let hooks = f.member.client.get(&format!("{}/hooks", f.base())).await;
         hooks.expect(StatusCode::OK);
         let items = hooks["items"].as_array().unwrap();
@@ -283,35 +288,40 @@ mod scripts {
         assert_eq!(check["sample"], json!({ "n": 1 }));
         let event = by_id("test.event");
         assert_eq!(event["kind"], "async");
-        assert!(event["budget_ms"].is_null() && event["target"].is_null());
+        assert!(event["budget_ms"].is_null());
+        assert_eq!(event["target"]["id"], "test.thing");
         assert!(event["on_failure"].is_null(), "async points retry");
 
-        let targets = f.member.client.get(&format!("{}/targets?kind=stest.thing", f.base())).await;
-        targets.expect(StatusCode::OK);
-        assert_eq!(targets["items"], json!([{ "id": "thing-1", "label": "Thing thing-1" }]));
-        let unknown = f.member.client.get(&format!("{}/targets?kind=nope.kind", f.base())).await;
-        unknown.expect(StatusCode::UNPROCESSABLE_ENTITY);
+        let things =
+            f.member.client.get(&format!("{}/hooks?target_kind=stest.thing", f.base())).await;
+        things.expect(StatusCode::OK);
+        let ids: Vec<_> =
+            things["items"].as_array().unwrap().iter().map(|item| item["id"].clone()).collect();
+        assert_eq!(ids, [json!("stest.check"), json!("stest.happened")], "only the kind's points");
+        let none = f.member.client.get(&format!("{}/hooks?target_kind=nope.kind", f.base())).await;
+        assert_eq!(none["items"], json!([]));
     }
 
     #[tokio::test]
     async fn scripts_are_created_read_changed_and_deleted() {
         let f = fixture().await;
-        let script = f
-            .create(json!({ "hook": "test.event", "name": " Notify ", "source": OK_SCRIPT }))
-            .await;
+        let script = f.create(f.event_script(" Notify ", OK_SCRIPT)).await;
         assert_eq!(script["name"], "Notify");
         assert_eq!(script["enabled"], true);
-        assert_eq!(script["targets"], json!(["*"]));
+        assert_eq!(script["target_kind"], "test.thing");
+        assert_eq!(script["target_id"], event_owner(&f));
+        assert_eq!(script.get("targets"), None);
         let path = format!("{}/{}", f.base(), script["id"].as_str().unwrap());
 
         let got = f.member.client.get(&path).await;
         got.expect(StatusCode::OK);
         assert_eq!(got["source"], OK_SCRIPT);
-        let list = f.member.client.get(&f.base()).await;
+        let list = f.member.client.get(&list_path(&f, "test.thing", &event_owner(&f))).await;
         assert_eq!(list["items"].as_array().unwrap().len(), 1);
         assert!(list["items"][0].get("source").is_none(), "lists leave the source out");
-        let other = f.member.client.get(&format!("{}?hook=stest.check", f.base())).await;
-        assert!(other["items"].as_array().unwrap().is_empty(), "filtered by hook");
+        let other = f.member.client.get(&list_path(&f, "stest.thing", &event_owner(&f))).await;
+        assert_eq!(other["items"], json!([]), "another owner has none");
+        f.member.client.get(&f.base()).await.expect(StatusCode::UNPROCESSABLE_ENTITY);
 
         let changed = f
             .admin
@@ -327,8 +337,19 @@ mod scripts {
         assert_eq!(changed["source"], "export default () => 2");
         assert_eq!(changed["hook"], "test.event");
 
-        let hook_change = f.admin.client.patch(&path, &json!({ "hook": "stest.check" })).await;
-        hook_change.expect(StatusCode::UNPROCESSABLE_ENTITY);
+        for fixed in [
+            json!({ "hook": "stest.check" }),
+            json!({ "target_kind": "stest.thing" }),
+            json!({ "target_id": "thing-1" }),
+        ] {
+            f.admin.client.patch(&path, &fixed).await.expect(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        let after = f.admin.client.get(&path).await;
+        assert_eq!(
+            (&after["hook"], &after["target_kind"], &after["target_id"]),
+            (&json!("test.event"), &json!("test.thing"), &json!(event_owner(&f))),
+            "the owner and hook stay"
+        );
 
         let outsider = f.app.seed_user("outsider@example.com").await;
         let outsider = f.app.seed_session(outsider.id).await;
@@ -353,106 +374,107 @@ mod scripts {
             response.expect(StatusCode::UNPROCESSABLE_ENTITY);
             response.body["error"]["fields"][field][0].as_str().unwrap().to_owned()
         };
+        let check = |source: &str| Fixture::thing_script("stest.check", "thing-1", source);
+        let with = |mut body: Value, field: &str, value: Value| {
+            body[field] = value;
+            body
+        };
 
-        let unknown = post(json!({ "hook": "nope.point", "name": "x", "source": OK_SCRIPT })).await;
+        let unknown = post(with(check(OK_SCRIPT), "hook", json!("nope.point"))).await;
         assert!(problem(&unknown, "hook").contains("unknown hook point"));
-        let no_default =
-            post(json!({ "hook": "test.event", "name": "x", "source": "export const a = 1" }))
-                .await;
+        let no_default = post(check("export const a = 1")).await;
         assert!(problem(&no_default, "source").contains("default"), "{}", no_default.text);
-        let syntax =
-            post(json!({ "hook": "test.event", "name": "x", "source": "export default (" })).await;
+        let syntax = post(check("export default (")).await;
         problem(&syntax, "source");
-        let blank = post(json!({ "hook": "test.event", "name": " ", "source": " " })).await;
+        let blank = post(with(check(" "), "name", json!(" "))).await;
         problem(&blank, "name");
         problem(&blank, "source");
-        let huge = "a".repeat(65 * 1024);
-        let big = post(json!({ "hook": "test.event", "name": "x", "source": huge })).await;
+        let big = post(check(&"a".repeat(65 * 1024))).await;
         assert!(problem(&big, "source").contains("64 KiB"));
 
-        let no_kind = post(json!({ "hook": "test.event", "name": "x", "source": OK_SCRIPT, "targets": ["thing-1"] })).await;
-        assert!(problem(&no_kind, "targets").contains("only \"*\""));
-        let empty =
-            post(json!({ "hook": "stest.check", "name": "x", "source": OK_SCRIPT, "targets": [] }))
-                .await;
-        assert!(problem(&empty, "targets").contains("at least one"));
-        let missing = post(json!({ "hook": "stest.check", "name": "x", "source": OK_SCRIPT, "targets": ["thing-1", "thing-9"] })).await;
-        let message = problem(&missing, "targets");
-        assert!(message.contains("thing-9") && !message.contains("thing-1,"), "{message}");
-        let mixed = post(json!({ "hook": "stest.check", "name": "x", "source": OK_SCRIPT, "targets": ["*", "thing-1"] })).await;
-        problem(&mixed, "targets");
-
+        let wrong_kind = post(with(check(OK_SCRIPT), "target_kind", json!("test.thing"))).await;
+        assert!(problem(&wrong_kind, "target_kind").contains("belongs to stest.thing"));
+        let missing = post(with(check(OK_SCRIPT), "target_id", json!("thing-9"))).await;
+        assert!(problem(&missing, "target_id").contains("thing-9"));
         let other_project = f.app.seed_project(f.workspace, "other").await;
         f.things.lock().unwrap().insert("thing-2".to_owned(), other_project);
-        let elsewhere = post(json!({ "hook": "stest.check", "name": "x", "source": OK_SCRIPT, "targets": ["thing-2"] })).await;
-        assert!(problem(&elsewhere, "targets").contains("thing-2"), "another project's entity");
+        let elsewhere = post(with(check(OK_SCRIPT), "target_id", json!("thing-2"))).await;
+        assert!(problem(&elsewhere, "target_id").contains("thing-2"), "another project's item");
+        let old_shape = post(with(check(OK_SCRIPT), "targets", json!(["*"]))).await;
+        old_shape.expect(StatusCode::UNPROCESSABLE_ENTITY);
 
-        let spelled = f
-            .create(json!({ "hook": "stest.check", "name": "x", "source": OK_SCRIPT, "targets": ["THING-1", "thing-1"] }))
-            .await;
-        assert_eq!(spelled["targets"], json!(["thing-1"]), "canonical IDs, once");
+        let spelled = f.create(with(check(OK_SCRIPT), "target_id", json!("THING-1"))).await;
+        assert_eq!(spelled["target_id"], "thing-1", "the canonical ID");
         assert_eq!(f.runs(&spelled).await, Vec::<Value>::new());
+        let unnamed = f
+            .create(json!({
+                "target_kind": "stest.thing", "target_id": "thing-1", "hook": "stest.happened",
+                "source": OK_SCRIPT,
+            }))
+            .await;
+        assert_eq!(unnamed["name"], "stest.happened", "the hook point names it");
     }
 
     #[tokio::test]
-    async fn one_sync_script_per_entity_and_hook_point() {
+    async fn an_item_has_one_script_per_hook_point() {
         let f = fixture().await;
         f.add_thing("thing-1");
         f.add_thing("thing-2");
-        let body = |name: &str, targets: Value| json!({ "hook": "stest.check", "name": name, "source": OK_SCRIPT, "targets": targets });
-        let first = f.create(body("First", json!(["thing-1"]))).await;
-        f.create(body("Everything", json!(["*"]))).await;
-        let second = f.create(body("Second thing", json!(["thing-2"]))).await;
+        let first = f.create(Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT)).await;
 
-        let clash =
-            f.admin.client.post(&f.base(), &body("Again", json!(["thing-1", "thing-2"]))).await;
-        clash.expect(StatusCode::CONFLICT);
-        let message = clash.body["error"]["message"].as_str().unwrap();
-        assert!(message.contains("First") && message.contains("thing-1"), "{message}");
-        let all = f.admin.client.post(&f.base(), &body("Again", json!(["*"]))).await;
-        all.expect(StatusCode::CONFLICT);
-        assert!(all.body["error"]["message"].as_str().unwrap().contains("every entity"));
-        let listed = f.admin.client.get(&f.base()).await;
-        assert_eq!(listed["items"].as_array().unwrap().len(), 3, "failed creates leave nothing");
-
-        let disabled = f
+        let again = f
             .admin
             .client
-            .patch(
-                &format!("{}/{}", f.base(), first["id"].as_str().unwrap()),
-                &json!({ "enabled": false }),
-            )
+            .post(&f.base(), &Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT))
             .await;
-        disabled.expect(StatusCode::OK);
+        again.expect(StatusCode::CONFLICT);
+        let same_spelled = f
+            .admin
+            .client
+            .post(&f.base(), &Fixture::thing_script("stest.check", "THING-1", OK_SCRIPT))
+            .await;
+        same_spelled.expect(StatusCode::CONFLICT);
+        f.create(Fixture::thing_script("stest.happened", "thing-1", OK_SCRIPT)).await;
+        f.create(Fixture::thing_script("stest.check", "thing-2", OK_SCRIPT)).await;
+
+        let listed = f.admin.client.get(&list_path(&f, "stest.thing", "thing-1")).await;
+        let hooks: Vec<_> =
+            listed["items"].as_array().unwrap().iter().map(|item| item["hook"].clone()).collect();
+        assert_eq!(hooks, [json!("stest.check"), json!("stest.happened")], "only this item's");
+        let other = f.admin.client.get(&list_path(&f, "stest.thing", "thing-2")).await;
+        assert_eq!(other["items"].as_array().unwrap().len(), 1);
+
+        let first_path = format!("{}/{}", f.base(), first["id"].as_str().unwrap());
         f.admin
             .client
-            .post(&f.base(), &body("Again", json!(["thing-1"])))
+            .patch(&first_path, &json!({ "enabled": false }))
+            .await
+            .expect(StatusCode::OK);
+        f.admin
+            .client
+            .post(&f.base(), &Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT))
             .await
             .expect(StatusCode::CONFLICT);
-
-        let second_path = format!("{}/{}", f.base(), second["id"].as_str().unwrap());
-        let moved = json!({ "targets": ["thing-1"] });
-        f.admin.client.patch(&second_path, &moved).await.expect(StatusCode::CONFLICT);
-        let first_path = format!("{}/{}", f.base(), first["id"].as_str().unwrap());
         f.admin.client.delete(&first_path).await.expect(StatusCode::NO_CONTENT);
-        let moved = f.admin.client.patch(&second_path, &moved).await;
-        moved.expect(StatusCode::OK);
-        assert_eq!(moved["targets"], json!(["thing-1"]));
-    }
-
-    fn event_script(name: &str, source: &str) -> Value {
-        json!({ "hook": "test.event", "name": name, "source": source })
+        f.create(Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT)).await;
     }
 
     #[tokio::test]
     async fn turning_the_feature_off_hides_the_operations_and_queues_nothing() {
         let f = fixture().await;
-        f.create(event_script("Notify", OK_SCRIPT)).await;
+        f.add_thing("thing-1");
+        f.create(f.event_script("Notify", OK_SCRIPT)).await;
+        f.create(Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT)).await;
+        assert!(matches!(f.sync_call("thing-1").await, HookResult::Returned(_)), "on first");
         f.app.seed_disabled_feature(f.workspace, "scripts").await;
-        f.admin.client.get(&f.base()).await.expect(StatusCode::FORBIDDEN);
         f.admin
             .client
-            .post(&f.base(), &event_script("x", OK_SCRIPT))
+            .get(&list_path(&f, "test.thing", &event_owner(&f)))
+            .await
+            .expect(StatusCode::FORBIDDEN);
+        f.admin
+            .client
+            .post(&f.base(), &f.event_script("x", OK_SCRIPT))
             .await
             .expect(StatusCode::FORBIDDEN);
         f.fire(json!({})).await;
@@ -461,7 +483,7 @@ mod scripts {
     }
 
     #[tokio::test]
-    async fn an_event_runs_each_matching_script_with_secrets_and_fetch() {
+    async fn an_event_runs_the_script_with_secrets_and_fetch() {
         let f = fixture().await;
         f.put_secret("DISCORD_TOKEN", "s3cr3t-token-value").await;
         let source = "export default async function (input, ctx) {
@@ -472,19 +494,15 @@ mod scripts {
             ctx.log('sent with ' + ctx.secrets.DISCORD_TOKEN);
             return { status: res.status, echoed: ctx.secrets.DISCORD_TOKEN };
         }";
-        let script = f.create(event_script("Discord", source)).await;
-        let second = f.create(event_script("Second", OK_SCRIPT)).await;
-        let disabled = f
-            .create(json!({ "hook": "test.event", "name": "Off", "source": OK_SCRIPT, "enabled": false }))
-            .await;
+        let script = f.create(f.event_script("Discord", source)).await;
 
         f.fire(json!({ "hello": "hi there" })).await;
-        assert_eq!(f.jobs("queued").await, 2, "one job per enabled script");
+        assert_eq!(f.jobs("queued").await, 1);
         let stats = f.app.run_jobs().await;
-        assert_eq!((stats.done, stats.retried, stats.dead), (2, 0, 0));
+        assert_eq!((stats.done, stats.retried, stats.dead), (1, 0, 0));
 
         let requests = f.http.requests();
-        assert_eq!(requests.len(), 1, "only the first script fetches");
+        assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].url, "https://discord.test/api/webhooks/1");
         let sent: Value = serde_json::from_slice(&requests[0].body).unwrap();
         assert_eq!(sent, json!({ "content": "hi there", "token": "s3cr3t-token-value" }));
@@ -505,8 +523,6 @@ mod scripts {
         assert_eq!(run["logs"], json!(["sent with [secret:DISCORD_TOKEN]"]));
         assert_eq!(run["output"], json!({ "status": 200, "echoed": "[secret:DISCORD_TOKEN]" }));
         assert!(!run.text.contains("s3cr3t-token-value"), "the stored run holds no secret value");
-        assert_eq!(f.runs(&second).await.len(), 1);
-        assert_eq!(f.runs(&disabled).await, Vec::<Value>::new());
     }
 
     #[tokio::test]
@@ -514,7 +530,7 @@ mod scripts {
         let f = fixture().await;
         f.put_secret("KEY", "leaky-value-1").await;
         let script = f
-            .create(event_script(
+            .create(f.event_script(
                 "Broken",
                 "export default (input, ctx) => { throw new Error('boom ' + ctx.secrets.KEY) }",
             ))
@@ -548,10 +564,13 @@ mod scripts {
     #[tokio::test]
     async fn a_script_deleted_or_disabled_after_the_event_is_skipped() {
         let f = fixture().await;
+        f.add_thing("thing-1");
+        f.add_thing("thing-2");
         let fetching = "export default (i, ctx) => ctx.fetch('https://example.com/')";
-        let deleted = f.create(event_script("Deleted", fetching)).await;
-        let disabled = f.create(event_script("Disabled", fetching)).await;
-        f.fire(json!({})).await;
+        let deleted = f.create(Fixture::thing_script("stest.happened", "thing-1", fetching)).await;
+        let disabled = f.create(Fixture::thing_script("stest.happened", "thing-2", fetching)).await;
+        f.publish_thing("thing-1").await;
+        f.publish_thing("thing-2").await;
         assert_eq!(f.jobs("queued").await, 2);
         let url = |script: &Value| format!("{}/{}", f.base(), script["id"].as_str().unwrap());
         f.admin.client.delete(&url(&deleted)).await.expect(StatusCode::NO_CONTENT);
@@ -568,24 +587,56 @@ mod scripts {
     }
 
     #[tokio::test]
-    async fn an_entity_event_runs_scripts_for_that_entity_and_for_every_entity() {
+    async fn an_event_runs_only_the_script_of_its_item() {
         let f = fixture().await;
         f.add_thing("thing-1");
         f.add_thing("thing-2");
         let source = "export default (input) => ({ entity: input.entity })";
-        let make = |name: &str, targets: Value| json!({ "hook": "stest.happened", "name": name, "source": source, "targets": targets });
-        let one = f.create(make("One", json!(["thing-1"]))).await;
-        let two = f.create(make("Two", json!(["thing-2"]))).await;
-        let every = f.create(make("Every", json!(["*"]))).await;
-        let both = f.create(make("Both", json!(["thing-1", "thing-2"]))).await;
+        let one = f.create(Fixture::thing_script("stest.happened", "thing-1", source)).await;
+        let two = f.create(Fixture::thing_script("stest.happened", "thing-2", source)).await;
+        f.add_thing("thing-3");
 
         f.publish_thing("thing-1").await;
-        assert_eq!(f.jobs("queued").await, 3, "One, Every and Both");
+        assert_eq!(f.jobs("queued").await, 1, "One only");
         f.app.run_jobs().await;
         assert_eq!(f.runs(&one).await.len(), 1);
-        assert_eq!(f.runs(&every).await.len(), 1);
-        assert_eq!(f.runs(&both).await.len(), 1, "a script with two targets runs once");
         assert_eq!(f.runs(&two).await, Vec::<Value>::new());
+        f.publish_thing("thing-3").await;
+        assert_eq!(f.jobs("queued").await, 0, "an item without a script queues nothing");
+    }
+
+    #[tokio::test]
+    async fn deleting_the_owner_deletes_its_scripts_and_runs() {
+        let f = fixture().await;
+        f.add_thing("thing-1");
+        f.add_thing("thing-2");
+        let source = "export default (input) => ({ ok: true, entity: input.entity })";
+        let gone = f.create(Fixture::thing_script("stest.happened", "thing-1", source)).await;
+        f.create(Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT)).await;
+        let kept = f.create(Fixture::thing_script("stest.happened", "thing-2", source)).await;
+        f.publish_thing("thing-1").await;
+        f.publish_thing("thing-2").await;
+        f.app.run_jobs().await;
+        assert_eq!(f.runs(&gone).await.len(), 1);
+
+        let platform = f.app.platform();
+        let mut tx = platform.db().write().await.unwrap();
+        platform.hook_target_deleted(&mut tx, &THING, &f.scope(), "thing-1").await.unwrap();
+        tx.commit().await.unwrap();
+
+        let left = f.admin.client.get(&list_path(&f, "stest.thing", "thing-1")).await;
+        assert_eq!(left["items"], json!([]));
+        f.admin
+            .client
+            .get(&format!("{}/{}", f.base(), gone["id"].as_str().unwrap()))
+            .await
+            .expect(StatusCode::NOT_FOUND);
+        let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM script_runs")
+            .fetch_one(platform.db().read())
+            .await
+            .unwrap();
+        assert_eq!(runs, 1, "only the other item's run is left");
+        assert_eq!(f.runs(&kept).await.len(), 1);
     }
 
     #[tokio::test]
@@ -595,10 +646,18 @@ mod scripts {
         let mut tx = f.app.platform().db().write().await.unwrap();
         sqlx::query("UPDATE project_secrets SET name = 'MOVED'").execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();
-        let quiet = f.create(event_script("Quiet", OK_SCRIPT)).await;
-        let reader =
-            f.create(event_script("Reader", "export default (i, ctx) => ctx.secrets.MOVED")).await;
-        f.fire(json!({})).await;
+        f.add_thing("thing-1");
+        f.add_thing("thing-2");
+        let quiet = f.create(Fixture::thing_script("stest.happened", "thing-1", OK_SCRIPT)).await;
+        let reader = f
+            .create(Fixture::thing_script(
+                "stest.happened",
+                "thing-2",
+                "export default (i, ctx) => ctx.secrets.MOVED",
+            ))
+            .await;
+        f.publish_thing("thing-1").await;
+        f.publish_thing("thing-2").await;
         let stats = f.app.run_jobs().await;
         assert_eq!((stats.done, stats.retried), (1, 1));
         assert_eq!(f.runs(&quiet).await[0]["status"], "ok");
@@ -610,15 +669,11 @@ mod scripts {
         let f = fixture().await;
         f.add_thing("thing-1");
         f.put_secret("KEY", "sync-secret-1").await;
-        let make = |name: &str, source: &str, targets: Value| json!({ "hook": "stest.check", "name": name, "source": source, "targets": targets });
-        let any = f
-            .create(make("Any", "export default () => ({ ok: true, who: 'any' })", json!(["*"])))
-            .await;
         let one = f
-            .create(make(
-                "One",
+            .create(Fixture::thing_script(
+                "stest.check",
+                "thing-1",
                 "export default () => ({ ok: true, who: 'one' })",
-                json!(["thing-1"]),
             ))
             .await;
 
@@ -626,8 +681,8 @@ mod scripts {
         assert_eq!(result, HookResult::Returned(json!({ "ok": true, "who": "one" })));
         assert_eq!(
             f.sync_call("thing-2").await,
-            HookResult::Returned(json!({ "ok": true, "who": "any" })),
-            "the script for every entity covers the rest"
+            HookResult::Continue,
+            "another item's script doesn't run"
         );
         let runs = f.wait_for_runs(&one, 1).await;
         assert_eq!(
@@ -635,7 +690,6 @@ mod scripts {
             (Some("sync"), Some("ok"))
         );
         assert!(runs[0]["attempt"].is_null());
-        f.wait_for_runs(&any, 1).await;
 
         let one_path = format!("{}/{}", f.base(), one["id"].as_str().unwrap());
         let patch = |source: &str| json!({ "source": source });
@@ -669,11 +723,8 @@ mod scripts {
         assert!(!all_runs[0]["error"].as_str().unwrap().contains("sync-secret-1"));
 
         f.admin.client.patch(&one_path, &json!({ "enabled": false })).await.expect(StatusCode::OK);
-        assert_eq!(
-            f.sync_call("thing-1").await,
-            HookResult::Returned(json!({ "ok": true, "who": "any" })),
-            "a disabled script gives way to the one for every entity"
-        );
+        assert_eq!(f.sync_call("thing-1").await, HookResult::Continue, "a disabled script");
+        f.admin.client.patch(&one_path, &json!({ "enabled": true })).await.expect(StatusCode::OK);
         f.app.seed_disabled_feature(f.workspace, "scripts").await;
         assert_eq!(f.sync_call("thing-1").await, HookResult::Continue, "feature off");
     }
@@ -682,7 +733,7 @@ mod scripts {
     async fn runs_list_newest_first_with_a_limit_and_get_has_the_details() {
         let f = fixture().await;
         let script = f
-            .create(event_script(
+            .create(f.event_script(
                 "Count",
                 "export default (input) => { console.log('n', input.n); return { n: input.n } }",
             ))
@@ -726,7 +777,7 @@ mod scripts {
     async fn a_script_keeps_its_newest_hundred_runs() {
         let f = fixture().await;
         let script =
-            f.create(event_script("Count", "export default (input) => ({ n: input.n })")).await;
+            f.create(f.event_script("Count", "export default (input) => ({ n: input.n })")).await;
         for n in 0..105 {
             f.fire(json!({ "n": n })).await;
             f.app.run_jobs().await;

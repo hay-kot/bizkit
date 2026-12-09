@@ -282,14 +282,19 @@ impl Operation for FormsDelete {
     const METHOD: Method = Method::Delete;
     const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}";
     const ACCESS: Access = Access::Project(Level::Write);
-    const SUMMARY: &'static str = "Delete a form with its submissions";
+    const SUMMARY: &'static str = "Delete a form with its submissions and scripts";
     const SUCCESS: Success = Success::NoContent;
     const TAGS: &'static [&'static str] = &["forms"];
 
     async fn call(&self, cx: OpCtx, input: FormPath) -> Result<NoContent, ApiError> {
+        let scope = cx.project_scope()?;
         let mut tx = cx.write().await?;
-        let found = store::delete_form(&mut tx, cx.project_scope()?, input.form_id).await?;
+        if !store::delete_form(&mut tx, scope, input.form_id).await? {
+            return Err(ApiError::NotFound);
+        }
+        let form_id = input.form_id.to_string();
+        cx.platform().hook_target_deleted(&mut tx, &crate::hooks::FORM, scope, &form_id).await?;
         tx.commit().await?;
-        if found { Ok(NoContent) } else { Err(ApiError::NotFound) }
+        Ok(NoContent)
     }
 }

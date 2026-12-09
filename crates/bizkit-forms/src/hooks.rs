@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bizkit_core::Platform;
-use bizkit_core::db::{ProjectScope, WorkspaceScope};
+use bizkit_core::db::WorkspaceScope;
 use bizkit_core::hooks::{
     Caps, HookKind, HookPoint, HookSource, HookTarget, OnFailure, TargetEntity, TargetKind,
     TargetResolver,
@@ -105,27 +105,7 @@ impl TargetResolver for FormResolver {
         let found = store::find_forms(platform.db(), scope, &ids).await?;
         Ok(found
             .into_iter()
-            .map(|(form, project_id)| TargetEntity {
-                id: form.id.to_string(),
-                project_id,
-                label: form.name,
-            })
-            .collect())
-    }
-
-    async fn list(
-        &self,
-        platform: &Platform,
-        scope: &ProjectScope,
-    ) -> anyhow::Result<Vec<TargetEntity>> {
-        let forms = store::list_forms(platform.db(), scope).await?;
-        Ok(forms
-            .into_iter()
-            .map(|form| TargetEntity {
-                id: form.id.to_string(),
-                project_id: scope.project_id(),
-                label: form.name,
-            })
+            .map(|(form, project_id)| TargetEntity { id: form.id.to_string(), project_id })
             .collect())
     }
 }
@@ -136,7 +116,7 @@ pub(crate) struct SubmissionSource;
 
 impl HookSource<SubmissionCreated> for SubmissionSource {
     fn target(&self, event: &SubmissionCreated) -> Option<HookTarget> {
-        Some(HookTarget { scope: event.scope, entity: Some(event.form_id.to_string()) })
+        Some(HookTarget { scope: event.scope, entity: event.form_id.to_string() })
     }
 
     async fn input(

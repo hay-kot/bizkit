@@ -8,22 +8,24 @@ use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::check::{check_loads, known_point, resolve_targets};
-use crate::domain::{ANY_ENTITY, Script, ScriptId, ScriptSummary, check_source};
+use super::check::{check_loads, known_point, resolve_owner};
+use crate::domain::{Script, ScriptId, ScriptSummary, check_source};
 use crate::runner::ScriptsRunner;
-use crate::store::{self, NewScript, SaveError, ScriptPatch};
+use crate::store::{self, NewScript, Owner, SaveError, ScriptPatch};
 
 fn save_error(err: SaveError) -> ApiError {
     match err {
-        SaveError::SyncConflict(message) => ApiError::Conflict(message),
+        SaveError::OwnerHookTaken => {
+            ApiError::Conflict("the item already has a script on this hook point".to_owned())
+        }
         SaveError::Db(err) => ApiError::Internal(err.into()),
     }
 }
 
-/// The scripts of a project.
+/// The scripts of one item.
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct ScriptList {
-    /// By name, without their sources.
+    /// By hook point, without their sources.
     pub items: Vec<ScriptSummary>,
 }
 
@@ -37,8 +39,10 @@ pub(crate) struct ListScripts {
     /// The project.
     #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
     pub project_id: ProjectId,
-    /// Only the scripts on this hook point.
-    pub hook: Option<String>,
+    /// The kind of the owning item, such as `forms.form`.
+    pub target_kind: String,
+    /// The ID of the owning item.
+    pub target_id: String,
 }
 
 impl Validate for ListScripts {}
@@ -53,13 +57,12 @@ impl Operation for ScriptsList {
     const METHOD: Method = Method::Get;
     const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/scripts";
     const ACCESS: Access = Access::Project(Level::Read);
-    const SUMMARY: &'static str = "List the project's scripts, optionally for one hook point";
+    const SUMMARY: &'static str = "List the scripts of one form or feed, one per hook point";
     const TAGS: &'static [&'static str] = &["scripts"];
 
     async fn call(&self, cx: OpCtx, input: ListScripts) -> Result<ScriptList, ApiError> {
-        let items =
-            store::list_scripts(cx.platform().db(), cx.project_scope()?, input.hook.as_deref())
-                .await?;
+        let owner = Owner { kind: &input.target_kind, id: input.target_id.trim() };
+        let items = store::list_scripts(cx.platform().db(), cx.project_scope()?, owner).await?;
         Ok(ScriptList { items })
     }
 }
@@ -92,7 +95,7 @@ impl Operation for ScriptsGet {
     const PATH: &'static str =
         "/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}";
     const ACCESS: Access = Access::Project(Level::Read);
-    const SUMMARY: &'static str = "Get a script with its source and targets";
+    const SUMMARY: &'static str = "Get a script with its source";
     const TAGS: &'static [&'static str] = &["scripts"];
 
     async fn call(&self, cx: OpCtx, input: ScriptPath) -> Result<Script, ApiError> {
@@ -112,27 +115,31 @@ pub(crate) struct CreateScript {
     /// The project.
     #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
     pub project_id: ProjectId,
+    /// The kind of the owning item, such as `forms.form`. It must be the
+    /// kind of the hook point. It can't change later.
+    pub target_kind: String,
+    /// The ID of the owning item, which must be in the project. It can't
+    /// change later. The script is deleted with the item.
+    pub target_id: String,
     /// The hook point to run on, from `scripts.hooks.list`. It can't change
-    /// later.
+    /// later. An item has one script per hook point.
     pub hook: String,
-    /// A display name, 1 to 120 characters.
-    pub name: String,
+    /// A display name, 1 to 120 characters. The hook point's ID when left
+    /// out.
+    pub name: Option<String>,
     /// The JavaScript module, at most 64 KiB, with a default export that
     /// takes the input and `ctx`.
     pub source: String,
     /// Whether the script runs. On when left out.
     pub enabled: Option<bool>,
-    /// The entities to run for: IDs of the hook point's target kind, or
-    /// `["*"]` for every entity. `["*"]` when left out. A hook point without
-    /// a target kind only accepts `*`. A sync hook point runs one script per
-    /// entity, so a second one on the same entity is a conflict.
-    pub targets: Option<Vec<String>>,
 }
 
 impl Validate for CreateScript {
     fn validate(&self) -> Result<(), FieldErrors> {
         let mut errors = FieldErrors::default();
-        check_name(&mut errors, "name", &self.name);
+        if let Some(name) = &self.name {
+            check_name(&mut errors, "name", name);
+        }
         check_source(&mut errors, &self.source);
         errors.into_result()
     }
@@ -148,7 +155,7 @@ impl Operation for ScriptsCreate {
     const METHOD: Method = Method::Post;
     const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/scripts";
     const ACCESS: Access = Access::Project(Level::Write);
-    const SUMMARY: &'static str = "Create a script on a hook point";
+    const SUMMARY: &'static str = "Create the script of a form or feed on one of its hook points";
     const SUCCESS: Success = Success::Created;
     const TAGS: &'static [&'static str] = &["scripts"];
     const ERRORS: &'static [StatusCode] = &[StatusCode::CONFLICT];
@@ -157,16 +164,15 @@ impl Operation for ScriptsCreate {
         let platform = cx.platform();
         let scope = cx.project_scope()?;
         let point = known_point(platform, &input.hook)?;
-        let wanted = input.targets.unwrap_or_else(|| vec![ANY_ENTITY.to_owned()]);
-        let targets = resolve_targets(platform, scope, point, &wanted).await?;
+        let owner_id =
+            resolve_owner(platform, scope, point, (&input.target_kind, &input.target_id)).await?;
         check_loads(&self.0, platform, &input.source).await?;
         let new = NewScript {
+            owner: Owner { kind: &input.target_kind, id: &owner_id },
             hook: point.id,
-            sync: point.is_sync(),
-            name: input.name.trim(),
+            name: input.name.as_deref().map_or(point.id, str::trim),
             source: &input.source,
             enabled: input.enabled.unwrap_or(true),
-            targets: &targets,
         };
         let mut tx = cx.write().await?;
         let id = store::create_script(&mut tx, scope, &new, cx.now()).await.map_err(save_error)?;
@@ -193,8 +199,6 @@ pub(crate) struct UpdateScript {
     pub source: Option<String>,
     /// Turns the script on or off.
     pub enabled: Option<bool>,
-    /// New targets, replacing the old ones; see `scripts.create`.
-    pub targets: Option<Vec<String>>,
 }
 
 impl Validate for UpdateScript {
@@ -222,21 +226,12 @@ impl Operation for ScriptsUpdate {
         "/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}";
     const ACCESS: Access = Access::Project(Level::Write);
     const SUMMARY: &'static str =
-        "Change a script's name, source, targets or whether it runs; its hook point is fixed";
+        "Change a script's name, source or whether it runs; its owner and hook point are fixed";
     const TAGS: &'static [&'static str] = &["scripts"];
-    const ERRORS: &'static [StatusCode] = &[StatusCode::CONFLICT];
 
     async fn call(&self, cx: OpCtx, input: UpdateScript) -> Result<Script, ApiError> {
         let platform = cx.platform();
         let scope = cx.project_scope()?;
-        let current = store::get_script(platform.db(), scope, input.script_id)
-            .await?
-            .ok_or(ApiError::NotFound)?;
-        let point = known_point(platform, &current.hook)?;
-        let targets = match &input.targets {
-            Some(wanted) => Some(resolve_targets(platform, scope, point, wanted).await?),
-            None => None,
-        };
         if let Some(source) = &input.source {
             check_loads(&self.0, platform, source).await?;
         }
@@ -244,18 +239,10 @@ impl Operation for ScriptsUpdate {
             name: input.name.as_deref().map(str::trim),
             source: input.source.as_deref(),
             enabled: input.enabled,
-            targets: targets.as_deref(),
         };
         let mut tx = cx.write().await?;
-        let found = store::update_script(
-            &mut tx,
-            scope,
-            input.script_id,
-            (point.id, point.is_sync()),
-            (&patch, cx.now()),
-        )
-        .await
-        .map_err(save_error)?;
+        let found =
+            store::update_script(&mut tx, scope, input.script_id, (&patch, cx.now())).await?;
         if !found {
             return Err(ApiError::NotFound);
         }
@@ -275,7 +262,7 @@ impl Operation for ScriptsDelete {
     const PATH: &'static str =
         "/workspaces/{workspace_id}/projects/{project_id}/scripts/{script_id}";
     const ACCESS: Access = Access::Project(Level::Write);
-    const SUMMARY: &'static str = "Delete a script with its targets and recorded runs";
+    const SUMMARY: &'static str = "Delete a script with its recorded runs";
     const SUCCESS: Success = Success::NoContent;
     const TAGS: &'static [&'static str] = &["scripts"];
 

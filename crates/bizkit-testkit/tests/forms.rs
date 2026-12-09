@@ -324,7 +324,7 @@ mod forms {
             f.create(json!({ "name": "Contact", "redirect_url": "https://example.com/ok" })).await;
         let script = json!({
             "hook": "forms.submission_created", "name": "Notify",
-            "source": "export default () => ({ ok: true })", "targets": [form["id"]],
+            "source": "export default () => ({ ok: true })", "target_kind": "forms.form", "target_id": form["id"],
         });
         f.admin.client.post(&f.scripts(), &script).await.expect(StatusCode::CREATED);
 
@@ -383,11 +383,8 @@ mod forms {
         let form = f.create(json!({ "name": "Contact" })).await;
         let elsewhere = f.create(json!({ "name": "Elsewhere" })).await;
 
-        let targets =
-            f.member.client.get(&format!("{}/targets?kind=forms.form", f.scripts())).await;
-        targets.expect(StatusCode::OK);
-        assert_eq!(targets["items"].as_array().unwrap().len(), 2, "both forms can be bound");
-        let hooks = f.member.client.get(&format!("{}/hooks", f.scripts())).await;
+        let hooks =
+            f.member.client.get(&format!("{}/hooks?target_kind=forms.form", f.scripts())).await;
         let point = hooks["items"]
             .as_array()
             .unwrap()
@@ -413,7 +410,7 @@ mod forms {
                 &f.scripts(),
                 &json!({
                     "hook": "forms.submission_created", "name": "Discord",
-                    "source": source, "targets": [form["id"]],
+                    "source": source, "target_kind": "forms.form", "target_id": form["id"],
                 }),
             )
             .await;
@@ -451,6 +448,41 @@ mod forms {
         );
         let run = f.admin.client.get(&run_path).await;
         assert_eq!(run["output"], json!({ "id": submission["id"] }));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_form_deletes_its_scripts_and_their_runs() {
+        let f = fixture().await;
+        let gone = f.create(json!({ "name": "Gone" })).await;
+        let kept = f.create(json!({ "name": "Kept" })).await;
+        let mut scripts = Vec::new();
+        for form in [&gone, &kept] {
+            let body = json!({
+                "hook": "forms.submission_created", "name": "Notify",
+                "source": "export default () => ({ ok: true })",
+                "target_kind": "forms.form", "target_id": form["id"],
+            });
+            let created = f.admin.client.post(&f.scripts(), &body).await;
+            created.expect(StatusCode::CREATED);
+            scripts.push(created.body);
+            f.post(key(form), FORM_TYPE, "message=hi").await.assert_status(StatusCode::OK);
+        }
+        f.app.run_jobs().await;
+        let run_count = || async {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM script_runs")
+                .fetch_one(f.app.platform().db().read())
+                .await
+                .unwrap()
+        };
+        assert_eq!(run_count().await, 2);
+
+        let path = format!("{}/{}", f.base(), gone["id"].as_str().unwrap());
+        f.admin.client.delete(&path).await.expect(StatusCode::NO_CONTENT);
+        let script_path =
+            |script: &Value| format!("{}/{}", f.scripts(), script["id"].as_str().unwrap());
+        f.admin.client.get(&script_path(&scripts[0])).await.expect(StatusCode::NOT_FOUND);
+        f.admin.client.get(&script_path(&scripts[1])).await.expect(StatusCode::OK);
+        assert_eq!(run_count().await, 1, "the other form keeps its run");
     }
 
     #[tokio::test]

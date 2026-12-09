@@ -19,7 +19,7 @@ pub(super) enum Decision {
 
 pub(super) async fn decide(delivery: &Delivery<'_>) -> Decision {
     let Delivery { platform, scope, feed, query, headers, body } = *delivery;
-    let target = HookTarget { scope: *scope, entity: Some(feed.id.to_string()) };
+    let target = HookTarget { scope: *scope, entity: feed.id.to_string() };
     let input = verify_input(feed, query, headers, body);
     match platform.call_sync_hook(VERIFY.id, target, &input).await {
         HookResult::Returned(value) => match Verdict::parse(&value) {
