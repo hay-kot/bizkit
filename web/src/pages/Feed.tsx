@@ -13,6 +13,7 @@ import { Consume } from "./feeds/Consume";
 import { Events } from "./feeds/Events";
 import { FeedSettings } from "./feeds/FeedSettings";
 import { feedIds } from "./feeds/ids";
+import { Rejections } from "./feeds/Rejections";
 import { pickTab } from "./forms/model";
 import { Setup } from "./feeds/Setup";
 import "../styles/feeds.css";
@@ -22,6 +23,7 @@ const enc = encodeURIComponent;
 const TABS = [
   { id: "events", label: "Events" },
   { id: "setup", label: "Setup" },
+  { id: "rejections", label: "Rejections" },
   { id: "consume", label: "Consume" },
   { id: "settings", label: "Settings" },
 ] as const;
@@ -123,6 +125,9 @@ export default function FeedPage() {
                     feed={feed()}
                     onChanged={() => loaded.reload()}
                   />
+                </Match>
+                <Match when={tab() === "rejections"}>
+                  <Rejections ws={at()?.ws ?? ""} p={at()?.p ?? ""} id={feed().id} />
                 </Match>
                 <Match when={tab() === "consume"}>
                   <Consume ws={at()?.ws ?? ""} feedId={feed().id} />

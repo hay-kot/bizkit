@@ -1,8 +1,9 @@
 import { createHmac, randomUUID } from 'node:crypto'
 
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
+import { createFeed } from '../../fixtures/feeds'
 import { putSecret } from '../../fixtures/scripts'
-import { stripeSignature } from '../../fixtures/signing'
+import { githubSignature, stripeSignature } from '../../fixtures/signing'
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
@@ -150,5 +151,38 @@ test('a Stripe feed made with a secret that does not exist yet takes signed deli
   await expect(row).toBeVisible()
   await row.getByRole('button').click()
   await expect(page.getByRole('complementary', { name: 'Event details' })).toContainText('hmac_template:STRIPE_WEBHOOK_SECRET')
+  await expectCleanPage(page, errors)
+})
+
+test('a delivery with no signature or a wrong one shows on the Rejections tab with its headers', async ({
+  page,
+  world,
+  baseURL,
+}) => {
+  const errors = trackPageErrors(page)
+  await putSecret(page.request, world, 'GITHUB_WEBHOOK_SECRET', SECRET_VALUE)
+  const feed = await createFeed(page.request, world, { name: 'Guarded', githubSecret: 'GITHUB_WEBHOOK_SECRET' })
+  const ingest = `${baseURL}/in/${feed.ingest_url.split('/in/')[1]}`
+  const body = JSON.stringify({ zen: 'Keep it logically awesome.' })
+
+  const unsigned = await fetch(ingest, { method: 'POST', headers: { 'x-e2e-marker': 'unsigned' }, body })
+  expect(unsigned.status).toBe(401)
+  const wrong = await fetch(ingest, {
+    method: 'POST',
+    headers: { 'x-e2e-marker': 'wrong', 'x-hub-signature-256': githubSignature('not-the-secret', body) },
+    body,
+  })
+  expect(wrong.status).toBe(401)
+
+  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/feeds/${feed.id}`)
+  await expect(page.getByRole('heading', { name: 'No events yet' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Rejections' }).click()
+  const table = page.getByRole('table', { name: 'Rejections' })
+  await expect(table.getByRole('row')).toHaveCount(3)
+
+  await table.getByRole('row').nth(1).getByRole('button').click()
+  const panel = page.getByRole('complementary', { name: 'Rejection details' })
+  await expect(panel.getByLabel('Headers')).toContainText('x-e2e-marker: wrong')
+  await expect(panel).not.toContainText('Keep it logically awesome')
   await expectCleanPage(page, errors)
 })

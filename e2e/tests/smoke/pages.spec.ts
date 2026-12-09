@@ -329,6 +329,24 @@ test.describe('forms list on a phone, as an admin', () => {
 test.describe('feeds, as an admin', () => {
   test.use({ persona: 'team' })
 
+  test('a refused delivery opens in the rejection panel without overflow', async ({ page, world, baseURL }) => {
+    const errors = trackPageErrors(page)
+    const feed = await createFeed(page.request, world, {
+      name: 'Guarded',
+      verifier: { preset: 'github', secrets: ['GITHUB_WEBHOOK_SECRET'] },
+    })
+    const refused = await fetch(`${baseURL}/in/${feed.ingest_url.split('/in/')[1]}`, {
+      method: 'POST',
+      headers: { 'x-github-event': 'push', 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(refused.status).toBe(401)
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/feeds/${feed.id}?tab=rejections`)
+    await page.getByRole('table', { name: 'Rejections' }).getByRole('row').nth(1).getByRole('button').click()
+    await expect(page.getByRole('complementary', { name: 'Rejection details' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
   test('the empty feeds list is clean, with the create dialog open too', async ({ page, world }) => {
     const errors = trackPageErrors(page)
     const list = `/w/${world.workspace.id}/p/${world.project.id}/feeds`
@@ -359,7 +377,7 @@ test.describe('feeds, as an admin', () => {
     await expect(page.getByRole('heading', { name: 'Repo events' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'No events yet' })).toBeVisible()
     await expectCleanPage(page, errors)
-    for (const tab of ['Setup', 'Consume', 'Settings', 'Scripts']) {
+    for (const tab of ['Setup', 'Rejections', 'Consume', 'Settings', 'Scripts']) {
       await page.getByRole('tab', { name: tab }).click()
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
       if (tab === 'Scripts') await expect(page.getByRole('article', { name: 'feeds.verify' })).toBeVisible()
