@@ -1,0 +1,788 @@
+---
+source: crates/bizkit-testkit/tests/hook_reference.rs
+expression: hooks().await
+---
+{
+  "items": [
+    {
+      "budget_ms": 50,
+      "caps": {
+        "fetch": false,
+        "secrets": false
+      },
+      "id": "forms.pre_validate",
+      "input": [
+        {
+          "doc": "The form's ID.",
+          "name": "form.id"
+        },
+        {
+          "doc": "The form's name.",
+          "name": "form.name"
+        },
+        {
+          "doc": "The project that owns the form.",
+          "name": "form.project_id"
+        },
+        {
+          "doc": "The submitted values by field name, each a list of strings. Control fields such as the honeypot are left out.",
+          "name": "fields"
+        }
+      ],
+      "kind": "sync",
+      "on_failure": "open",
+      "output": [
+        {
+          "doc": "Accept the submission unchanged.",
+          "name": "undefined or null"
+        },
+        {
+          "doc": "Accept the submission.",
+          "name": "{ action: 'accept' }"
+        },
+        {
+          "doc": "Refuse it with field errors. The sender sees them.",
+          "name": "{ action: 'reject', errors: { field: ['message'] } }"
+        },
+        {
+          "doc": "Store it as spam. The reason is optional.",
+          "name": "{ action: 'spam', reason }"
+        }
+      ],
+      "reference": {
+        "ctx": [
+          {
+            "availability": "always",
+            "name": "ctx.log",
+            "signature": "ctx.log(...values)",
+            "summary": "Adds a line to the run's logs. Objects are written as JSON. `console.log` does the same."
+          }
+        ],
+        "globals": [
+          {
+            "availability": "always",
+            "name": "crypto.digest",
+            "signature": "crypto.digest(alg, data, { encoding? })",
+            "summary": "The hash of a string. alg is sha256 or sha1. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.hmac",
+            "signature": "crypto.hmac(alg, key, data, { keyEncoding?, encoding? })",
+            "summary": "The HMAC of a string. keyEncoding is utf8 (default), hex or base64. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.timingSafeEqual",
+            "signature": "crypto.timingSafeEqual(a, b)",
+            "summary": "Compares two strings in constant time. Use it for signatures."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.randomUUID",
+            "signature": "crypto.randomUUID()",
+            "summary": "A random version 4 UUID."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Encode",
+            "signature": "encoding.base64Encode(text, { url? })",
+            "summary": "The base64 of a string. url gives the URL-safe alphabet without padding."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Decode",
+            "signature": "encoding.base64Decode(b64, { url? })",
+            "summary": "The string a base64 text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexEncode",
+            "signature": "encoding.hexEncode(text)",
+            "summary": "The hex of a string's UTF-8 bytes."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexDecode",
+            "signature": "encoding.hexDecode(hex)",
+            "summary": "The string a hex text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "URL",
+            "signature": "new URL(input, base?)",
+            "summary": "Parses and edits a URL, as in the WHATWG standard."
+          },
+          {
+            "availability": "always",
+            "name": "URLSearchParams",
+            "signature": "new URLSearchParams(init?)",
+            "summary": "Reads and builds a query string or form body. It takes a string, pairs or an object."
+          },
+          {
+            "availability": "always",
+            "name": "console.log",
+            "signature": "console.log(...values)",
+            "summary": "The same as ctx.log. info, warn, error and debug are aliases."
+          }
+        ],
+        "limits": [
+          {
+            "name": "Time",
+            "value": "50 ms"
+          },
+          {
+            "name": "Memory",
+            "value": "8 MiB"
+          },
+          {
+            "name": "Source",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Input",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Output",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Logs",
+            "value": "50 lines of 500 characters"
+          },
+          {
+            "name": "Error",
+            "value": "2000 characters"
+          }
+        ]
+      },
+      "sample": {
+        "fields": {
+          "email": [
+            "ada@example.com"
+          ],
+          "message": [
+            "Hello there"
+          ]
+        },
+        "form": {
+          "id": "0190a5d0-0000-7000-8000-000000000001",
+          "name": "Contact",
+          "project_id": "0190a5d0-0000-7000-8000-000000000003"
+        }
+      },
+      "summary": "Before field validation, for submissions that passed the bot checks. Return nothing or {action: 'accept'}, {action: 'reject', errors: {field: ['message']}}, or {action: 'spam', reason}.",
+      "target": {
+        "id": "forms.form",
+        "noun": "form",
+        "plural": "forms"
+      }
+    },
+    {
+      "budget_ms": null,
+      "caps": {
+        "fetch": true,
+        "secrets": true
+      },
+      "id": "forms.submission_created",
+      "input": [
+        {
+          "doc": "The form's ID.",
+          "name": "form.id"
+        },
+        {
+          "doc": "The form's name.",
+          "name": "form.name"
+        },
+        {
+          "doc": "The submission's ID.",
+          "name": "submission.id"
+        },
+        {
+          "doc": "When it arrived, in Unix milliseconds.",
+          "name": "submission.created_at"
+        },
+        {
+          "doc": "The stored values by field name.",
+          "name": "submission.data"
+        }
+      ],
+      "kind": "async",
+      "on_failure": null,
+      "output": [],
+      "reference": {
+        "ctx": [
+          {
+            "availability": "always",
+            "name": "ctx.log",
+            "signature": "ctx.log(...values)",
+            "summary": "Adds a line to the run's logs. Objects are written as JSON. `console.log` does the same."
+          },
+          {
+            "availability": "secrets",
+            "name": "ctx.secrets",
+            "signature": "ctx.secrets.NAME",
+            "summary": "The project's secrets by name, as strings. Their values are removed from the logs, the output and the error. A secret that does not open with the instance key throws when read."
+          },
+          {
+            "availability": "fetch",
+            "name": "ctx.fetch",
+            "signature": "await ctx.fetch(url, { method?, headers?, body?, json?, form?, timeoutMs? })",
+            "summary": "Sends an HTTP request to a public address and resolves with { status, ok, headers, text(), json() }. Pass one of body (a string), json or form. It does not follow redirects. It throws on a network error."
+          }
+        ],
+        "globals": [
+          {
+            "availability": "always",
+            "name": "crypto.digest",
+            "signature": "crypto.digest(alg, data, { encoding? })",
+            "summary": "The hash of a string. alg is sha256 or sha1. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.hmac",
+            "signature": "crypto.hmac(alg, key, data, { keyEncoding?, encoding? })",
+            "summary": "The HMAC of a string. keyEncoding is utf8 (default), hex or base64. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.timingSafeEqual",
+            "signature": "crypto.timingSafeEqual(a, b)",
+            "summary": "Compares two strings in constant time. Use it for signatures."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.randomUUID",
+            "signature": "crypto.randomUUID()",
+            "summary": "A random version 4 UUID."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Encode",
+            "signature": "encoding.base64Encode(text, { url? })",
+            "summary": "The base64 of a string. url gives the URL-safe alphabet without padding."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Decode",
+            "signature": "encoding.base64Decode(b64, { url? })",
+            "summary": "The string a base64 text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexEncode",
+            "signature": "encoding.hexEncode(text)",
+            "summary": "The hex of a string's UTF-8 bytes."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexDecode",
+            "signature": "encoding.hexDecode(hex)",
+            "summary": "The string a hex text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "URL",
+            "signature": "new URL(input, base?)",
+            "summary": "Parses and edits a URL, as in the WHATWG standard."
+          },
+          {
+            "availability": "always",
+            "name": "URLSearchParams",
+            "signature": "new URLSearchParams(init?)",
+            "summary": "Reads and builds a query string or form body. It takes a string, pairs or an object."
+          },
+          {
+            "availability": "always",
+            "name": "console.log",
+            "signature": "console.log(...values)",
+            "summary": "The same as ctx.log. info, warn, error and debug are aliases."
+          }
+        ],
+        "limits": [
+          {
+            "name": "Time",
+            "value": "10 s, stopped at 15 s"
+          },
+          {
+            "name": "Memory",
+            "value": "32 MiB"
+          },
+          {
+            "name": "Source",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Input",
+            "value": "256 KiB"
+          },
+          {
+            "name": "Output",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Logs",
+            "value": "50 lines of 500 characters"
+          },
+          {
+            "name": "Error",
+            "value": "2000 characters"
+          },
+          {
+            "name": "ctx.fetch calls",
+            "value": "5 per run"
+          },
+          {
+            "name": "ctx.fetch time",
+            "value": "5 s each"
+          },
+          {
+            "name": "ctx.fetch size",
+            "value": "256 KiB sent, 256 KiB received"
+          }
+        ]
+      },
+      "sample": {
+        "form": {
+          "id": "0190a5d0-0000-7000-8000-000000000001",
+          "name": "Contact"
+        },
+        "submission": {
+          "created_at": 1796688000000,
+          "data": {
+            "email": "ada@example.com",
+            "message": "Hello",
+            "name": "Ada"
+          },
+          "id": "0190a5d0-0000-7000-8000-000000000002"
+        }
+      },
+      "summary": "After each inbox submission is stored, such as to post it to a chat channel.",
+      "target": {
+        "id": "forms.form",
+        "noun": "form",
+        "plural": "forms"
+      }
+    },
+    {
+      "budget_ms": 50,
+      "caps": {
+        "fetch": false,
+        "secrets": true
+      },
+      "id": "feeds.verify",
+      "input": [
+        {
+          "doc": "The feed's ID.",
+          "name": "feed.id"
+        },
+        {
+          "doc": "The feed's name.",
+          "name": "feed.name"
+        },
+        {
+          "doc": "The HTTP method of the delivery.",
+          "name": "request.method"
+        },
+        {
+          "doc": "The raw query string, or null.",
+          "name": "request.query"
+        },
+        {
+          "doc": "All raw headers by lower-case name. Their values are not stored with the run.",
+          "name": "request.headers"
+        },
+        {
+          "doc": "The body as text, or null when it is not UTF-8.",
+          "name": "request.body"
+        },
+        {
+          "doc": "The body in base64 when it is not text, else null.",
+          "name": "request.body_base64"
+        }
+      ],
+      "kind": "sync",
+      "on_failure": "closed",
+      "output": [
+        {
+          "doc": "Store the delivery.",
+          "name": "{ accept: true }"
+        },
+        {
+          "doc": "Store it with the sender's event ID. It overrides the feed's event_id_from.",
+          "name": "{ accept: true, event_id }"
+        },
+        {
+          "doc": "Refuse it with a rejection row. The reason is optional.",
+          "name": "{ accept: false, reason }"
+        }
+      ],
+      "reference": {
+        "ctx": [
+          {
+            "availability": "always",
+            "name": "ctx.log",
+            "signature": "ctx.log(...values)",
+            "summary": "Adds a line to the run's logs. Objects are written as JSON. `console.log` does the same."
+          },
+          {
+            "availability": "secrets",
+            "name": "ctx.secrets",
+            "signature": "ctx.secrets.NAME",
+            "summary": "The project's secrets by name, as strings. Their values are removed from the logs, the output and the error. A secret that does not open with the instance key throws when read."
+          }
+        ],
+        "globals": [
+          {
+            "availability": "always",
+            "name": "crypto.digest",
+            "signature": "crypto.digest(alg, data, { encoding? })",
+            "summary": "The hash of a string. alg is sha256 or sha1. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.hmac",
+            "signature": "crypto.hmac(alg, key, data, { keyEncoding?, encoding? })",
+            "summary": "The HMAC of a string. keyEncoding is utf8 (default), hex or base64. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.timingSafeEqual",
+            "signature": "crypto.timingSafeEqual(a, b)",
+            "summary": "Compares two strings in constant time. Use it for signatures."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.randomUUID",
+            "signature": "crypto.randomUUID()",
+            "summary": "A random version 4 UUID."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Encode",
+            "signature": "encoding.base64Encode(text, { url? })",
+            "summary": "The base64 of a string. url gives the URL-safe alphabet without padding."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Decode",
+            "signature": "encoding.base64Decode(b64, { url? })",
+            "summary": "The string a base64 text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexEncode",
+            "signature": "encoding.hexEncode(text)",
+            "summary": "The hex of a string's UTF-8 bytes."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexDecode",
+            "signature": "encoding.hexDecode(hex)",
+            "summary": "The string a hex text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "URL",
+            "signature": "new URL(input, base?)",
+            "summary": "Parses and edits a URL, as in the WHATWG standard."
+          },
+          {
+            "availability": "always",
+            "name": "URLSearchParams",
+            "signature": "new URLSearchParams(init?)",
+            "summary": "Reads and builds a query string or form body. It takes a string, pairs or an object."
+          },
+          {
+            "availability": "always",
+            "name": "console.log",
+            "signature": "console.log(...values)",
+            "summary": "The same as ctx.log. info, warn, error and debug are aliases."
+          }
+        ],
+        "limits": [
+          {
+            "name": "Time",
+            "value": "50 ms"
+          },
+          {
+            "name": "Memory",
+            "value": "8 MiB"
+          },
+          {
+            "name": "Source",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Input",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Output",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Logs",
+            "value": "50 lines of 500 characters"
+          },
+          {
+            "name": "Error",
+            "value": "2000 characters"
+          }
+        ]
+      },
+      "sample": {
+        "feed": {
+          "id": "0190a5d0-0000-7000-8000-000000000001",
+          "name": "GitHub"
+        },
+        "request": {
+          "body": "{\"ok\":true}",
+          "body_base64": null,
+          "headers": {
+            "content-type": "application/json",
+            "x-signature": "abc123"
+          },
+          "method": "POST",
+          "query": null
+        }
+      },
+      "summary": "Decide whether a delivery is genuine, for senders with no ready-made verifier. Return { accept, reason?, event_id? }.",
+      "target": {
+        "id": "feeds.feed",
+        "noun": "feed",
+        "plural": "feeds"
+      }
+    },
+    {
+      "budget_ms": null,
+      "caps": {
+        "fetch": true,
+        "secrets": true
+      },
+      "id": "feeds.event_received",
+      "input": [
+        {
+          "doc": "The feed's ID.",
+          "name": "feed.id"
+        },
+        {
+          "doc": "The feed's name.",
+          "name": "feed.name"
+        },
+        {
+          "doc": "The event's position in the feed.",
+          "name": "event.seq"
+        },
+        {
+          "doc": "The event's ID.",
+          "name": "event.id"
+        },
+        {
+          "doc": "When it arrived, in Unix milliseconds.",
+          "name": "event.received_at"
+        },
+        {
+          "doc": "http for a delivery, or the source of a mirrored record, such as forms.form:<id>.",
+          "name": "event.origin"
+        },
+        {
+          "doc": "The HTTP method. A mirrored record says POST.",
+          "name": "event.method"
+        },
+        {
+          "doc": "The raw query string, or null.",
+          "name": "event.query"
+        },
+        {
+          "doc": "The stored headers by lower-case name. Credentials are not kept.",
+          "name": "event.headers"
+        },
+        {
+          "doc": "The content type, or null.",
+          "name": "event.content_type"
+        },
+        {
+          "doc": "The raw body, as text or as base64 when body_encoding says so.",
+          "name": "event.body"
+        },
+        {
+          "doc": "utf8 or base64.",
+          "name": "event.body_encoding"
+        },
+        {
+          "doc": "The sender's event ID, or null.",
+          "name": "event.provider_event_id"
+        },
+        {
+          "doc": "What vouched for it: none, hmac_body:<SECRET_NAME>, or source for a mirrored record.",
+          "name": "event.verified_by"
+        }
+      ],
+      "kind": "async",
+      "on_failure": null,
+      "output": [],
+      "reference": {
+        "ctx": [
+          {
+            "availability": "always",
+            "name": "ctx.log",
+            "signature": "ctx.log(...values)",
+            "summary": "Adds a line to the run's logs. Objects are written as JSON. `console.log` does the same."
+          },
+          {
+            "availability": "secrets",
+            "name": "ctx.secrets",
+            "signature": "ctx.secrets.NAME",
+            "summary": "The project's secrets by name, as strings. Their values are removed from the logs, the output and the error. A secret that does not open with the instance key throws when read."
+          },
+          {
+            "availability": "fetch",
+            "name": "ctx.fetch",
+            "signature": "await ctx.fetch(url, { method?, headers?, body?, json?, form?, timeoutMs? })",
+            "summary": "Sends an HTTP request to a public address and resolves with { status, ok, headers, text(), json() }. Pass one of body (a string), json or form. It does not follow redirects. It throws on a network error."
+          }
+        ],
+        "globals": [
+          {
+            "availability": "always",
+            "name": "crypto.digest",
+            "signature": "crypto.digest(alg, data, { encoding? })",
+            "summary": "The hash of a string. alg is sha256 or sha1. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.hmac",
+            "signature": "crypto.hmac(alg, key, data, { keyEncoding?, encoding? })",
+            "summary": "The HMAC of a string. keyEncoding is utf8 (default), hex or base64. encoding is hex (default) or base64."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.timingSafeEqual",
+            "signature": "crypto.timingSafeEqual(a, b)",
+            "summary": "Compares two strings in constant time. Use it for signatures."
+          },
+          {
+            "availability": "always",
+            "name": "crypto.randomUUID",
+            "signature": "crypto.randomUUID()",
+            "summary": "A random version 4 UUID."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Encode",
+            "signature": "encoding.base64Encode(text, { url? })",
+            "summary": "The base64 of a string. url gives the URL-safe alphabet without padding."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.base64Decode",
+            "signature": "encoding.base64Decode(b64, { url? })",
+            "summary": "The string a base64 text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexEncode",
+            "signature": "encoding.hexEncode(text)",
+            "summary": "The hex of a string's UTF-8 bytes."
+          },
+          {
+            "availability": "always",
+            "name": "encoding.hexDecode",
+            "signature": "encoding.hexDecode(hex)",
+            "summary": "The string a hex text holds. It throws when the bytes are not UTF-8."
+          },
+          {
+            "availability": "always",
+            "name": "URL",
+            "signature": "new URL(input, base?)",
+            "summary": "Parses and edits a URL, as in the WHATWG standard."
+          },
+          {
+            "availability": "always",
+            "name": "URLSearchParams",
+            "signature": "new URLSearchParams(init?)",
+            "summary": "Reads and builds a query string or form body. It takes a string, pairs or an object."
+          },
+          {
+            "availability": "always",
+            "name": "console.log",
+            "signature": "console.log(...values)",
+            "summary": "The same as ctx.log. info, warn, error and debug are aliases."
+          }
+        ],
+        "limits": [
+          {
+            "name": "Time",
+            "value": "10 s, stopped at 15 s"
+          },
+          {
+            "name": "Memory",
+            "value": "32 MiB"
+          },
+          {
+            "name": "Source",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Input",
+            "value": "256 KiB"
+          },
+          {
+            "name": "Output",
+            "value": "64 KiB"
+          },
+          {
+            "name": "Logs",
+            "value": "50 lines of 500 characters"
+          },
+          {
+            "name": "Error",
+            "value": "2000 characters"
+          },
+          {
+            "name": "ctx.fetch calls",
+            "value": "5 per run"
+          },
+          {
+            "name": "ctx.fetch time",
+            "value": "5 s each"
+          },
+          {
+            "name": "ctx.fetch size",
+            "value": "256 KiB sent, 256 KiB received"
+          }
+        ]
+      },
+      "sample": {
+        "event": {
+          "body": "{\"ok\":true}",
+          "body_encoding": "utf8",
+          "content_type": "application/json",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "id": "0190a5d0-0000-7000-8000-000000000002",
+          "method": "POST",
+          "origin": "http",
+          "provider_event_id": null,
+          "query": null,
+          "received_at": 1796688000000,
+          "seq": 1,
+          "verified_by": "script"
+        },
+        "feed": {
+          "id": "0190a5d0-0000-7000-8000-000000000001",
+          "name": "GitHub"
+        }
+      },
+      "summary": "After a feed stores an event, such as to forward it to a chat channel.",
+      "target": {
+        "id": "feeds.feed",
+        "noun": "feed",
+        "plural": "feeds"
+      }
+    }
+  ]
+}

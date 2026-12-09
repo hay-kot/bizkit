@@ -41,6 +41,15 @@
         ],
         "type": "string"
       },
+      "Availability": {
+        "description": "Where a member of the script API exists.",
+        "enum": [
+          "always",
+          "secrets",
+          "fetch"
+        ],
+        "type": "string"
+      },
       "BodyEncoding": {
         "description": "How an event's body is spelled in the API.",
         "enum": [
@@ -1690,6 +1699,84 @@
         ],
         "type": "object"
       },
+      "ScriptsApi": {
+        "description": "The script API on one hook point.",
+        "properties": {
+          "ctx": {
+            "description": "The members of `ctx` the point gives.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsApiEntry"
+            },
+            "type": "array"
+          },
+          "globals": {
+            "description": "The globals, the same on every point.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsApiEntry"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "description": "What bounds a run on the point.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsApiLimit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ctx",
+          "globals",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "ScriptsApiEntry": {
+        "description": "One member of the script API.",
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/Availability",
+            "description": "Where it exists."
+          },
+          "name": {
+            "description": "The path a script reads it from, such as `ctx.fetch` or\n`crypto.hmac`.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "How to call it, such as `ctx.fetch(url, init?)`.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "What it does, with its limits.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "signature",
+          "summary",
+          "availability"
+        ],
+        "type": "object"
+      },
+      "ScriptsApiLimit": {
+        "description": "One limit a run is under.",
+        "properties": {
+          "name": {
+            "description": "What is limited, such as `Source`.",
+            "type": "string"
+          },
+          "value": {
+            "description": "The limit, such as `64 KiB`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
       "ScriptsHookCaps": {
         "description": "What a script on a hook point may use besides `ctx.log`.",
         "properties": {
@@ -1705,6 +1792,24 @@
         "required": [
           "secrets",
           "fetch"
+        ],
+        "type": "object"
+      },
+      "ScriptsHookField": {
+        "description": "One entry of a point's input or output contract.",
+        "properties": {
+          "doc": {
+            "description": "What it holds or means.",
+            "type": "string"
+          },
+          "name": {
+            "description": "A field path such as `form.id`, or for an output the shape to\nreturn.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "doc"
         ],
         "type": "object"
       },
@@ -1728,6 +1833,13 @@
             "description": "The hook point ID, such as `forms.submission_created`.",
             "type": "string"
           },
+          "input": {
+            "description": "The fields of the script's first argument.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsHookField"
+            },
+            "type": "array"
+          },
           "kind": {
             "$ref": "#/components/schemas/HookKindName",
             "description": "Whether the point runs in the request or as a background job."
@@ -1742,6 +1854,17 @@
                 "type": "null"
               }
             ]
+          },
+          "output": {
+            "description": "The values the point accepts as a return value. Empty when the\npoint ignores the return value.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptsHookField"
+            },
+            "type": "array"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ScriptsApi",
+            "description": "The script API on this point: the `ctx` members its caps allow,\nthe globals and the limits."
           },
           "sample": {
             "description": "An example of the script's input.",
@@ -1762,7 +1885,10 @@
           "kind",
           "caps",
           "target",
-          "sample"
+          "sample",
+          "input",
+          "output",
+          "reference"
         ],
         "type": "object"
       },

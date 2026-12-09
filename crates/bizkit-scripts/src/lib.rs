@@ -6,6 +6,7 @@ mod domain;
 mod module;
 mod ops;
 mod redact;
+mod reference;
 mod runner;
 mod sandbox;
 #[cfg(feature = "test-hooks")]
@@ -16,7 +17,7 @@ pub use crate::domain::{RunId, ScriptId};
 pub use crate::module::ScriptsModule;
 pub use crate::sandbox::{
     ASYNC_BUDGET, ASYNC_HARD, FETCH_TIMEOUT, MAX_ASYNC_INPUT_BYTES, MAX_ERROR_CHARS, MAX_FETCHES,
-    MAX_LOG_CHARS, MAX_LOG_LINES, MAX_OUTPUT_BYTES, MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES,
-    MAX_SYNC_BUDGET, MAX_SYNC_INPUT_BYTES, PoolLimits, RunReport, RunRequest, RunStatus, Sandbox,
-    SandboxConfig,
+    MAX_LOG_CHARS, MAX_LOG_LINES, MAX_OUTPUT_BYTES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES,
+    MAX_SOURCE_BYTES, MAX_SYNC_BUDGET, MAX_SYNC_INPUT_BYTES, PoolLimits, RunReport, RunRequest,
+    RunStatus, Sandbox, SandboxConfig,
 };

@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use bizkit_core::Platform;
 use bizkit_core::db::WorkspaceScope;
 use bizkit_core::hooks::{
-    Caps, HookKind, HookPoint, HookSource, HookTarget, OnFailure, TargetEntity, TargetKind,
-    TargetResolver,
+    Caps, HookDocs, HookField, HookKind, HookPoint, HookSource, HookTarget, OnFailure,
+    TargetEntity, TargetKind, TargetResolver,
 };
 use bizkit_core::jobs::Event;
 use serde_json::{Value, json};
@@ -69,6 +69,34 @@ pub(crate) const VERIFY: HookPoint = HookPoint {
     caps: Caps { secrets: true, fetch: false },
     on_failure: OnFailure::Closed,
     redact_input: &["/request/headers"],
+    docs: HookDocs {
+        input: &[
+            HookField::new("feed.id", "The feed's ID."),
+            HookField::new("feed.name", "The feed's name."),
+            HookField::new("request.method", "The HTTP method of the delivery."),
+            HookField::new("request.query", "The raw query string, or null."),
+            HookField::new(
+                "request.headers",
+                "All raw headers by lower-case name. Their values are not stored with the run.",
+            ),
+            HookField::new("request.body", "The body as text, or null when it is not UTF-8."),
+            HookField::new(
+                "request.body_base64",
+                "The body in base64 when it is not text, else null.",
+            ),
+        ],
+        output: &[
+            HookField::new("{ accept: true }", "Store the delivery."),
+            HookField::new(
+                "{ accept: true, event_id }",
+                "Store it with the sender's event ID. It overrides the feed's event_id_from.",
+            ),
+            HookField::new(
+                "{ accept: false, reason }",
+                "Refuse it with a rejection row. The reason is optional.",
+            ),
+        ],
+    },
 };
 
 /// Runs as a job after each stored event.
@@ -81,6 +109,37 @@ pub(crate) const EVENT_RECEIVED: HookPoint = HookPoint {
     caps: Caps { secrets: true, fetch: true },
     on_failure: OnFailure::Open,
     redact_input: &[],
+    docs: HookDocs {
+        input: &[
+            HookField::new("feed.id", "The feed's ID."),
+            HookField::new("feed.name", "The feed's name."),
+            HookField::new("event.seq", "The event's position in the feed."),
+            HookField::new("event.id", "The event's ID."),
+            HookField::new("event.received_at", "When it arrived, in Unix milliseconds."),
+            HookField::new(
+                "event.origin",
+                "http for a delivery, or the source of a mirrored record, such as forms.form:<id>.",
+            ),
+            HookField::new("event.method", "The HTTP method. A mirrored record says POST."),
+            HookField::new("event.query", "The raw query string, or null."),
+            HookField::new(
+                "event.headers",
+                "The stored headers by lower-case name. Credentials are not kept.",
+            ),
+            HookField::new("event.content_type", "The content type, or null."),
+            HookField::new(
+                "event.body",
+                "The raw body, as text or as base64 when body_encoding says so.",
+            ),
+            HookField::new("event.body_encoding", "utf8 or base64."),
+            HookField::new("event.provider_event_id", "The sender's event ID, or null."),
+            HookField::new(
+                "event.verified_by",
+                "What vouched for it: none, hmac_body:<SECRET_NAME>, or source for a mirrored record.",
+            ),
+        ],
+        output: &[],
+    },
 };
 
 /// Finds feeds for the target picker and for binding checks.

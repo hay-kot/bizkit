@@ -64,6 +64,7 @@ const fn sync_point(id: &'static str, budget: Duration) -> HookPoint {
         caps: Caps { secrets: false, fetch: false },
         on_failure: OnFailure::Open,
         redact_input: &[],
+        docs: HookDocs::NONE,
     }
 }
 
@@ -77,6 +78,7 @@ const fn async_point(id: &'static str, event: &'static str) -> HookPoint {
         caps: Caps { secrets: true, fetch: true },
         on_failure: OnFailure::Open,
         redact_input: &[],
+        docs: HookDocs::NONE,
     }
 }
 

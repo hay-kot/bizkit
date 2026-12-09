@@ -1,13 +1,15 @@
 //! What scripts can run on: hook points and the items that own them.
 
 use bizkit_core::ApiError;
-use bizkit_core::hooks::{HookKind, HookPoint, OnFailure, TargetKind};
+use bizkit_core::hooks::{HookField, HookKind, HookPoint, OnFailure, TargetKind};
 use bizkit_core::ids::{ProjectId, WorkspaceId};
 use bizkit_core::ops::{Access, Level, Method, OpCtx, Operation};
 use bizkit_core::validate::Validate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
+
+use crate::reference::{self, ScriptsApi};
 
 /// When a hook point runs.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -56,6 +58,22 @@ impl From<&TargetKind> for ScriptsTargetKind {
     }
 }
 
+/// One entry of a point's input or output contract.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub(crate) struct ScriptsHookField {
+    /// A field path such as `form.id`, or for an output the shape to
+    /// return.
+    pub name: String,
+    /// What it holds or means.
+    pub doc: String,
+}
+
+impl From<&HookField> for ScriptsHookField {
+    fn from(field: &HookField) -> Self {
+        Self { name: field.name.to_owned(), doc: field.doc.to_owned() }
+    }
+}
+
 /// A place a script can run.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct ScriptsHookInfo {
@@ -77,6 +95,14 @@ pub(crate) struct ScriptsHookInfo {
     /// An example of the script's input.
     #[schema(value_type = Object)]
     pub sample: Value,
+    /// The fields of the script's first argument.
+    pub input: Vec<ScriptsHookField>,
+    /// The values the point accepts as a return value. Empty when the
+    /// point ignores the return value.
+    pub output: Vec<ScriptsHookField>,
+    /// The script API on this point: the `ctx` members its caps allow,
+    /// the globals and the limits.
+    pub reference: ScriptsApi,
 }
 
 impl ScriptsHookInfo {
@@ -102,6 +128,9 @@ impl ScriptsHookInfo {
             on_failure,
             target: ScriptsTargetKind::from(owner),
             sample: (point.sample)(),
+            input: point.docs.input.iter().map(ScriptsHookField::from).collect(),
+            output: point.docs.output.iter().map(ScriptsHookField::from).collect(),
+            reference: reference::for_point(point.caps, budget_ms, &[]),
         })
     }
 }

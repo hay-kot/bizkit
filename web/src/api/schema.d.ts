@@ -843,6 +843,11 @@ export interface components {
          */
         Algorithm: "sha1" | "sha256" | "sha512";
         /**
+         * @description Where a member of the script API exists.
+         * @enum {string}
+         */
+        Availability: "always" | "secrets" | "fetch";
+        /**
          * @description How an event's body is spelled in the API.
          * @enum {string}
          */
@@ -1570,12 +1575,52 @@ export interface components {
             /** @description When it last changed. */
             updated_at: components["schemas"]["Timestamp"];
         };
+        /** @description The script API on one hook point. */
+        ScriptsApi: {
+            /** @description The members of `ctx` the point gives. */
+            ctx: components["schemas"]["ScriptsApiEntry"][];
+            /** @description The globals, the same on every point. */
+            globals: components["schemas"]["ScriptsApiEntry"][];
+            /** @description What bounds a run on the point. */
+            limits: components["schemas"]["ScriptsApiLimit"][];
+        };
+        /** @description One member of the script API. */
+        ScriptsApiEntry: {
+            /** @description Where it exists. */
+            availability: components["schemas"]["Availability"];
+            /**
+             * @description The path a script reads it from, such as `ctx.fetch` or
+             *     `crypto.hmac`.
+             */
+            name: string;
+            /** @description How to call it, such as `ctx.fetch(url, init?)`. */
+            signature: string;
+            /** @description What it does, with its limits. */
+            summary: string;
+        };
+        /** @description One limit a run is under. */
+        ScriptsApiLimit: {
+            /** @description What is limited, such as `Source`. */
+            name: string;
+            /** @description The limit, such as `64 KiB`. */
+            value: string;
+        };
         /** @description What a script on a hook point may use besides `ctx.log`. */
         ScriptsHookCaps: {
             /** @description `ctx.fetch`: outbound HTTP to public addresses. */
             fetch: boolean;
             /** @description `ctx.secrets`: the project's secrets by name. */
             secrets: boolean;
+        };
+        /** @description One entry of a point's input or output contract. */
+        ScriptsHookField: {
+            /** @description What it holds or means. */
+            doc: string;
+            /**
+             * @description A field path such as `form.id`, or for an output the shape to
+             *     return.
+             */
+            name: string;
         };
         /** @description A place a script can run. */
         ScriptsHookInfo: {
@@ -1589,9 +1634,21 @@ export interface components {
             caps: components["schemas"]["ScriptsHookCaps"];
             /** @description The hook point ID, such as `forms.submission_created`. */
             id: string;
+            /** @description The fields of the script's first argument. */
+            input: components["schemas"]["ScriptsHookField"][];
             /** @description Whether the point runs in the request or as a background job. */
             kind: components["schemas"]["HookKindName"];
             on_failure?: components["schemas"]["OnFailureName"] | null;
+            /**
+             * @description The values the point accepts as a return value. Empty when the
+             *     point ignores the return value.
+             */
+            output: components["schemas"]["ScriptsHookField"][];
+            /**
+             * @description The script API on this point: the `ctx` members its caps allow,
+             *     the globals and the limits.
+             */
+            reference: components["schemas"]["ScriptsApi"];
             /** @description An example of the script's input. */
             sample: Record<string, never>;
             /** @description What the point is for, in one line. */

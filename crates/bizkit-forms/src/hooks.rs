@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use bizkit_core::Platform;
 use bizkit_core::db::WorkspaceScope;
 use bizkit_core::hooks::{
-    Caps, HookKind, HookPoint, HookSource, HookTarget, OnFailure, TargetEntity, TargetKind,
-    TargetResolver,
+    Caps, HookDocs, HookField, HookKind, HookPoint, HookSource, HookTarget, OnFailure,
+    TargetEntity, TargetKind, TargetResolver,
 };
 use bizkit_core::ids::ProjectId;
 use bizkit_core::jobs::Event;
@@ -46,6 +46,29 @@ pub(crate) const PRE_VALIDATE: HookPoint = HookPoint {
     caps: Caps { secrets: false, fetch: false },
     on_failure: OnFailure::Open,
     redact_input: &[],
+    docs: HookDocs {
+        input: &[
+            HookField::new("form.id", "The form's ID."),
+            HookField::new("form.name", "The form's name."),
+            HookField::new("form.project_id", "The project that owns the form."),
+            HookField::new(
+                "fields",
+                "The submitted values by field name, each a list of strings. Control fields such as the honeypot are left out.",
+            ),
+        ],
+        output: &[
+            HookField::new("undefined or null", "Accept the submission unchanged."),
+            HookField::new("{ action: 'accept' }", "Accept the submission."),
+            HookField::new(
+                "{ action: 'reject', errors: { field: ['message'] } }",
+                "Refuse it with field errors. The sender sees them.",
+            ),
+            HookField::new(
+                "{ action: 'spam', reason }",
+                "Store it as spam. The reason is optional.",
+            ),
+        ],
+    },
 };
 
 fn pre_validate_sample() -> Value {
@@ -87,6 +110,16 @@ pub(crate) const SUBMISSION_CREATED: HookPoint = HookPoint {
     caps: Caps { secrets: true, fetch: true },
     on_failure: OnFailure::Open,
     redact_input: &[],
+    docs: HookDocs {
+        input: &[
+            HookField::new("form.id", "The form's ID."),
+            HookField::new("form.name", "The form's name."),
+            HookField::new("submission.id", "The submission's ID."),
+            HookField::new("submission.created_at", "When it arrived, in Unix milliseconds."),
+            HookField::new("submission.data", "The stored values by field name."),
+        ],
+        output: &[],
+    },
 };
 
 /// Finds forms for the target picker and for binding checks.

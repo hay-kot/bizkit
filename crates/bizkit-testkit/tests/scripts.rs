@@ -79,6 +79,7 @@ mod scripts {
         caps: Caps { secrets: true, fetch: false },
         on_failure: OnFailure::Closed,
         redact_input: &[],
+        docs: bizkit_core::hooks::HookDocs::NONE,
     };
 
     const HAPPENED: HookPoint = HookPoint {
@@ -90,6 +91,7 @@ mod scripts {
         caps: Caps { secrets: true, fetch: true },
         on_failure: OnFailure::Open,
         redact_input: &[],
+        docs: bizkit_core::hooks::HookDocs::NONE,
     };
 
     struct HappenedSource;

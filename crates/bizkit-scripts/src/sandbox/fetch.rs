@@ -18,7 +18,7 @@ pub const MAX_FETCHES: u32 = 5;
 /// The longest one fetch can take.
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 /// The largest request body a script can send.
-const MAX_REQUEST_BYTES: usize = 256 << 10;
+pub const MAX_REQUEST_BYTES: usize = 256 << 10;
 /// The largest response body a script can read.
 pub const MAX_RESPONSE_BYTES: usize = 256 << 10;
 

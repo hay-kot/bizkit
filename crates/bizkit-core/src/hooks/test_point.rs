@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use async_trait::async_trait;
 
 use super::{
-    Caps, HookKind, HookPoint, HookSource, HookTarget, OnFailure, TargetEntity, TargetKind,
-    TargetResolver,
+    Caps, HookDocs, HookKind, HookPoint, HookSource, HookTarget, OnFailure, TargetEntity,
+    TargetKind, TargetResolver,
 };
 use crate::app::Platform;
 use crate::db::{ProjectScope, WorkspaceScope};
@@ -81,6 +81,7 @@ pub(crate) const POINT: HookPoint = HookPoint {
     caps: Caps { secrets: true, fetch: true },
     on_failure: OnFailure::Open,
     redact_input: &[],
+    docs: HookDocs::NONE,
 };
 
 #[derive(Debug, Clone, Copy)]

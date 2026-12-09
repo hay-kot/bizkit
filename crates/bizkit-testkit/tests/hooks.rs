@@ -169,6 +169,7 @@ mod hooks {
             caps: Caps { secrets: true, fetch: false },
             on_failure,
             redact_input: &[],
+            docs: bizkit_core::hooks::HookDocs::NONE,
         }
     }
 
@@ -183,6 +184,7 @@ mod hooks {
         caps: Caps { secrets: true, fetch: true },
         on_failure: OnFailure::Open,
         redact_input: &[],
+        docs: bizkit_core::hooks::HookDocs::NONE,
     };
 
     struct AfterSource;

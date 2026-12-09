@@ -23,7 +23,7 @@ pub use bizkit_core::hooks::RunStatus;
 use tokio::sync::oneshot;
 
 use self::fetch::FetchEndpoint;
-pub use self::fetch::{FETCH_TIMEOUT, MAX_FETCHES, MAX_RESPONSE_BYTES};
+pub use self::fetch::{FETCH_TIMEOUT, MAX_FETCHES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES};
 pub use self::service::{
     ASYNC_BUDGET, ASYNC_HARD, MAX_ASYNC_INPUT_BYTES, MAX_SOURCE_BYTES, MAX_SYNC_BUDGET,
     MAX_SYNC_INPUT_BYTES, RunRequest, Sandbox, SandboxConfig,

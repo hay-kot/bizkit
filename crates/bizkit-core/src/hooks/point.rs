@@ -52,6 +52,40 @@ pub enum HookKind {
     },
 }
 
+/// One entry of a point's input or output contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HookField {
+    /// The field path, such as `form.id`, or for an output the shape, such
+    /// as `{ action: 'reject', errors }`.
+    pub name: &'static str,
+    /// What it holds or means, in one line.
+    pub doc: &'static str,
+}
+
+impl HookField {
+    /// A field with its description.
+    #[must_use]
+    pub const fn new(name: &'static str, doc: &'static str) -> Self {
+        Self { name, doc }
+    }
+}
+
+/// What a point passes to a script and what it reads back, for the script
+/// editor's API reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HookDocs {
+    /// The fields of the script's first argument.
+    pub input: &'static [HookField],
+    /// The values the point accepts as a return value. Empty when the
+    /// point ignores it.
+    pub output: &'static [HookField],
+}
+
+impl HookDocs {
+    /// No documented contract.
+    pub const NONE: Self = Self { input: &[], output: &[] };
+}
+
 /// A place a module lets scripts run. IDs start with the owning module:
 /// `<module>.<name>`, such as `forms.pre_validate`.
 #[derive(Debug, Clone, Copy)]
@@ -76,6 +110,8 @@ pub struct HookPoint {
     /// those values from the logs, output and error of a stored run, and
     /// keeps the names. A pointer that finds no object is ignored.
     pub redact_input: &'static [&'static str],
+    /// The input and output contract, shown in the editor.
+    pub docs: HookDocs,
 }
 
 impl HookPoint {

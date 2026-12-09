@@ -28,7 +28,9 @@ pub(crate) mod test_point;
 
 pub(crate) use self::fan_out::HookFanOut;
 pub use self::platform::HookResult;
-pub use self::point::{Caps, HookKind, HookPoint, MAX_SYNC_BUDGET, OnFailure, SYNC_GRACE};
+pub use self::point::{
+    Caps, HookDocs, HookField, HookKind, HookPoint, MAX_SYNC_BUDGET, OnFailure, SYNC_GRACE,
+};
 pub(crate) use self::registry::{HookRegistry, Hooks};
 pub use self::runner::{HookRunner, NoHooks, SyncOutcome};
 pub use self::source::HookSource;

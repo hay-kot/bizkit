@@ -24,6 +24,9 @@ const hook = (over: Partial<HookInfo> & { id: string }): HookInfo => ({
   kind: "async",
   caps: { secrets: true, fetch: true },
   sample: {},
+  input: [],
+  output: [],
+  reference: { ctx: [], globals: [], limits: [] },
   target: form,
   ...over,
 });
