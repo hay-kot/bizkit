@@ -32,7 +32,7 @@ const hook = (over: Partial<HookInfo> & { id: string }): HookInfo => ({
   ...over,
 });
 
-const script = (id: string, hookId: string): ScriptSummary => ({
+const script = (id: string, hookId: string, lastRun?: ScriptRunSummary): ScriptSummary => ({
   id,
   target_kind: "forms.form",
   target_id: "f1",
@@ -41,6 +41,7 @@ const script = (id: string, hookId: string): ScriptSummary => ({
   enabled: true,
   created_at: "2026-12-08T10:00:00Z",
   updated_at: "2026-12-08T10:00:00Z",
+  last_run: lastRun ?? null,
 });
 
 const run = (status: ScriptRunSummary["status"]): ScriptRunSummary => ({
@@ -57,22 +58,21 @@ describe("hook cards", () => {
   const hooks = [hook({ id: "a.one" }), hook({ id: "b.two" })];
 
   test("there is one card per hook point, in the server's order, with or without a script", () => {
-    const cards = hookCards(hooks, [script("s1", "b.two")], new Map());
+    const cards = hookCards(hooks, [script("s1", "b.two")]);
     expect(cards.map((c) => c.hook.id)).toEqual(["a.one", "b.two"]);
     expect(cards.map((c) => c.script?.id)).toEqual([undefined, "s1"]);
   });
 
   test("a script on a point this server no longer has gets no card", () => {
-    const cards = hookCards(hooks, [script("s1", "gone.point")], new Map());
+    const cards = hookCards(hooks, [script("s1", "gone.point")]);
     expect(cards.every((c) => c.script === undefined)).toBe(true);
   });
 
   test("the last run belongs to the card's script", () => {
-    const lastRuns = new Map([["s1", run("timeout")]]);
-    const [none, withScript] = hookCards(hooks, [script("s1", "b.two")], lastRuns);
+    const [none, withScript] = hookCards(hooks, [script("s1", "b.two", run("timeout"))]);
     expect(lastRunWords(none!)).toBe("");
     expect(lastRunWords(withScript!)).toBe("timeout");
-    const [, quiet] = hookCards(hooks, [script("s1", "b.two")], new Map());
+    const [, quiet] = hookCards(hooks, [script("s1", "b.two")]);
     expect(lastRunWords(quiet!)).toBe("No runs yet");
   });
 });

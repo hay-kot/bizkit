@@ -6,6 +6,7 @@ use bizkit_core::validate::FieldErrors;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use super::ScriptRunSummary;
 use crate::MAX_SOURCE_BYTES;
 
 id_type!(ScriptId, "The ID of a script.");
@@ -36,7 +37,7 @@ pub(crate) struct Script {
     pub updated_at: UnixMillis,
 }
 
-/// A script in a list: everything but the source.
+/// A script in a list: everything but the source, plus its newest run.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct ScriptSummary {
     /// The script ID.
@@ -57,21 +58,8 @@ pub(crate) struct ScriptSummary {
     pub created_at: UnixMillis,
     /// When it last changed.
     pub updated_at: UnixMillis,
-}
-
-impl From<Script> for ScriptSummary {
-    fn from(script: Script) -> Self {
-        Self {
-            id: script.id,
-            target_kind: script.target_kind,
-            target_id: script.target_id,
-            hook: script.hook,
-            name: script.name,
-            enabled: script.enabled,
-            created_at: script.created_at,
-            updated_at: script.updated_at,
-        }
-    }
+    /// Its newest recorded run. Absent when it has no runs.
+    pub last_run: Option<ScriptRunSummary>,
 }
 
 /// Checks the source's size. Whether it loads is the sandbox's call.

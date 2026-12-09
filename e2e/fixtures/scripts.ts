@@ -30,7 +30,7 @@ export async function listScripts(request: APIRequestContext, world: World, owne
     params: { target_kind: owner.kind, target_id: owner.id },
   })
   if (!response.ok()) throw new Error(`listing scripts answered ${response.status()}: ${await response.text()}`)
-  return ((await response.json()) as { items: { id: string; hook: string }[] }).items
+  return ((await response.json()) as { items: { id: string; hook: string; last_run?: { status: string } | null }[] }).items
 }
 
 /** Sets a project secret through the API. */

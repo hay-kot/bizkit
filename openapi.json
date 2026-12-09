@@ -1812,7 +1812,7 @@
         "type": "object"
       },
       "ScriptSummary": {
-        "description": "A script in a list: everything but the source.",
+        "description": "A script in a list: everything but the source, plus its newest run.",
         "properties": {
           "created_at": {
             "$ref": "#/components/schemas/Timestamp",
@@ -1829,6 +1829,17 @@
           "id": {
             "$ref": "#/components/schemas/ScriptId",
             "description": "The script ID."
+          },
+          "last_run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScriptRunSummary",
+                "description": "Its newest recorded run. Absent when it has no runs."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "description": "A display name.",

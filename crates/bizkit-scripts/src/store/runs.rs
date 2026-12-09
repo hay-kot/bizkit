@@ -3,7 +3,11 @@
 use bizkit_core::db::{Db, ProjectScope};
 use bizkit_core::hooks::RunStatus;
 use bizkit_core::time::UnixMillis;
+use std::collections::HashMap;
+
 use sqlx::SqliteConnection;
+
+use super::Owner;
 
 use crate::domain::{
     KEEP_RUNS, NewRun, RunId, ScriptId, ScriptRun, ScriptRunCause, ScriptRunSummary,
@@ -127,6 +131,55 @@ pub(crate) async fn list_runs(
                 error: row.error,
                 created_at: row.created_at,
             })
+        })
+        .collect()
+}
+
+/// The newest run of each script of one item, by script. A window over the
+/// owner's runs keeps the scripts list to one round trip; each script keeps
+/// at most [`KEEP_RUNS`] runs, so the window stays small.
+pub(super) async fn newest_runs(
+    db: &Db,
+    scope: &ProjectScope,
+    owner: Owner<'_>,
+) -> anyhow::Result<HashMap<ScriptId, ScriptRunSummary>> {
+    let workspace_id = scope.workspace_id();
+    let project_id = scope.project_id();
+    let rows = sqlx::query!(
+        r#"SELECT id AS "id!: RunId", script_id AS "script_id!: ScriptId", cause AS "cause!",
+                  status AS "status!", attempt, duration_ms AS "duration_ms!", error,
+                  created_at AS "created_at!: UnixMillis"
+           FROM (
+               SELECT r.id, r.script_id, r.cause, r.status, r.attempt, r.duration_ms, r.error,
+                      r.created_at,
+                      ROW_NUMBER() OVER (
+                          PARTITION BY r.script_id ORDER BY r.created_at DESC, r.id DESC
+                      ) AS newest
+               FROM script_runs r JOIN scripts s ON s.id = r.script_id
+               WHERE r.workspace_id = ? AND r.project_id = ?
+                 AND s.target_kind = ? AND s.target_id = ?
+           )
+           WHERE newest = 1"#,
+        workspace_id,
+        project_id,
+        owner.kind,
+        owner.id
+    )
+    .fetch_all(db.read())
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let run = ScriptRunSummary {
+                id: row.id,
+                script_id: row.script_id,
+                cause: parse_cause(&row.cause),
+                status: parse_status(&row.status),
+                attempt: row.attempt.map(u32::try_from).transpose()?,
+                duration_ms: row.duration_ms,
+                error: row.error,
+                created_at: row.created_at,
+            };
+            Ok((run.script_id, run))
         })
         .collect()
 }

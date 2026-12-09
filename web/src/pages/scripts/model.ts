@@ -7,15 +7,11 @@ export type HookCard = {
   lastRun: ScriptRunSummary | undefined;
 };
 
-/** One card per hook point, in the server's order. `lastRuns` is keyed by script ID. */
-export function hookCards(
-  hooks: HookInfo[],
-  scripts: ScriptSummary[],
-  lastRuns: ReadonlyMap<string, ScriptRunSummary>,
-): HookCard[] {
+/** One card per hook point, in the server's order. */
+export function hookCards(hooks: HookInfo[], scripts: ScriptSummary[]): HookCard[] {
   return hooks.map((hook) => {
     const script = scripts.find((s) => s.hook === hook.id);
-    return { hook, script, lastRun: script ? lastRuns.get(script.id) : undefined };
+    return { hook, script, lastRun: script?.last_run ?? undefined };
   });
 }
 

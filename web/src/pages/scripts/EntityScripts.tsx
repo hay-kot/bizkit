@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { type ScriptRunSummary, type ScriptSummary, api } from "../../api";
+import { type ScriptSummary, api } from "../../api";
 import type { EntitySectionProps } from "../../modules/types";
 import { createLoad } from "../../load";
 import { follow } from "../../router";
@@ -30,14 +30,7 @@ export default function EntityScripts(props: EntitySectionProps) {
         api.hooks(props.ws, props.project, props.kind),
         api.scripts(props.ws, props.project, props.kind, props.entityId),
       ]);
-      const lastRuns = new Map<string, ScriptRunSummary>();
-      await Promise.all(
-        scripts.items.map(async (script) => {
-          const [latest] = (await api.runs(props.ws, props.project, script.id)).items;
-          if (latest) lastRuns.set(script.id, latest);
-        }),
-      );
-      return hookCards(hooks.items, scripts.items, lastRuns);
+      return hookCards(hooks.items, scripts.items);
     },
   );
   const at = () => ({ ws: props.ws, p: props.project, id: props.entityId });
