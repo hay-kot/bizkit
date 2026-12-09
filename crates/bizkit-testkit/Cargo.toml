@@ -23,6 +23,7 @@ sqlx.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+bizkit-scripts = { path = "../bizkit-scripts" }
 tokio.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true

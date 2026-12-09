@@ -112,9 +112,10 @@ test('an admin changes a member role and the change sticks', async ({ page, worl
   await expect(page.getByRole('row', { name: new RegExp(world.member.email) }).getByRole('combobox')).toHaveValue('admin')
 })
 
-test('features says there is nothing to switch while no module is installed', async ({ page, world }) => {
+test('features lists the installed scripts module', async ({ page, world }) => {
   await page.goto(`/w/${world.workspace.id}/settings?tab=features`)
-  await expect(page.getByRole('heading', { name: 'No modules to turn on or off' })).toBeVisible()
+  await expect(page.getByText('Run your own JavaScript when forms and feeds do something')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No modules to turn on or off' })).toHaveCount(0)
 })
 
 test('a signed-in user creates a workspace and lands in it', async ({ signInAs, namespace }) => {
