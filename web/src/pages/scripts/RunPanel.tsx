@@ -1,8 +1,9 @@
 import { For, Show } from "solid-js";
 import { api } from "../../api";
+import { formatTime } from "../../format";
 import { createLoad } from "../../load";
 import { Skeleton } from "../../ui/Skeleton";
-import { STATUS_WORDS, formatDuration, formatTime, outputText } from "./model";
+import { STATUS_WORDS, formatDuration, outputText } from "./model";
 
 /** One run in full: how it ended, the error, what it returned and what it logged. */
 export function RunPanel(props: {

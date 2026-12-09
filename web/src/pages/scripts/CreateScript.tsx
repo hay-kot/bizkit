@@ -6,26 +6,41 @@ import { createSubmit } from "../../ui/submit";
 import { kindWords, targetsBody, templatesFor, validTargets } from "./model";
 import { Targets } from "./Targets";
 
-/** The create dialog: a hook point, a name, a starting source and, when the point has them, targets. */
+/** What the dialog starts with, for a button that already knows what the script is for. */
+export type ScriptDefaults = {
+  hook: string;
+  name: string;
+  template: string;
+  /** The entities the script runs for; left out, every one. */
+  targets?: string[];
+};
+
+/**
+ * The create dialog: a hook point, a name, a starting source and, when the point has them, targets. `defaults`
+ * opens it filled in.
+ */
 export function CreateScript(props: {
   ws: string;
   p: string;
   hooks: HookInfo[];
+  defaults?: ScriptDefaults;
   onDone: (id: string) => void;
   onCancel: () => void;
 }) {
-  const first = props.hooks[0];
+  const first = props.hooks.find((h) => h.id === props.defaults?.hook) ?? props.hooks[0];
   const [hookId, setHookId] = createSignal(first?.id ?? "");
   const hook = () => props.hooks.find((h) => h.id === hookId());
   const templates = () => {
     const h = hook();
     return h ? templatesFor(h) : [];
   };
-  const [templateId, setTemplateId] = createSignal("minimal");
-  const [name, setName] = createSignal("");
-  const [source, setSource] = createSignal(first ? (templatesFor(first)[0]?.source ?? "") : "");
-  const [every, setEvery] = createSignal(true);
-  const [picked, setPicked] = createSignal<string[]>([]);
+  const startTemplates = first ? templatesFor(first) : [];
+  const start = startTemplates.find((t) => t.id === props.defaults?.template) ?? startTemplates[0];
+  const [templateId, setTemplateId] = createSignal(start?.id ?? "minimal");
+  const [name, setName] = createSignal(props.defaults?.name ?? "");
+  const [source, setSource] = createSignal(start?.source ?? "");
+  const [every, setEvery] = createSignal(!props.defaults?.targets);
+  const [picked, setPicked] = createSignal<string[]>(props.defaults?.targets ?? []);
 
   const useTemplate = (id: string) => {
     setTemplateId(id);

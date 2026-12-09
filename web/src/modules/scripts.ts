@@ -33,6 +33,14 @@ export default defineWebModule({
       component: () => import("../pages/Script"),
     },
   ],
+  entitySections: [
+    {
+      key: "scripts.form",
+      label: "Scripts",
+      kind: "forms.form",
+      component: () => import("../pages/scripts/EntityScripts"),
+    },
+  ],
   palette: paletteRows,
   nav: [{ label: "Scripts", path: "/w/:ws/p/:p/scripts", section: "project", order: 100 }],
 });

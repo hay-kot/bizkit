@@ -9,6 +9,7 @@ import {
   targetsBody,
   targetsLabel,
   templatesFor,
+  scriptsForEntity,
   validTargets,
 } from "./model";
 
@@ -101,6 +102,56 @@ describe("templates", () => {
     expect(discord?.source).toContain("await ctx.fetch(url");
     expect(discord?.source).toContain('"[test.event] "');
     expect(discord?.source).toContain("JSON.stringify({ content:");
+  });
+});
+
+describe("the forms Discord template", () => {
+  const point = hook({ id: "forms.submission_created", target: form });
+  const source = templatesFor(point).find((t) => t.id === "discord")?.source ?? "";
+
+  test("summarizes the form name and the submitted fields", () => {
+    expect(source).toContain("form.name");
+    expect(source).toContain("Object.entries(submission.data)");
+    expect(source).toContain("JSON.stringify({ content:");
+    expect(source).not.toContain("JSON.stringify(input)");
+  });
+
+  test("is valid JavaScript that builds the content", async () => {
+    const posts: unknown[] = [];
+    const run = new Function(source.replace("export default", "return"))() as (
+      input: unknown,
+      ctx: unknown,
+    ) => Promise<void>;
+    await run(
+      {
+        form: { id: "f", name: "Contact" },
+        submission: { id: "s", data: { a: "x", b: ["y", "z"] } },
+      },
+      {
+        secrets: { DISCORD_WEBHOOK_URL: "https://sink.test/x" },
+        fetch: async (_url: string, init: { body: string }) => {
+          posts.push(JSON.parse(init.body));
+          return { ok: true, status: 204 };
+        },
+      },
+    );
+    expect(posts).toEqual([{ content: "New submission on Contact\na: x\nb: y, z" }]);
+  });
+});
+
+describe("scripts for one entity", () => {
+  const hooks = [hook({ id: "forms.a", target: form }), hook({ id: "test.event" })];
+  test("keeps scripts on the kind that name the entity or every one", () => {
+    const list = [
+      script("every", "forms.a"),
+      script("mine", "forms.a", ["f1"]),
+      script("other", "forms.a", ["f2"]),
+      script("event", "test.event"),
+    ];
+    expect(scriptsForEntity(list, hooks, "forms.form", "f1").map((s) => s.id)).toEqual([
+      "every",
+      "mine",
+    ]);
   });
 });
 

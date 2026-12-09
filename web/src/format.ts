@@ -54,3 +54,18 @@ export function describeAgent(agent: string | null | undefined): string {
 
 /** A role as a sentence word. */
 export const roleWords = (role: "admin" | "member") => (role === "admin" ? "Admin" : "Member");
+
+/** "Dec 8, 14:03:21" in the browser's time zone. */
+export function formatTime(at: string, timeZone?: string): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return "";
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZone,
+  }).format(when);
+}

@@ -1,11 +1,12 @@
 import { Show, createSignal } from "solid-js";
 import { type ScriptRunSummary, api } from "../../api";
+import { formatTime } from "../../format";
 import { createLoad } from "../../load";
 import { EmptyState } from "../../ui/EmptyState";
 import { SidePanel } from "../../ui/SidePanel";
 import { Table } from "../../ui/Table";
 import { RunPanel } from "./RunPanel";
-import { STATUS_WORDS, attemptWords, causeWords, formatDuration, formatTime } from "./model";
+import { STATUS_WORDS, attemptWords, causeWords, formatDuration } from "./model";
 
 const PANEL = { key: "script-run", side: "right", default: 400, min: 280, maxShare: 0.6 } as const;
 

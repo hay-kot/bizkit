@@ -61,6 +61,8 @@ export type EntitySectionProps = { ws: string; project: string; kind: string; en
  */
 export type EntitySection = {
   key: string;
+  /** The tab's name on the entity page. */
+  label: string;
   /** The entity kind it fits, such as `forms.form`. */
   kind: string;
   component: () => Promise<{ default: Component<EntitySectionProps> }>;

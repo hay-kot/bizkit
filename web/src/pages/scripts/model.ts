@@ -58,15 +58,32 @@ function minimal(hook: HookInfo): Template {
   return { id: "minimal", label: "Minimal", source: source.join("\n") };
 }
 
+/** The hook point that runs after a form takes a submission. */
+export const FORM_SUBMISSION_HOOK = "forms.submission_created";
+
 /** The secret the Discord template reads. */
 export const DISCORD_SECRET = "DISCORD_WEBHOOK_URL";
+
+/** The `text` line of the Discord template: the point's input as JSON, or a readable summary for a form submission. */
+function discordText(hook: HookInfo): string[] {
+  if (hook.id === FORM_SUBMISSION_HOOK) {
+    return [
+      "  const { form, submission } = input;",
+      "  const fields = Object.entries(submission.data).map(",
+      '    ([name, value]) => name + ": " + (Array.isArray(value) ? value.join(", ") : value),',
+      "  );",
+      '  const text = "New submission on " + form.name + "\\n" + fields.join("\\n");',
+    ];
+  }
+  return [`  const text = ${JSON.stringify(`[${hook.id}] `)} + JSON.stringify(input);`];
+}
 
 function discord(hook: HookInfo): Template {
   const source = [
     "export default async function (input, ctx) {",
     `  const url = ctx.secrets.${DISCORD_SECRET};`,
     `  if (!url) throw new Error("Set the ${DISCORD_SECRET} secret first");`,
-    `  const text = ${JSON.stringify(`[${hook.id}] `)} + JSON.stringify(input);`,
+    ...discordText(hook),
     "  const res = await ctx.fetch(url, {",
     '    method: "POST",',
     '    headers: { "content-type": "application/json" },',
@@ -116,21 +133,6 @@ export function outputText(output: unknown): string {
   return output === undefined || output === null ? "" : JSON.stringify(output, null, 2);
 }
 
-/** "Dec 8, 14:03:21" in the browser's time zone. */
-export function formatTime(at: string, timeZone?: string): string {
-  const when = new Date(at);
-  if (Number.isNaN(when.getTime())) return "";
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-    timeZone,
-  }).format(when);
-}
-
 /** Whether the targets picked are allowed to save: "every" or at least one entity. */
 export function validTargets(every: boolean, picked: string[]): boolean {
   return every || picked.length > 0;
@@ -139,4 +141,20 @@ export function validTargets(every: boolean, picked: string[]): boolean {
 /** The `targets` field for the API. */
 export function targetsBody(every: boolean, picked: string[]): string[] {
   return every ? [EVERY] : picked;
+}
+
+/**
+ * The scripts that run for one entity of a kind: on a point that targets the kind, and naming the entity or
+ * every one of the kind.
+ */
+export function scriptsForEntity(
+  scripts: ScriptSummary[],
+  hooks: HookInfo[],
+  kind: string,
+  entityId: string,
+): ScriptSummary[] {
+  const points = new Set(hooks.filter((h) => h.target?.id === kind).map((h) => h.id));
+  return scripts.filter(
+    (s) => points.has(s.hook) && (s.targets.includes(EVERY) || s.targets.includes(entityId)),
+  );
 }
