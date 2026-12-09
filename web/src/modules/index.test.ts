@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { modules, navFor, paletteRows, resolve } from "./index";
 import { sectionOf, shape } from "./match";
+import { sectionsFor } from "./sections";
 
 const routes = modules.flatMap((module) => module.routes);
 const items = modules.flatMap((module) => module.nav);
@@ -143,7 +144,14 @@ describe("web modules", () => {
   test("scripts adds a tab to the form page and the feed page", () => {
     const sections = modules.flatMap((m) => m.entitySections ?? []);
     for (const kind of ["forms.form", "feeds.feed"]) {
-      expect(sections.filter((s) => s.kind === kind).map((s) => s.label)).toEqual(["Scripts"]);
+      expect(sections.filter((s) => s.kind === kind).map((s) => s.label)).toContain("Scripts");
     }
+  });
+
+  test("feeds adds a Feed tab to the form page, which follows the feeds feature", () => {
+    const labels = (featureOn: (name: string) => boolean) =>
+      sectionsFor("forms.form", { featureOn, admin: true }).map((s) => s.label);
+    expect(labels(() => true)).toEqual(["Scripts", "Feed"]);
+    expect(labels((name) => name !== "feeds")).toEqual(["Scripts"]);
   });
 });

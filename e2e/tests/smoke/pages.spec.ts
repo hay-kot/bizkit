@@ -1,5 +1,5 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
-import { createFeed } from '../../fixtures/feeds'
+import { createFeed, mirrorForm } from '../../fixtures/feeds'
 import { createForm, postSubmission } from '../../fixtures/forms'
 import { createScript } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
@@ -234,6 +234,8 @@ test.describe('forms, as an admin', () => {
   test('the forms list and every tab of a form page are clean', async ({ page, world, baseURL }) => {
     const errors = trackPageErrors(page)
     const form = await createForm(page.request, world, { name: 'Contact' })
+    const mirror = await createFeed(page.request, world, { name: 'Contact mirror' })
+    await mirrorForm(page.request, world, mirror.id, form.id)
     await postSubmission(baseURL!, form.public_key, { name: 'Ada', message: 'Hello there' })
     const list = `/w/${world.workspace.id}/p/${world.project.id}/forms`
     await page.goto(list)
@@ -248,11 +250,12 @@ test.describe('forms, as an admin', () => {
     await expect(page.getByRole('complementary', { name: 'Submission details' })).toBeVisible()
     await expectCleanPage(page, errors)
 
-    for (const tab of ['Fields', 'Embed', 'Settings', 'Scripts']) {
+    for (const tab of ['Fields', 'Embed', 'Settings', 'Scripts', 'Feed']) {
       await page.getByRole('tab', { name: tab }).click()
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
       if (tab === 'Scripts') await expect(page.getByRole('article', { name: 'forms.pre_validate' })).toBeVisible()
+      if (tab === 'Feed') await expect(page.getByRole('row', { name: /Contact mirror.*On/ })).toBeVisible()
       await expectCleanPage(page, errors)
     }
   })
@@ -377,9 +380,12 @@ test.describe('feeds, as an admin', () => {
     await expect(page.getByRole('heading', { name: 'Repo events' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'No events yet' })).toBeVisible()
     await expectCleanPage(page, errors)
+    const form = await createForm(page.request, world, { name: 'Contact' })
+    await mirrorForm(page.request, world, feed.id, form.id)
     for (const tab of ['Setup', 'Rejections', 'Consume', 'Settings', 'Scripts']) {
       await page.getByRole('tab', { name: tab }).click()
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
+      if (tab === 'Setup') await expect(page.getByRole('link', { name: form.id })).toBeVisible()
       if (tab === 'Scripts') await expect(page.getByRole('article', { name: 'feeds.verify' })).toBeVisible()
       await expectCleanPage(page, errors)
     }

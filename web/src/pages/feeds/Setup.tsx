@@ -2,6 +2,7 @@ import { api } from "../../api";
 import { createLoad } from "../../load";
 import type { Feed } from "./api";
 import { IngestUrl } from "./IngestUrl";
+import { MirroredSources } from "./MirroredSources";
 import { TestVerify } from "./TestVerify";
 import { VerifierBlock } from "./VerifierBlock";
 
@@ -22,6 +23,7 @@ export function Setup(props: { ws: string; p: string; feed: Feed; onChanged: () 
         onChanged={props.onChanged}
       />
       <TestVerify ws={props.ws} p={props.p} feedId={props.feed.id} />
+      <MirroredSources ws={props.ws} p={props.p} feedId={props.feed.id} />
     </>
   );
 }

@@ -14,6 +14,8 @@ export function EventPanel(props: { event: FeedEvent; onClose: () => void }) {
       <dl class="facts">
         <dt>received</dt>
         <dd>{receivedAt(props.event.received_at)}</dd>
+        <dt>origin</dt>
+        <dd>{props.event.origin}</dd>
         <dt>method</dt>
         <dd>{props.event.method}</dd>
         <dt>verified by</dt>
