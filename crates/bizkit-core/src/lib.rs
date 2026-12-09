@@ -7,6 +7,7 @@
 mod app;
 pub mod auth;
 pub mod config;
+pub mod contacts;
 mod core_module;
 pub mod db;
 pub mod egress;

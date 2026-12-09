@@ -15,6 +15,7 @@ mod registry;
 mod sql_access;
 
 pub use self::access::{Access, Level, Principal, Role, TokenLevel, TokenPrincipal, UserPrincipal};
+pub use self::authorize::authorize_project_route;
 pub(crate) use self::authorize::{Owner, feature_enabled};
 pub use self::context::OpCtx;
 pub use self::lookup::AccessLookup;

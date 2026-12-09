@@ -2,7 +2,7 @@
 
 use anyhow::Context as _;
 
-use super::{Access, AccessLookup, Principal};
+use super::{Access, AccessLookup, Level, Principal};
 use crate::db::{ProjectScope, WorkspaceScope};
 use crate::error::ApiError;
 use crate::ids::{ProjectId, WorkspaceId};
@@ -103,6 +103,33 @@ pub(crate) async fn authorize(
         return Err(feature_off(module));
     }
     Ok(scopes)
+}
+
+/// The access check for a module's raw route (`ModuleContext::routes`) that
+/// works on one project. It is the check a `Project(level)` operation of
+/// `module` gets, with the same errors in the same order, and returns the
+/// scope the caller may use. `workspace_id` and `project_id` are the raw
+/// path values.
+///
+/// # Errors
+///
+/// [`ApiError::Unauthenticated`] without a principal, [`ApiError::NotFound`]
+/// for unknown or foreign IDs, [`ApiError::Forbidden`] for a missing level
+/// or a feature that is off.
+pub async fn authorize_project_route(
+    lookup: &dyn AccessLookup,
+    module: &'static str,
+    level: Level,
+    principal: Option<&Principal>,
+    workspace_id: &str,
+    project_id: &str,
+) -> Result<ProjectScope, ApiError> {
+    let ids = RawIds { workspace_id: Some(workspace_id), project_id: Some(project_id) };
+    let scopes =
+        authorize(lookup, Access::Project(level), Owner::Module(module), principal, ids).await?;
+    scopes.project.ok_or_else(|| {
+        ApiError::Internal(anyhow::anyhow!("a project check returned no project scope"))
+    })
 }
 
 /// The 403 for a module that is off in the workspace.
