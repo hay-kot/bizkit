@@ -13,7 +13,7 @@ export function here(): { ws?: string; p?: string } {
 }
 
 /**
- * The params the bar's links and the palette fill: the URL's workspace and project, else the last ones opened.
+ * The params the sidebar's links and the palette fill: the URL's workspace and project, else the last ones opened.
  * A project from another workspace is never mixed in.
  */
 export function targets(): Partial<Params> {
@@ -23,5 +23,5 @@ export function targets(): Partial<Params> {
   return { ...(ws ? { ws } : {}), ...(p ? { p } : {}) };
 }
 
-/** Whether the person is an admin of the workspace the bar and palette point at. */
+/** Whether the person is an admin of the workspace the sidebar and palette point at. */
 export const isAdmin = () => roleIn(targets().ws) === "admin";

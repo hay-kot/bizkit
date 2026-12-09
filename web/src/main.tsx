@@ -2,6 +2,7 @@ import { render } from "@solidjs/web";
 import { App } from "./App";
 import "./styles/tokens.css";
 import "./styles/shell.css";
+import "./styles/sidebar.css";
 import "./styles/forms.css";
 import "./styles/ui.css";
 import "./styles/scripts.css";

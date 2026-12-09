@@ -1,4 +1,4 @@
-import { Loading, createEffect, createMemo, onSettled } from "solid-js";
+import { Loading, Show, createEffect, createMemo, onSettled } from "solid-js";
 import { dynamicComponent } from "solid-js";
 import { modules, resolve } from "./modules";
 import { safeNext, signInHref } from "./next";
@@ -6,8 +6,10 @@ import FeatureOff from "./pages/FeatureOff";
 import NotFound from "./pages/NotFound";
 import { location, navigate } from "./router";
 import { account, featureOn, featuresKnown, loadAccount, remember } from "./session";
-import { Bar } from "./shell/Bar";
 import { Palette, isPaletteKey, setPaletteOpen } from "./shell/Palette";
+import { Sidebar } from "./shell/Sidebar";
+import { TopRow } from "./shell/TopRow";
+import { Brand } from "./shell/parts";
 import { PageSkeleton } from "./ui/Skeleton";
 import { ConfirmHost } from "./ui/Confirm";
 import { Toaster } from "./ui/Toast";
@@ -70,8 +72,20 @@ export function App() {
 
   return (
     <div class="shell">
-      <Bar />
-      <Loading fallback={<PageSkeleton />}>{ready() ? <Page /> : <PageSkeleton />}</Loading>
+      <Show when={account()}>
+        <Sidebar />
+      </Show>
+      <div class="stage">
+        <Show when={account()}>
+          <TopRow />
+        </Show>
+        <Show when={account() === null}>
+          <div class="brand-row">
+            <Brand />
+          </div>
+        </Show>
+        <Loading fallback={<PageSkeleton />}>{ready() ? <Page /> : <PageSkeleton />}</Loading>
+      </div>
       <Palette />
       <ConfirmHost />
       <Toaster />

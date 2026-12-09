@@ -67,7 +67,7 @@ const [featureMap, setFeatureMap] = createSignal<Record<string, Feature[]>>({});
 
 /**
  * Whether a module is on in a workspace. Unknown (before the list loads, or without a workspace) counts as off,
- * so the bar never shows a link that then goes away.
+ * so the sidebar never shows a link that then goes away.
  */
 export const featureOn = (ws: string | undefined, name: string): boolean =>
   !!ws && !!featureMap()[ws]?.some((feature) => feature.name === name && feature.enabled);
@@ -76,7 +76,7 @@ export const featureOn = (ws: string | undefined, name: string): boolean =>
 export const featuresKnown = (ws: string | undefined): boolean =>
   !!ws && featureMap()[ws] !== undefined;
 
-/** Loads a workspace's features for the bar, the palette and the module pages. Settings calls it after a switch. */
+/** Loads a workspace's features for the sidebar, the palette and the module pages. Settings calls it after a switch. */
 export async function loadFeatures(ws: string): Promise<void> {
   const { items } = await api.features(ws);
   setFeatureMap((all) => ({ ...all, [ws]: items }));

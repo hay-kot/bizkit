@@ -18,7 +18,7 @@ export type WebRoute = {
   public?: boolean;
 };
 
-/** A link in the top bar. `path` names one of the module's routes and has no params but the section's own. */
+/** A link in the sidebar. `path` names one of the module's routes and has no params but the section's own. */
 export type NavItem = {
   label: string;
   path: string;

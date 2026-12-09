@@ -50,12 +50,12 @@
   --text-title: clamp(28px, 3vw, 36px);
 
   /* Heights of controls and rows. */
-  --bar-h: 56px;
   --control-h: 40px;
   --control-sm-h: 32px;
   --row-h: 28px;
 
   --pad: clamp(20px, 3vw, 32px);
+  --content-max: 1040px;
   /* A resize edge while hovered or held: the accent. */
   --drag: var(--amber);
 }

@@ -77,6 +77,12 @@ p {
 .shell {
   min-height: 100vh;
   display: flex;
+  position: relative;
+}
+.stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
 }
 
@@ -88,121 +94,6 @@ p {
   width: 100%;
   background: var(--app);
   position: relative;
-}
-
-/* The bar keeps one height whatever it holds, so nothing below it moves when a control changes. */
-.bar-band {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: color-mix(in srgb, var(--app) 90%, transparent);
-  backdrop-filter: blur(8px);
-}
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: var(--bar-h);
-  padding: 0 var(--pad);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-size: var(--text-lg);
-  margin-right: 8px;
-}
-.bar-switchers {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.bar-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--control-sm-h);
-  max-width: 24ch;
-  padding: 0 10px;
-  background: none;
-  border: 1px solid transparent;
-  color: var(--text);
-  font: 500 var(--text-base) var(--sans);
-}
-.bar-switch > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bar-switch:hover,
-.bar-switch[aria-expanded="true"] {
-  border-color: var(--line-strong);
-}
-.bar-switch .caret {
-  color: var(--dim);
-  font-size: var(--text-xs);
-}
-.bar-sep {
-  color: var(--faint);
-}
-.bar-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.bar-links {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  margin-left: 12px;
-}
-.bar-end {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.bar-link {
-  font: var(--text-base) var(--mono);
-  color: var(--muted);
-  text-decoration: none;
-  padding: 6px 10px;
-  max-width: 32ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bar-link:hover,
-.bar-link[aria-current="page"] {
-  color: var(--text);
-}
-.bar-link[aria-current="page"] {
-  box-shadow: inset 0 -2px 0 var(--amber);
-}
-/* A link with no target yet stays where it is, faded, and says why in its tooltip. */
-.bar-link[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: default;
-}
-.bar-link[aria-disabled="true"]:hover {
-  color: var(--muted);
-}
-.palette-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.kbd {
-  font: var(--text-xs) var(--mono);
-  color: var(--dim);
-  border: 1px solid var(--line-strong);
-  padding: 0 5px;
 }
 
 .body-band {
@@ -336,35 +227,4 @@ p {
 }
 .row-between p {
   margin: 0;
-}
-
-/* On a phone the bar takes two rows: brand, switchers and account above, the page links below. It has the
-   same two rows on every page, so nothing moves between them. */
-@media (max-width: 720px) {
-  .bar {
-    height: auto;
-    flex-wrap: wrap;
-    padding-top: 8px;
-    padding-bottom: 8px;
-    row-gap: 4px;
-  }
-  .bar-links {
-    order: 3;
-    flex-basis: 100%;
-    margin-left: 0;
-    overflow-x: auto;
-  }
-  .bar-end .quiet {
-    max-width: 14ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .palette-button span:first-child {
-    display: none;
-  }
-  .bar-switchers {
-    order: 2;
-    flex-basis: 100%;
-  }
 }
