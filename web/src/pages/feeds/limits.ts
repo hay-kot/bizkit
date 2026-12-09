@@ -49,14 +49,13 @@ export function eventIdValid(draft: EventIdDraft): boolean {
   return draft.kind === "header" ? HEADER_NAME.test(value) : value.startsWith("/");
 }
 
-/** The request field for a draft, or undefined to leave it alone (the server can set a source but not clear it). */
-export function eventIdBody(
-  draft: EventIdDraft,
-): { header: string } | { pointer: string } | undefined {
+/** The request field for a draft: `null` clears the source. */
+export function eventIdBody(draft: EventIdDraft): { header: string } | { pointer: string } | null {
   const value = draft.value.trim();
   if (draft.kind === "header") return { header: value };
-  return draft.kind === "pointer" ? { pointer: value } : undefined;
+  return draft.kind === "pointer" ? { pointer: value } : null;
 }
 
+/** Equal sources; "Not set" ignores whatever text is left in the disabled input. */
 export const sameEventId = (a: EventIdDraft, b: EventIdDraft) =>
-  a.kind === b.kind && a.value.trim() === b.value.trim();
+  a.kind === b.kind && (a.kind === "none" || a.value.trim() === b.value.trim());

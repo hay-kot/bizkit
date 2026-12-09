@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { Dialog } from "../../ui/Dialog";
 import { createSubmit } from "../../ui/submit";
-import { type Draft, draftProblem, verifierInput } from "./draft";
+import { type Draft, draftProblem, suggestedSecrets, verifierInput } from "./draft";
 import { feedsApi } from "./api";
 import { VerifierFields } from "./VerifierFields";
 
@@ -16,7 +16,7 @@ export function CreateFeed(props: {
   const [name, setName] = createSignal("");
   const [draft, setDraft] = createSignal<Draft>({
     choice: "github",
-    secrets: [props.secretNames[0] ?? ""],
+    secrets: suggestedSecrets("github", props.secretNames),
   });
 
   const submit = createSubmit("Creating...", async () => {

@@ -5608,7 +5608,7 @@
                     "oneOf": [
                       {
                         "$ref": "#/components/schemas/EventIdSource",
-                        "description": "Where the sender puts its own event ID. Overrides what a preset says."
+                        "description": "Where the sender puts its own event ID. Overrides what a preset says.\n`null` clears it, so the feed stores every delivery."
                       },
                       {
                         "type": "null"

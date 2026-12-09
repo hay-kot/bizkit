@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { Verifier } from "./api";
-import { draftOf, draftProblem, sameDraft, verifierInput } from "./draft";
+import {
+  type Draft,
+  draftOf,
+  draftProblem,
+  sameDraft,
+  secretsAfterSwitch,
+  suggestedSecrets,
+  verifierInput,
+} from "./draft";
 import { PRESETS, presetHint } from "./presets";
 
 describe("the verifier draft", () => {
@@ -43,6 +51,26 @@ describe("the verifier draft", () => {
     expect(sameDraft(a, { choice: "github", secrets: ["A"] })).toBe(true);
     expect(sameDraft(a, { choice: "github", secrets: ["B"] })).toBe(false);
     expect(sameDraft(a, { choice: "slack", secrets: ["A"] })).toBe(false);
+  });
+});
+
+describe("the suggested secrets", () => {
+  const known = ["GITHUB_WEBHOOK_SECRET", "STRIPE_WEBHOOK_SECRET"];
+
+  test("a provider starts with a project secret of its own, never another provider's", () => {
+    expect(suggestedSecrets("stripe", known)).toEqual(["STRIPE_WEBHOOK_SECRET"]);
+    expect(suggestedSecrets("slack", known)).toEqual([""]);
+    expect(suggestedSecrets("script", known)).toEqual([]);
+  });
+
+  test("a switch replaces a suggestion but keeps what was typed", () => {
+    const suggested: Draft = { choice: "github", secrets: ["GITHUB_WEBHOOK_SECRET"] };
+    expect(secretsAfterSwitch(suggested, "stripe", known)).toEqual(["STRIPE_WEBHOOK_SECRET"]);
+    const blank: Draft = { choice: "slack", secrets: [""] };
+    expect(secretsAfterSwitch(blank, "github", known)).toEqual(["GITHUB_WEBHOOK_SECRET"]);
+    const typed: Draft = { choice: "github", secrets: ["MY_KEY"] };
+    expect(secretsAfterSwitch(typed, "stripe", known)).toEqual(["MY_KEY"]);
+    expect(secretsAfterSwitch(typed, "none", known)).toEqual([]);
   });
 });
 

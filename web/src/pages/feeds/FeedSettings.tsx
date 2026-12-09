@@ -55,14 +55,14 @@ export function FeedSettings(props: {
     eventIdValid(eventId());
 
   const save = createSubmit("Saving...", async () => {
-    const source = eventIdBody(eventId());
+    const changedSource = !sameEventId(eventId(), stored().eventId);
     await feedsApi.update(props.ws, props.p, props.feed.id, {
       name: name().trim(),
       enabled: enabled(),
       retention_days: limitBody(days()),
       retention_count: limitBody(count()),
       max_body_bytes: wholeNumber(maxBody()),
-      ...(source ? { event_id_from: source } : {}),
+      ...(changedSource ? { event_id_from: eventIdBody(eventId()) } : {}),
     });
     props.onSaved();
   });
@@ -128,11 +128,7 @@ export function FeedSettings(props: {
               1 to 8,388,608 (8 MiB). A larger delivery is refused with a 413.
             </p>
           </label>
-          <EventIdField
-            draft={eventId()}
-            canClear={stored().eventId.kind === "none"}
-            onChange={setEventId}
-          />
+          <EventIdField draft={eventId()} onChange={setEventId} />
           <Show when={save.error()}>
             <p class="error" role="alert">
               {save.error()}

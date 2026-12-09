@@ -29,8 +29,10 @@ fn check_event_id_from(errors: &mut FieldErrors, source: Option<&EventIdSource>)
 /// Tells a field left out from a field set to `null`: left out is `None`,
 /// `null` is `Some(None)`.
 #[expect(clippy::option_option, reason = "a PATCH tells a missing field from a null one")]
-fn nullable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<i64>>, D::Error> {
-    Option::<i64>::deserialize(deserializer).map(Some)
+fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 /// The feeds of a project.
@@ -216,7 +218,10 @@ pub(crate) struct UpdateFeed {
     #[expect(clippy::option_option, reason = "a PATCH tells a missing field from a null one")]
     pub retention_count: Option<Option<i64>>,
     /// Where the sender puts its own event ID. Overrides what a preset says.
-    pub event_id_from: Option<EventIdSource>,
+    /// `null` clears it, so the feed stores every delivery.
+    #[serde(default, deserialize_with = "nullable")]
+    #[expect(clippy::option_option, reason = "a PATCH tells a missing field from a null one")]
+    pub event_id_from: Option<Option<EventIdSource>>,
 }
 
 impl Validate for UpdateFeed {
@@ -237,7 +242,7 @@ impl Validate for UpdateFeed {
         if let Some(Some(count)) = self.retention_count {
             check_retention_count(&mut errors, "retention_count", count);
         }
-        check_event_id_from(&mut errors, self.event_id_from.as_ref());
+        check_event_id_from(&mut errors, self.event_id_from.as_ref().and_then(Option::as_ref));
         errors.into_result()
     }
 }
@@ -263,8 +268,10 @@ fn apply(row: &mut FeedRow, input: UpdateFeed) {
         row.verifier = verifier;
         event_id_from
     });
-    if let Some(source) = input.event_id_from.or_else(|| preset_id.flatten()) {
-        row.event_id_from = Some(source);
+    match (input.event_id_from, preset_id.flatten()) {
+        (Some(named), _) => row.event_id_from = named,
+        (None, Some(from_preset)) => row.event_id_from = Some(from_preset),
+        (None, None) => {}
     }
 }
 
@@ -420,5 +427,19 @@ mod tests {
             })),
         );
         assert_eq!(named.event_id_from, Some(EventIdSource::Header("X-Mine".to_owned())), "named");
+    }
+
+    #[test]
+    fn a_null_event_id_source_clears_it_even_with_a_preset() {
+        let mut feed = row();
+        apply(&mut feed, patch(serde_json::json!({ "event_id_from": null })));
+        assert_eq!(feed.event_id_from, None, "cleared");
+        let preset = serde_json::json!({ "preset": "github", "secrets": ["A"] });
+        let mut with_preset = row();
+        apply(
+            &mut with_preset,
+            patch(serde_json::json!({ "verifier": preset, "event_id_from": null })),
+        );
+        assert_eq!(with_preset.event_id_from, None, "null wins over the preset");
     }
 }

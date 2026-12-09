@@ -8,6 +8,7 @@ import {
   limitBody,
   limitOf,
   limitValid,
+  sameEventId,
   sameLimit,
   wholeNumber,
 } from "./limits";
@@ -64,7 +65,11 @@ describe("the event id source", () => {
   });
 
   test("none sends nothing", () => {
-    expect(eventIdBody({ kind: "none", value: "" })).toBeUndefined();
+    expect(eventIdBody({ kind: "none", value: "" })).toBe(null);
+    expect(sameEventId({ kind: "none", value: "X-Old" }, { kind: "none", value: "" })).toBe(true);
+    expect(
+      sameEventId({ kind: "header", value: "X-Old" }, { kind: "header", value: "X-New" }),
+    ).toBe(false);
     expect(eventIdBody({ kind: "pointer", value: " /id " })).toEqual({ pointer: "/id" });
   });
 });

@@ -4,16 +4,15 @@ import { type EventIdDraft, eventIdValid } from "./limits";
 type Kind = EventIdDraft["kind"];
 
 /**
- * Where the sender puts its own ID for a delivery. A repeat of an ID is stored once. The server can set a source
- * but not clear one, so "Not set" is only offered while the feed has none.
+ * Where the sender puts its own ID for a delivery. A repeat of an ID is stored once; "Not set" stores every
+ * delivery.
  */
 export function EventIdField(props: {
   draft: EventIdDraft;
-  canClear: boolean;
   onChange: (draft: EventIdDraft) => void;
 }) {
   const options = () => [
-    ...(props.canClear ? [{ value: "none" as Kind, label: "Not set" }] : []),
+    { value: "none" as Kind, label: "Not set" },
     { value: "header" as Kind, label: "A header" },
     { value: "pointer" as Kind, label: "A JSON pointer into the body" },
   ];
@@ -42,7 +41,6 @@ export function EventIdField(props: {
         />
         <p class="field-hint">
           A delivery whose ID the feed already holds answers 200 and is not stored again.
-          {props.canClear ? "" : " The source can be changed here but not cleared."}
         </p>
       </label>
     </div>

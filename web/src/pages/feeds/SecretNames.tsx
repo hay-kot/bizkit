@@ -8,6 +8,8 @@ import { For, createUniqueId } from "solid-js";
 export function SecretNames(props: {
   names: string[];
   known: string[];
+  /** The usual name for the provider's secret, shown in an empty input. */
+  placeholder: string;
   onChange: (names: string[]) => void;
 }) {
   const listId = createUniqueId();
@@ -29,7 +31,7 @@ export function SecretNames(props: {
               aria-label={`Secret ${at + 1}`}
               autocomplete="off"
               spellcheck={false}
-              placeholder="SECRET_NAME"
+              placeholder={props.placeholder}
               value={name()}
               onInput={(e) => set(at, e.currentTarget.value)}
             />

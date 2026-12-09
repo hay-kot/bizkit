@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 import { Select } from "../../ui/Select";
-import { type Choice, type Draft, draftProblem, usesSecrets } from "./draft";
+import { type Choice, type Draft, draftProblem, secretsAfterSwitch, usesSecrets } from "./draft";
 import { PRESETS, presetHint, presetInfo } from "./presets";
 import { SecretNames } from "./SecretNames";
 
@@ -28,14 +28,7 @@ export function VerifierFields(props: {
     return props.draft.choice === "script" ? SCRIPT_HINT : NONE_HINT;
   };
   const pick = (choice: Choice) =>
-    props.onChange({
-      choice,
-      secrets: usesSecrets(choice)
-        ? props.draft.secrets.length > 0
-          ? props.draft.secrets
-          : [""]
-        : [],
-    });
+    props.onChange({ choice, secrets: secretsAfterSwitch(props.draft, choice, props.known) });
   const problem = () =>
     props.draft.secrets.some((n) => n.trim() !== "") ? draftProblem(props.draft) : undefined;
 
@@ -55,6 +48,7 @@ export function VerifierFields(props: {
         <SecretNames
           names={props.draft.secrets}
           known={props.known}
+          placeholder={info()?.secretName ?? "SECRET_NAME"}
           onChange={(secrets) => props.onChange({ ...props.draft, secrets })}
         />
         <Show when={problem()}>

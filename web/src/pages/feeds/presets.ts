@@ -5,6 +5,8 @@ export type Preset = components["schemas"]["Preset"];
 export type PresetInfo = {
   preset: Preset;
   label: string;
+  /** The name a project secret for this provider usually has. Its first word finds a fitting secret. */
+  secretName: string;
   /** The headers the provider sends. */
   sends: string;
   /** Where the secret the provider signs with comes from. */
@@ -20,6 +22,7 @@ export type PresetInfo = {
 export const PRESETS: PresetInfo[] = [
   {
     preset: "github",
+    secretName: "GITHUB_WEBHOOK_SECRET",
     label: "GitHub",
     sends: "X-Hub-Signature-256",
     secretFrom:
@@ -27,6 +30,7 @@ export const PRESETS: PresetInfo[] = [
   },
   {
     preset: "shopify",
+    secretName: "SHOPIFY_WEBHOOK_SECRET",
     label: "Shopify",
     sends: "X-Shopify-Hmac-Sha256",
     secretFrom:
@@ -34,48 +38,56 @@ export const PRESETS: PresetInfo[] = [
   },
   {
     preset: "linear",
+    secretName: "LINEAR_WEBHOOK_SECRET",
     label: "Linear",
     sends: "Linear-Signature",
     secretFrom: "the signing secret Linear shows when you create the webhook.",
   },
   {
     preset: "sentry",
+    secretName: "SENTRY_CLIENT_SECRET",
     label: "Sentry",
     sends: "Sentry-Hook-Signature",
     secretFrom: "the client secret of the Sentry integration.",
   },
   {
     preset: "stripe",
+    secretName: "STRIPE_WEBHOOK_SECRET",
     label: "Stripe",
     sends: "Stripe-Signature",
     secretFrom: "the signing secret of the webhook endpoint in Stripe. It starts with whsec_.",
   },
   {
     preset: "slack",
+    secretName: "SLACK_SIGNING_SECRET",
     label: "Slack",
     sends: "X-Slack-Signature and X-Slack-Request-Timestamp",
     secretFrom: "the signing secret on the Basic Information page of the Slack app.",
   },
   {
     preset: "standard_webhooks",
+    secretName: "STANDARD_WEBHOOKS_SECRET",
     label: "Standard Webhooks",
     sends: "webhook-id, webhook-timestamp and webhook-signature",
     secretFrom: "the endpoint's signing secret: whsec_ followed by base64.",
   },
   {
     preset: "gitlab_token",
+    secretName: "GITLAB_WEBHOOK_TOKEN",
     label: "GitLab secret token",
     sends: "X-Gitlab-Token",
     secretFrom: "the Secret token field of the GitLab webhook.",
   },
   {
     preset: "gitlab_signing",
+    secretName: "GITLAB_SIGNING_TOKEN",
     label: "GitLab signing token",
     sends: "webhook-id, webhook-timestamp and webhook-signature",
     secretFrom: "the signing token GitLab shows for the webhook (GitLab 19.0 and later).",
   },
   {
     preset: "discord",
+    secretName: "DISCORD_PUBLIC_KEY",
     label: "Discord",
     sends: "X-Signature-Ed25519 and X-Signature-Timestamp",
     secretFrom: "the application's public key on the General Information page.",

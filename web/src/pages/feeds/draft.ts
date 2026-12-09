@@ -1,6 +1,6 @@
 import { validSecretName } from "../secretName";
 import type { Verifier, VerifierInput } from "./api";
-import type { Preset } from "./presets";
+import { type Preset, presetInfo } from "./presets";
 import { verifierSecrets } from "./model";
 
 export type Choice = Preset | "script" | "none";
@@ -9,6 +9,32 @@ export type Choice = Preset | "script" | "none";
 export type Draft = { choice: Choice; secrets: string[] };
 
 export const usesSecrets = (choice: Choice) => choice !== "none" && choice !== "script";
+
+/**
+ * The secret a new provider choice starts with: the first project secret whose name begins with the provider's
+ * word (STRIPE for Stripe), else one blank input. Another provider's secret never fills in.
+ */
+export function suggestedSecrets(choice: Choice, known: readonly string[]): string[] {
+  const info = presetInfo(choice);
+  if (!info) return [];
+  const word = `${info.secretName.split("_")[0]}_`;
+  return [known.find((name) => name.startsWith(word)) ?? ""];
+}
+
+/** The secrets after a switch to `choice`: kept when typed by hand, replaced while they are still a suggestion. */
+export function secretsAfterSwitch(
+  draft: Draft,
+  choice: Choice,
+  known: readonly string[],
+): string[] {
+  if (!usesSecrets(choice)) return [];
+  const suggested = suggestedSecrets(draft.choice, known);
+  const untouched =
+    namedSecrets(draft).length === 0 ||
+    (draft.secrets.length === suggested.length &&
+      draft.secrets.every((name, at) => name.trim() === suggested[at]));
+  return untouched ? suggestedSecrets(choice, known) : draft.secrets;
+}
 
 /** The names without blanks, in the order typed. */
 export const namedSecrets = (draft: Draft) =>

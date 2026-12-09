@@ -62,3 +62,29 @@ test('retention, the body limit and the event ID source save and read back, and 
   await expect(page.getByRole('table', { name: 'Events' }).getByRole('row')).toHaveCount(2)
   await expectCleanPage(page, errors)
 })
+
+test('a cleared event ID source stores every delivery again', async ({ page, world, baseURL }) => {
+  const feed = await createFeed(page.request, world, { name: 'Dedupe' })
+  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/feeds/${feed.id}?tab=settings`)
+  const source = page.getByLabel('Event ID source')
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await source.selectOption({ label: 'A header' })
+  await page.getByLabel('header name or pointer').fill('X-Delivery-Id')
+  await save.click()
+  await expect(save).toBeDisabled()
+
+  await page.reload()
+  await source.selectOption({ label: 'Not set' })
+  await expect(page.getByLabel('header name or pointer')).toBeDisabled()
+  await save.click()
+  await expect(save).toBeDisabled()
+  await page.reload()
+  await expect(source).toHaveValue('none')
+
+  const ingest = `${baseURL}/in/${feed.ingest_url.split('/in/')[1]}`
+  const post = (body: string) => fetch(ingest, { method: 'POST', headers: { 'x-delivery-id': 'same' }, body })
+  expect((await post('one')).status).toBe(200)
+  expect((await post('two')).status).toBe(200)
+  await page.getByRole('tab', { name: 'Events' }).click()
+  await expect(page.getByRole('table', { name: 'Events' }).getByRole('row')).toHaveCount(3)
+})
