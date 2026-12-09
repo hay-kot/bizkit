@@ -15,6 +15,10 @@ LOG_LEVEL = "debug"
 description = "Run the main application"
 run = "cargo run -p bizkit --"
 
+[tasks.dev]
+description = "Run the whole app locally with a fake Google issuer and sample data (PORT changes 8080)"
+run = "scripts/dev.sh"
+
 [tasks.test]
 description = "Run all tests"
 run = "cargo test --locked --workspace --all-features"

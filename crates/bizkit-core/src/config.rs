@@ -322,4 +322,14 @@ mod tests {
             "plain http issuer: {plain:#}"
         );
     }
+
+    #[test]
+    fn the_checked_in_example_configs_load() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for name in ["dev/bizkit.yaml", "config.example.yaml"] {
+            let config = Config::read(&root.join(name)).unwrap();
+            assert!(config.auth.google.is_some(), "{name} sets up Google sign-in");
+            assert!(config.public_url.is_some(), "{name} sets public_url");
+        }
+    }
 }

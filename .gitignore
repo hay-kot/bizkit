@@ -6,3 +6,5 @@ node_modules
 /e2e/playwright-report
 *.pending-snap
 /.claude/worktrees/
+/dev/data
+/dev/secrets.key

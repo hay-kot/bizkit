@@ -1,0 +1,37 @@
+# An example config for a real deployment. Copy it to /data/bizkit.yaml (in
+# the container) or pass it with --config. Unknown keys are an error.
+#
+# Two secrets come from the environment, never from this file:
+#   BIZKIT_SECRETS_KEY    32 random bytes in base64 (`openssl rand -base64 32`).
+#                         Serving fails without it. Keep it: it seals the
+#                         secrets stored in the database.
+#   GOOGLE_CLIENT_SECRET  The OAuth client secret from Google.
+
+# The address to listen on. Behind a reverse proxy, keep it on loopback or the
+# container network.
+listen: 0.0.0.0:8080
+
+# The URL people reach the server at. It builds links and the Google redirect
+# URI (<public_url>/auth/google/callback), and the CSRF origin check compares
+# against it. Must be https unless the host is loopback.
+public_url: https://bizkit.example.com
+
+# Where the database and other files live.
+data_dir: /data
+
+# Networks whose X-Forwarded-For header is trusted: your reverse proxy. CIDR
+# ranges or single addresses. Leave empty when clients connect directly.
+trusted_proxies:
+  - 10.0.0.0/8
+
+# The environment variable that holds the secrets key. This is the default.
+secrets_key_env: BIZKIT_SECRETS_KEY
+
+auth:
+  google:
+    # The OAuth client ID from the Google Cloud console.
+    client_id: 000000000000-replace-me.apps.googleusercontent.com
+    # The environment variable that holds the client secret. This is the default.
+    client_secret_env: GOOGLE_CLIENT_SECRET
+    # Workspace domains that may sign in, matched against Google's hd claim.
+    allowed_domains: [recipinned.com]

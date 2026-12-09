@@ -1,0 +1,17 @@
+# The config `mise run dev` uses. It is for local work only: Google sign-in
+# goes to the fake issuer that a `test-hooks` build serves at /__test/oidc,
+# so any email at an allowed domain can sign in. Never deploy this file.
+# scripts/dev.sh changes port 8080 here when PORT is set.
+
+listen: 127.0.0.1:8080
+public_url: http://localhost:8080
+# Relative to the repository root, where scripts/dev.sh runs the server.
+# Delete this directory to start over.
+data_dir: dev/data
+
+auth:
+  google:
+    client_id: dev
+    # Seeded users get emails at the first domain here.
+    allowed_domains: [bizkit.test]
+    issuer: http://localhost:8080/__test/oidc
