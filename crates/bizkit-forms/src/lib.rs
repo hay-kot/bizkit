@@ -3,6 +3,7 @@
 //! `forms.submission_created` run.
 
 mod domain;
+mod download;
 mod events;
 mod hooks;
 mod module;

@@ -76,8 +76,11 @@ mod pipeline {
         }
 
         async fn all_submissions(&self, form: &Value) -> Vec<Value> {
-            let path =
-                format!("{}/{}/submissions?limit=100", self.base(), form["id"].as_str().unwrap());
+            let path = format!(
+                "{}/{}/submissions?limit=100&status=all",
+                self.base(),
+                form["id"].as_str().unwrap()
+            );
             let got = self.admin.client.get(&path).await;
             got.expect(StatusCode::OK);
             got["items"].as_array().unwrap().clone()

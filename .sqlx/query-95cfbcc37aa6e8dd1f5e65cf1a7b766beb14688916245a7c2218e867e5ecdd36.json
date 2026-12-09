@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE form_submissions\n         SET status = ?1, spam_reason = CASE WHEN ?1 = 'inbox' THEN NULL ELSE spam_reason END\n         WHERE workspace_id = ?2 AND project_id = ?3 AND form_id = ?4 AND id = ?5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "95cfbcc37aa6e8dd1f5e65cf1a7b766beb14688916245a7c2218e867e5ecdd36"
+}

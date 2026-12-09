@@ -10,8 +10,10 @@ use crate::jobs::Event;
 pub const MAX_NAME: usize = 200;
 
 /// An email address someone gave through their own action, such as a form
-/// submission. Publishers send it in the transaction that stores that
-/// action, so a subscriber sees it if and only if the action committed.
+/// submission.
+///
+/// Publishers send it in the transaction that stores that action, so a
+/// subscriber sees it if and only if the action committed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContactCaptured {
     /// The project that collected the address.

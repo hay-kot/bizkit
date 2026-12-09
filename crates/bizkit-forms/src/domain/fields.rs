@@ -196,7 +196,7 @@ fn check_value(def: &FieldDef, value: &str) -> Option<&'static str> {
 
 /// A cheap shape check: one `@`, text on both sides, a dot in the domain, no
 /// whitespace, at most 254 characters. Delivery is the real check.
-fn is_plausible_email(email: &str) -> bool {
+pub(crate) fn is_plausible_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else { return false };
     email.len() <= 254
         && !local.is_empty()

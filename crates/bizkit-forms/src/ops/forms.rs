@@ -8,13 +8,21 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::domain::{
-    BotCheck, DEFAULT_MIN_FILL_MS, FieldDef, Form, FormId, MAX_MIN_FILL_MS, check_defs,
+    BotCheck, DEFAULT_MIN_FILL_MS, FieldDef, Form, FormId, FormStats, MAX_MIN_FILL_MS, check_defs,
     clean_redirect_url,
 };
 use crate::store::{self, FormPatch, NewForm};
 
-fn show(cx: &OpCtx, form: crate::domain::StoredForm) -> Form {
-    Form::new(form, cx.platform().config().public_url.as_ref())
+fn show(cx: &OpCtx, form: crate::domain::StoredForm, stats: FormStats) -> Form {
+    Form::new(form, stats, cx.platform().config().public_url.as_ref())
+}
+
+/// The form as the API shows it, with its submission counts.
+async fn show_one(cx: &OpCtx, form: crate::domain::StoredForm) -> Result<Form, ApiError> {
+    let mut stats =
+        store::form_stats(cx.platform().db(), cx.project_scope()?, Some(form.id)).await?;
+    let stats = stats.remove(&form.id).unwrap_or_default();
+    Ok(show(cx, form, stats))
 }
 
 /// The input of the operations that name only the project.
@@ -48,12 +56,21 @@ impl Operation for FormsList {
     const METHOD: Method = Method::Get;
     const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/forms";
     const ACCESS: Access = Access::Project(Level::Read);
-    const SUMMARY: &'static str = "List the project's forms";
+    const SUMMARY: &'static str = "List the project's forms with their submission counts";
     const TAGS: &'static [&'static str] = &["forms"];
 
     async fn call(&self, cx: OpCtx, _input: FormsInProject) -> Result<FormList, ApiError> {
-        let forms = store::list_forms(cx.platform().db(), cx.project_scope()?).await?;
-        Ok(FormList { items: forms.into_iter().map(|form| show(&cx, form)).collect() })
+        let scope = cx.project_scope()?;
+        let forms = store::list_forms(cx.platform().db(), scope).await?;
+        let mut stats = store::form_stats(cx.platform().db(), scope, None).await?;
+        let items = forms
+            .into_iter()
+            .map(|form| {
+                let stats = stats.remove(&form.id).unwrap_or_default();
+                show(&cx, form, stats)
+            })
+            .collect();
+        Ok(FormList { items })
     }
 }
 
@@ -91,7 +108,7 @@ impl Operation for FormsGet {
         let form = store::get_form(cx.platform().db(), cx.project_scope()?, input.form_id)
             .await?
             .ok_or(ApiError::NotFound)?;
-        Ok(show(&cx, form))
+        show_one(&cx, form).await
     }
 }
 
@@ -173,7 +190,7 @@ impl Operation for FormsCreate {
         tx.commit().await?;
         let form =
             store::get_form(cx.platform().db(), scope, id).await?.ok_or(ApiError::NotFound)?;
-        Ok(show(&cx, form))
+        show_one(&cx, form).await
     }
 }
 
@@ -251,7 +268,7 @@ impl Operation for FormsUpdate {
         let form = store::get_form(cx.platform().db(), scope, input.form_id)
             .await?
             .ok_or(ApiError::NotFound)?;
-        Ok(show(&cx, form))
+        show_one(&cx, form).await
     }
 }
 

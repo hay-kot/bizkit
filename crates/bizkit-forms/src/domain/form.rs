@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
 
-use super::FieldDef;
+use super::{FieldDef, SubmissionCounts};
 
 id_type!(FormId, "The ID of a form.");
 
@@ -89,15 +89,27 @@ pub(crate) struct Form {
     /// Where a browser goes after a plain form post. Absent: a thank-you
     /// page.
     pub redirect_url: Option<String>,
+    /// How many submissions the form holds in the inbox and in spam.
+    pub counts: SubmissionCounts,
+    /// When the newest inbox submission arrived. Absent when the inbox is
+    /// empty.
+    pub last_submission_at: Option<UnixMillis>,
     /// When it was created.
     pub created_at: UnixMillis,
     /// When it last changed.
     pub updated_at: UnixMillis,
 }
 
+/// What a form's submissions add to its API view.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct FormStats {
+    pub counts: SubmissionCounts,
+    pub last_inbox_at: Option<UnixMillis>,
+}
+
 impl Form {
     /// The API view of `form`, with its endpoint under `public_url`.
-    pub(crate) fn new(form: StoredForm, public_url: Option<&Url>) -> Self {
+    pub(crate) fn new(form: StoredForm, stats: FormStats, public_url: Option<&Url>) -> Self {
         let endpoint = match public_url {
             Some(base) => format!("{}/f/{}", base.as_str().trim_end_matches('/'), form.public_key),
             None => format!("/f/{}", form.public_key),
@@ -113,6 +125,8 @@ impl Form {
             bot_check: form.bot_check,
             min_fill_ms: form.min_fill_ms,
             redirect_url: form.redirect_url,
+            counts: stats.counts,
+            last_submission_at: stats.last_inbox_at,
             created_at: form.created_at,
             updated_at: form.updated_at,
         }
@@ -216,11 +230,19 @@ mod tests {
         };
         let base: Url = "https://bizkit.example.com/".parse().unwrap();
         assert_eq!(
-            Form::new(stored.clone(), Some(&base)).endpoint,
+            Form::new(stored.clone(), FormStats::default(), Some(&base)).endpoint,
             "https://bizkit.example.com/f/abc",
             "absolute"
         );
-        assert_eq!(Form::new(stored.clone(), None).endpoint, "/f/abc", "relative");
-        assert_eq!(Form::new(stored, None).challenge_url, "/f/abc/challenge", "challenge");
+        assert_eq!(
+            Form::new(stored.clone(), FormStats::default(), None).endpoint,
+            "/f/abc",
+            "relative"
+        );
+        assert_eq!(
+            Form::new(stored, FormStats::default(), None).challenge_url,
+            "/f/abc/challenge",
+            "challenge"
+        );
     }
 }

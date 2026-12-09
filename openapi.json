@@ -564,6 +564,10 @@
             "description": "Where the ALTCHA widget loads its challenge: `<endpoint>/challenge`.\nOnly a form with `bot_check` `challenge` serves one.",
             "type": "string"
           },
+          "counts": {
+            "$ref": "#/components/schemas/SubmissionCounts",
+            "description": "How many submissions the form holds in the inbox and in spam."
+          },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When it was created."
@@ -586,6 +590,17 @@
           "id": {
             "$ref": "#/components/schemas/FormId",
             "description": "The form ID."
+          },
+          "last_submission_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the newest inbox submission arrived. Absent when the inbox is\nempty."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "min_fill_ms": {
             "description": "With `challenge`: the least time in ms between loading the challenge\nand submitting.",
@@ -623,6 +638,7 @@
           "fields",
           "bot_check",
           "min_fill_ms",
+          "counts",
           "created_at",
           "updated_at"
         ],
@@ -1587,6 +1603,15 @@
         ],
         "type": "string"
       },
+      "StatusFilter": {
+        "description": "Which submissions a list or an export takes.",
+        "enum": [
+          "inbox",
+          "spam",
+          "all"
+        ],
+        "type": "string"
+      },
       "Submission": {
         "description": "What someone sent through a form.",
         "properties": {
@@ -1657,6 +1682,26 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "SubmissionCounts": {
+        "description": "How many submissions a form holds in each status.",
+        "properties": {
+          "inbox": {
+            "description": "Submissions in the inbox.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "spam": {
+            "description": "Submissions marked or flagged as spam.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inbox",
+          "spam"
         ],
         "type": "object"
       },
@@ -5360,7 +5405,7 @@
             "bearer": []
           }
         ],
-        "summary": "List the project's forms",
+        "summary": "List the project's forms with their submission counts",
         "tags": [
           "forms"
         ],
@@ -5974,6 +6019,22 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StatusFilter",
+                  "description": "Which submissions to list: `inbox`, `spam` or `all`. `inbox` when\nleft out."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           }
         ],
         "responses": {
@@ -6046,7 +6107,7 @@
             "bearer": []
           }
         ],
-        "summary": "List a form's submissions, newest first",
+        "summary": "List a form's submissions, newest first. Inbox only unless `status` says otherwise",
         "tags": [
           "forms"
         ],
@@ -6055,6 +6116,116 @@
       }
     },
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions/{submission_id}": {
+      "delete": {
+        "operationId": "forms.submissions.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FormId",
+              "description": "The form."
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SubmissionId",
+              "description": "The submission."
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete one submission",
+        "tags": [
+          "forms"
+        ],
+        "x-bizkit-access": "project:write",
+        "x-bizkit-module": "forms"
+      },
       "get": {
         "operationId": "forms.submissions.get",
         "parameters": [
@@ -6170,6 +6341,143 @@
           "forms"
         ],
         "x-bizkit-access": "project:read",
+        "x-bizkit-module": "forms"
+      },
+      "patch": {
+        "operationId": "forms.submissions.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FormId",
+              "description": "The form."
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SubmissionId",
+              "description": "The submission."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "$ref": "#/components/schemas/SubmissionStatus",
+                    "description": "`spam` marks the submission as spam. `inbox` moves it back and clears\nits spam reason. A move to the inbox does not publish\n`forms.submission_created` or capture a contact afterwards: only a\nsubmission that arrives in the inbox does."
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Submission"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a submission as spam or move it to the inbox",
+        "tags": [
+          "forms"
+        ],
+        "x-bizkit-access": "project:write",
         "x-bizkit-module": "forms"
       }
     },
@@ -8222,6 +8530,106 @@
         "summary": "Send a delivery to a feed",
         "tags": [
           "feeds"
+        ]
+      }
+    },
+    "/m/forms/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/export.csv": {
+      "get": {
+        "description": "Needs read access to the project, through a session or a token. Streams `text/csv; charset=utf-8` as an attachment, newest submission first, at most 50,000 rows and 8 MiB. An export over a limit ends at the last whole row that fits, without a marker. The columns are `id`, `created_at`, `status`, the form's field names in definition order, then the sorted names of other keys in the data. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` so spreadsheets do not run it as a formula. Several values of one field join with `; `.",
+        "operationId": "forms.submissions.export",
+        "parameters": [
+          {
+            "description": "The workspace",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The form",
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`inbox` (default), `spam` or `all`",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StatusFilter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The CSV"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "An unknown status"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The token or role cannot read, or the forms feature is off"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such workspace, project or form for this caller"
+          }
+        },
+        "summary": "Export a form's submissions as CSV",
+        "tags": [
+          "forms"
         ]
       }
     }

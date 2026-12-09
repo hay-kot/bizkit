@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT data FROM form_submissions\n           WHERE workspace_id = ?1 AND project_id = ?2 AND form_id = ?3\n             AND (?4 IS NULL OR status = ?4)\n           ORDER BY id DESC LIMIT ?5",
+  "describe": {
+    "columns": [
+      {
+        "name": "data",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "form_submissions",
+            "name": "data"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "246c8d73ec2bcdbccf108e3572f7a6cbfefbfc9167e97f6537d7a24e7d8cf324"
+}

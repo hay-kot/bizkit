@@ -2,12 +2,12 @@
 
 use bizkit_core::ApiError;
 use bizkit_core::ids::{ProjectId, WorkspaceId};
-use bizkit_core::ops::{Access, Level, Method, OpCtx, Operation};
+use bizkit_core::ops::{Access, Level, Method, NoContent, OpCtx, Operation, Success};
 use bizkit_core::validate::{FieldErrors, Validate};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::domain::{FormId, Submission, SubmissionId};
+use crate::domain::{FormId, StatusFilter, Submission, SubmissionId, SubmissionStatus};
 use crate::store;
 
 const DEFAULT_LIMIT: u32 = 50;
@@ -34,6 +34,9 @@ pub(crate) struct ListSubmissions {
     pub project_id: ProjectId,
     /// The form.
     pub form_id: FormId,
+    /// Which submissions to list: `inbox`, `spam` or `all`. `inbox` when
+    /// left out.
+    pub status: Option<StatusFilter>,
     /// Only submissions older than this one: the `next_before` of the
     /// previous page.
     pub before: Option<SubmissionId>,
@@ -62,7 +65,8 @@ impl Operation for SubmissionsList {
     const PATH: &'static str =
         "/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions";
     const ACCESS: Access = Access::Project(Level::Read);
-    const SUMMARY: &'static str = "List a form's submissions, newest first";
+    const SUMMARY: &'static str =
+        "List a form's submissions, newest first. Inbox only unless `status` says otherwise";
     const TAGS: &'static [&'static str] = &["forms"];
 
     async fn call(&self, cx: OpCtx, input: ListSubmissions) -> Result<SubmissionList, ApiError> {
@@ -73,9 +77,9 @@ impl Operation for SubmissionsList {
         }
         let limit = input.limit.unwrap_or(DEFAULT_LIMIT);
         // One more than asked tells whether another page follows.
-        let mut items =
-            store::list_submissions(db, scope, input.form_id, input.before, i64::from(limit) + 1)
-                .await?;
+        let filter = input.status.unwrap_or_default();
+        let page = store::Page { filter, before: input.before, limit: i64::from(limit) + 1 };
+        let mut items = store::list_submissions(db, scope, input.form_id, page).await?;
         let more = items.len() > usize::try_from(limit).unwrap_or(usize::MAX);
         if more {
             items.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
@@ -126,5 +130,85 @@ impl Operation for SubmissionsGet {
         )
         .await?
         .ok_or(ApiError::NotFound)
+    }
+}
+
+/// The input of `forms.submissions.update`.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct UpdateSubmission {
+    /// The workspace.
+    #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
+    pub workspace_id: WorkspaceId,
+    /// The project.
+    #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
+    pub project_id: ProjectId,
+    /// The form.
+    pub form_id: FormId,
+    /// The submission.
+    pub submission_id: SubmissionId,
+    /// `spam` marks the submission as spam. `inbox` moves it back and clears
+    /// its spam reason. A move to the inbox does not publish
+    /// `forms.submission_created` or capture a contact afterwards: only a
+    /// submission that arrives in the inbox does.
+    pub status: SubmissionStatus,
+}
+
+impl Validate for UpdateSubmission {}
+
+/// `PATCH /workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions/{submission_id}`
+pub(crate) struct SubmissionsUpdate;
+
+impl Operation for SubmissionsUpdate {
+    type Input = UpdateSubmission;
+    type Output = Submission;
+    const ID: &'static str = "forms.submissions.update";
+    const METHOD: Method = Method::Patch;
+    const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions/{submission_id}";
+    const ACCESS: Access = Access::Project(Level::Write);
+    const SUMMARY: &'static str = "Mark a submission as spam or move it to the inbox";
+    const TAGS: &'static [&'static str] = &["forms"];
+
+    async fn call(&self, cx: OpCtx, input: UpdateSubmission) -> Result<Submission, ApiError> {
+        let scope = cx.project_scope()?;
+        let mut tx = cx.write().await?;
+        let found =
+            store::set_status(&mut tx, scope, input.form_id, input.submission_id, input.status)
+                .await?;
+        tx.commit().await?;
+        if !found {
+            return Err(ApiError::NotFound);
+        }
+        store::get_submission(cx.platform().db(), scope, input.form_id, input.submission_id)
+            .await?
+            .ok_or(ApiError::NotFound)
+    }
+}
+
+/// `DELETE /workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions/{submission_id}`
+pub(crate) struct SubmissionsDelete;
+
+impl Operation for SubmissionsDelete {
+    type Input = SubmissionPath;
+    type Output = NoContent;
+    const ID: &'static str = "forms.submissions.delete";
+    const METHOD: Method = Method::Delete;
+    const PATH: &'static str = "/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/submissions/{submission_id}";
+    const ACCESS: Access = Access::Project(Level::Write);
+    const SUMMARY: &'static str = "Delete one submission";
+    const SUCCESS: Success = Success::NoContent;
+    const TAGS: &'static [&'static str] = &["forms"];
+
+    async fn call(&self, cx: OpCtx, input: SubmissionPath) -> Result<NoContent, ApiError> {
+        let mut tx = cx.write().await?;
+        let found = store::delete_submission(
+            &mut tx,
+            cx.project_scope()?,
+            input.form_id,
+            input.submission_id,
+        )
+        .await?;
+        tx.commit().await?;
+        if found { Ok(NoContent) } else { Err(ApiError::NotFound) }
     }
 }

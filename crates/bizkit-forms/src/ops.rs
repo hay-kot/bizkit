@@ -13,5 +13,7 @@ pub(crate) fn register(cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
     cx.op(forms::FormsUpdate)?;
     cx.op(forms::FormsDelete)?;
     cx.op(submissions::SubmissionsList)?;
-    cx.op(submissions::SubmissionsGet)
+    cx.op(submissions::SubmissionsGet)?;
+    cx.op(submissions::SubmissionsUpdate)?;
+    cx.op(submissions::SubmissionsDelete)
 }

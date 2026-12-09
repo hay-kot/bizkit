@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id: SubmissionId\", form_id AS \"form_id: FormId\", status, spam_reason,\n                  data, user_agent, referer, created_at AS \"created_at: UnixMillis\"\n           FROM form_submissions\n           WHERE workspace_id = ?1 AND project_id = ?2 AND form_id = ?3\n             AND (?4 IS NULL OR id < ?4)\n           ORDER BY id DESC LIMIT ?5",
+  "query": "SELECT id AS \"id: SubmissionId\", form_id AS \"form_id: FormId\", status, spam_reason,\n                  data, user_agent, referer, created_at AS \"created_at: UnixMillis\"\n           FROM form_submissions\n           WHERE workspace_id = ?1 AND project_id = ?2 AND form_id = ?3\n             AND (?4 IS NULL OR id < ?4) AND (?5 IS NULL OR status = ?5)\n           ORDER BY id DESC LIMIT ?6",
   "describe": {
     "columns": [
       {
@@ -93,7 +93,7 @@
       }
     ],
     "parameters": {
-      "Right": 5
+      "Right": 6
     },
     "nullable": [
       false,
@@ -106,5 +106,5 @@
       false
     ]
   },
-  "hash": "7ea5a8bc5720db9c2d5dbd0a16496133f86f7236f819f072363415d101d4b0f8"
+  "hash": "cdc4829b0d35fe0299c4d7eacc2ab758ee87a644a5eedb3b4689c11d820ef3da"
 }

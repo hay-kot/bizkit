@@ -11,5 +11,6 @@ pub(crate) use self::forms::{
     list_forms, update_form,
 };
 pub(crate) use self::submissions::{
-    count_recent_spam, get_submission, insert_submission, list_submissions,
+    Page, count_recent_spam, data_keys, delete_submission, form_stats, get_submission,
+    insert_submission, list_submissions, set_status,
 };

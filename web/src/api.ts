@@ -287,6 +287,6 @@ export const api = {
   submissions: (workspace_id: string, project_id: string, form_id: string, before?: string) =>
     call("get", `${FORMS}/{form_id}/submissions`, {
       path: { workspace_id, project_id, form_id },
-      query: { before: before ?? null },
+      query: { before: before ?? null, status: "all" },
     }),
 };

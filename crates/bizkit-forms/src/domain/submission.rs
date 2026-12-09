@@ -34,6 +34,39 @@ impl SubmissionStatus {
     }
 }
 
+/// Which submissions a list or an export takes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum StatusFilter {
+    /// Real submissions only. The default, like the UI's Inbox tab.
+    #[default]
+    Inbox,
+    /// Flagged submissions only.
+    Spam,
+    /// Both.
+    All,
+}
+
+impl StatusFilter {
+    /// The status to match, or `None` for every status.
+    pub(crate) const fn status(self) -> Option<SubmissionStatus> {
+        match self {
+            Self::Inbox => Some(SubmissionStatus::Inbox),
+            Self::Spam => Some(SubmissionStatus::Spam),
+            Self::All => None,
+        }
+    }
+}
+
+/// How many submissions a form holds in each status.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub(crate) struct SubmissionCounts {
+    /// Submissions in the inbox.
+    pub inbox: i64,
+    /// Submissions marked or flagged as spam.
+    pub spam: i64,
+}
+
 /// One field's submitted value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(untagged)]
@@ -42,6 +75,16 @@ pub(crate) enum FieldValue {
     One(String),
     /// Several values, such as checked boxes.
     Many(Vec<String>),
+}
+
+impl FieldValue {
+    /// The values as a list, one for a single value.
+    pub(crate) fn values(&self) -> &[String] {
+        match self {
+            Self::One(value) => std::slice::from_ref(value),
+            Self::Many(values) => values,
+        }
+    }
 }
 
 /// What someone sent through a form.

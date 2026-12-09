@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, Method, header};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Extension, Router};
+use bizkit_core::contacts::{CaptureSource, ContactCaptured};
 use bizkit_core::error::ErrorBody;
 use bizkit_core::hooks::{HookResult, HookTarget};
 use bizkit_core::validate::FieldErrors;
@@ -23,10 +24,11 @@ use super::respond::{Reply, SubmissionAccepted, SubmissionInvalid};
 use crate::domain::altcha::Challenge;
 use crate::domain::verdict::{self, Verdict};
 use crate::domain::{
-    BotCheck, Decision, FormId, NewSubmission, StoredForm, SubmissionStatus, decide, screen,
+    BotCheck, Decision, FormId, NewSubmission, StoredForm, SubmissionStatus, decide, find_contact,
+    screen,
 };
 use crate::events::SubmissionCreated;
-use crate::hooks::{PRE_VALIDATE, pre_validate_input};
+use crate::hooks::{FORM, PRE_VALIDATE, pre_validate_input};
 use crate::store;
 
 const HEADER_CHARS: usize = 512;
@@ -243,6 +245,15 @@ async fn store_submission(
     if new.status == SubmissionStatus::Inbox {
         let event = SubmissionCreated { scope: owner.scope, form_id: form.id, submission_id: id };
         platform.bus().publish(&mut tx, &event).await?;
+        if let Some(contact) = find_contact(&form.fields, &new.data) {
+            let captured = ContactCaptured {
+                scope: owner.scope,
+                email: contact.email,
+                name: contact.name,
+                source: CaptureSource { kind: FORM.id.to_owned(), id: form.id.to_string() },
+            };
+            platform.bus().publish(&mut tx, &captured).await?;
+        }
     }
     tx.commit().await?;
     Ok(())

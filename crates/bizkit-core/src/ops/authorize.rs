@@ -105,11 +105,20 @@ pub(crate) async fn authorize(
     Ok(scopes)
 }
 
-/// The access check for a module's raw route (`ModuleContext::routes`) that
-/// works on one project. It is the check a `Project(level)` operation of
-/// `module` gets, with the same errors in the same order, and returns the
-/// scope the caller may use. `workspace_id` and `project_id` are the raw
-/// path values.
+/// The workspace and project IDs a raw route's path names, still as text.
+#[derive(Debug, Clone, Copy)]
+pub struct PathIds<'a> {
+    /// The `{workspace_id}` path value.
+    pub workspace_id: &'a str,
+    /// The `{project_id}` path value.
+    pub project_id: &'a str,
+}
+
+/// The access check for a module's raw route (`ModuleContext::routes`) on
+/// one project.
+///
+/// It is the check a `Project(level)` operation of `module` gets, with the
+/// same errors in the same order. It returns the scope the caller may use.
 ///
 /// # Errors
 ///
@@ -121,10 +130,9 @@ pub async fn authorize_project_route(
     module: &'static str,
     level: Level,
     principal: Option<&Principal>,
-    workspace_id: &str,
-    project_id: &str,
+    ids: PathIds<'_>,
 ) -> Result<ProjectScope, ApiError> {
-    let ids = RawIds { workspace_id: Some(workspace_id), project_id: Some(project_id) };
+    let ids = RawIds { workspace_id: Some(ids.workspace_id), project_id: Some(ids.project_id) };
     let scopes =
         authorize(lookup, Access::Project(level), Owner::Module(module), principal, ids).await?;
     scopes.project.ok_or_else(|| {

@@ -380,7 +380,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the project's forms */
+        /** List the project's forms with their submission counts */
         get: operations["forms.list"];
         put?: never;
         /** Create a form and its public endpoint */
@@ -417,7 +417,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List a form's submissions, newest first */
+        /** List a form's submissions, newest first. Inbox only unless `status` says otherwise */
         get: operations["forms.submissions.list"];
         put?: never;
         post?: never;
@@ -438,10 +438,12 @@ export interface paths {
         get: operations["forms.submissions.get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete one submission */
+        delete: operations["forms.submissions.delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Mark a submission as spam or move it to the inbox */
+        patch: operations["forms.submissions.update"];
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/scripts": {
@@ -696,6 +698,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/m/forms/workspaces/{workspace_id}/projects/{project_id}/forms/{form_id}/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a form's submissions as CSV
+         * @description Needs read access to the project, through a session or a token. Streams `text/csv; charset=utf-8` as an attachment, newest submission first, at most 50,000 rows and 8 MiB. An export over a limit ends at the last whole row that fits, without a marker. The columns are `id`, `created_at`, `status`, the form's field names in definition order, then the sorted names of other keys in the data. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` so spreadsheets do not run it as a formula. Several values of one field join with `; `.
+         */
+        get: operations["forms.submissions.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -940,6 +962,8 @@ export interface components {
              *     Only a form with `bot_check` `challenge` serves one.
              */
             challenge_url: string;
+            /** @description How many submissions the form holds in the inbox and in spam. */
+            counts: components["schemas"]["SubmissionCounts"];
             /** @description When it was created. */
             created_at: components["schemas"]["Timestamp"];
             /** @description Whether the form takes submissions. A disabled form answers 404. */
@@ -953,6 +977,7 @@ export interface components {
             fields: components["schemas"]["FieldDef"][];
             /** @description The form ID. */
             id: components["schemas"]["FormId"];
+            last_submission_at?: components["schemas"]["Timestamp"] | null;
             /**
              * Format: int32
              * @description With `challenge`: the least time in ms between loading the challenge
@@ -1362,6 +1387,11 @@ export interface components {
          * @enum {string}
          */
         SignatureEncoding: "hex" | "base64";
+        /**
+         * @description Which submissions a list or an export takes.
+         * @enum {string}
+         */
+        StatusFilter: "inbox" | "spam" | "all";
         /** @description What someone sent through a form. */
         Submission: {
             /** @description When it arrived. */
@@ -1387,6 +1417,19 @@ export interface components {
         SubmissionAccepted: {
             /** @description Always true. */
             ok: boolean;
+        };
+        /** @description How many submissions a form holds in each status. */
+        SubmissionCounts: {
+            /**
+             * Format: int64
+             * @description Submissions in the inbox.
+             */
+            inbox: number;
+            /**
+             * Format: int64
+             * @description Submissions marked or flagged as spam.
+             */
+            spam: number;
         };
         /** Format: uuid */
         SubmissionId: string;
@@ -4156,6 +4199,7 @@ export interface operations {
             query?: {
                 before?: components["schemas"]["SubmissionId"] | null;
                 limit?: number | null;
+                status?: components["schemas"]["StatusFilter"] | null;
             };
             header?: never;
             path: {
@@ -4236,6 +4280,156 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Submission"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "forms.submissions.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                form_id: components["schemas"]["FormId"];
+                submission_id: components["schemas"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "forms.submissions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                form_id: components["schemas"]["FormId"];
+                submission_id: components["schemas"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `spam` marks the submission as spam. `inbox` moves it back and clears
+                     *     its spam reason. A move to the inbox does not publish
+                     *     `forms.submission_created` or capture a contact afterwards: only a
+                     *     submission that arrives in the inbox does.
+                     */
+                    status: components["schemas"]["SubmissionStatus"];
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -5625,6 +5819,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    "forms.submissions.export": {
+        parameters: {
+            query?: {
+                /** @description `inbox` (default), `spam` or `all` */
+                status?: components["schemas"]["StatusFilter"];
+            };
+            header?: never;
+            path: {
+                /** @description The workspace */
+                workspace_id: string;
+                /** @description The project */
+                project_id: string;
+                /** @description The form */
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description An unknown status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The token or role cannot read, or the forms feature is off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such workspace, project or form for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

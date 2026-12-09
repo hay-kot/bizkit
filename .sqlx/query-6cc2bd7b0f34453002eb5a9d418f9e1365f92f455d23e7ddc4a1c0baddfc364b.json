@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM form_submissions\n         WHERE workspace_id = ? AND project_id = ? AND form_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6cc2bd7b0f34453002eb5a9d418f9e1365f92f455d23e7ddc4a1c0baddfc364b"
+}

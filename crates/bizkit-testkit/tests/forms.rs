@@ -81,7 +81,8 @@ mod forms {
         }
 
         async fn submissions(&self, form: &Value) -> Value {
-            let path = format!("{}/{}/submissions", self.base(), form["id"].as_str().unwrap());
+            let path =
+                format!("{}/{}/submissions?status=all", self.base(), form["id"].as_str().unwrap());
             let got = self.admin.client.get(&path).await;
             got.expect(StatusCode::OK);
             got.body

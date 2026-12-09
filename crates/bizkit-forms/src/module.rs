@@ -4,6 +4,7 @@ use bizkit_core::{Module, ModuleContext};
 use sqlx::migrate::Migrator;
 use utoipa::OpenApi as _;
 
+use crate::download::{DownloadDocs, router as download_router};
 use crate::events::SubmissionCreated;
 use crate::hooks::{FORM, FormResolver, PRE_VALIDATE, SUBMISSION_CREATED, SubmissionSource};
 use crate::ops;
@@ -44,6 +45,7 @@ impl Module for FormsModule {
     fn register(&self, cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
         cx.tenant_tables(&TABLES)?;
         ops::register(cx)?;
+        cx.routes(download_router(), DownloadDocs::openapi())?;
         cx.public_routes("/f", router(), FormKeys, IngestDocs::openapi())?;
         cx.hook_target_kind(&FORM, FormResolver)?;
         cx.sync_hook(PRE_VALIDATE)?;
