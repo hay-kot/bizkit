@@ -1,6 +1,7 @@
 //! The hook runner: queues a job per matching async script, runs sync
 //! scripts inside the request, and records every run.
 
+mod capabilities;
 mod enqueue;
 mod job;
 mod record;

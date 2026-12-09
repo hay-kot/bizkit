@@ -281,6 +281,21 @@
       });
     };
   }
+  if (host.capability !== undefined) {
+    for (const [name, methods] of Object.entries(JSON.parse(host.capabilities))) {
+      const api = {};
+      for (const method of methods) {
+        api[method] = async (arg) => {
+          const json = JSON.stringify(arg === undefined ? null : arg);
+          if (json === undefined) throw new TypeError(`ctx.${name}.${method} takes JSON values`);
+          const reply = JSON.parse(host.capability(name, method, json));
+          if (reply.error !== undefined) throw new Error(reply.error);
+          return deepFreeze(reply.value);
+        };
+      }
+      ctx[name] = Object.freeze(api);
+    }
+  }
   if (secretsJson !== undefined) {
     // A null value is a secret that doesn't open with the instance key: it
     // throws when read, so scripts that never touch it keep running.

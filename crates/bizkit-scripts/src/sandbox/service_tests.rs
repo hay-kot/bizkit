@@ -27,6 +27,7 @@ fn request(source: &str) -> RunRequest {
         secrets: None,
         unreadable_secrets: Vec::new(),
         fetch: false,
+        capabilities: None,
     }
 }
 

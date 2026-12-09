@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use bizkit_core::egress::HttpClient;
 
+use super::capability::CapabilityEndpoint;
 use super::fetch::FetchEndpoint;
-use super::{Job, PoolLimits, RunReport, RunStatus, SandboxPool};
+use super::{CapabilityGrant, Job, PoolLimits, RunReport, RunStatus, SandboxPool};
 
 /// The longest budget a sync run can ask for.
 pub const MAX_SYNC_BUDGET: Duration = Duration::from_millis(100);
@@ -46,6 +47,8 @@ pub struct RunRequest {
     pub unreadable_secrets: Vec<String>,
     /// Whether the script gets `ctx.fetch`.
     pub fetch: bool,
+    /// The capabilities the script gets as `ctx.<name>`; none when `None`.
+    pub capabilities: Option<CapabilityGrant>,
 }
 
 /// The pool sizes. [`Default`] is the production setting.
@@ -143,6 +146,10 @@ impl Sandbox {
         let fetch = req
             .fetch
             .then(|| FetchEndpoint::new(Arc::clone(&self.http), tokio::runtime::Handle::current()));
+        let capabilities = req
+            .capabilities
+            .filter(|grant| !grant.capabilities.is_empty())
+            .map(|grant| CapabilityEndpoint::new(grant, tokio::runtime::Handle::current()));
         pool.run(Job {
             source: req.source,
             input: req.input,
@@ -151,6 +158,7 @@ impl Sandbox {
             secrets: req.secrets,
             unreadable_secrets: req.unreadable_secrets,
             fetch,
+            capabilities,
         })
         .await
     }

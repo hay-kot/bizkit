@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use crate::reference::{self, ScriptsApi};
+use crate::reference::{self, ScriptsApi, ScriptsApiEntry};
 
 /// When a hook point runs.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -106,8 +106,10 @@ pub(crate) struct ScriptsHookInfo {
 }
 
 impl ScriptsHookInfo {
-    /// `None` for a point without a target kind, which registration refuses.
-    fn new(point: &HookPoint) -> Option<Self> {
+    /// `capabilities` are the `ctx` entries of the registered capabilities
+    /// the point gives in the caller's workspace. `None` for a point without
+    /// a target kind, which registration refuses.
+    fn new(point: &HookPoint, capabilities: &[ScriptsApiEntry]) -> Option<Self> {
         let owner = point.target?;
         let (kind, budget_ms) = match point.kind {
             HookKind::Sync { budget, .. } => {
@@ -130,7 +132,7 @@ impl ScriptsHookInfo {
             sample: (point.sample)(),
             input: point.docs.input.iter().map(ScriptsHookField::from).collect(),
             output: point.docs.output.iter().map(ScriptsHookField::from).collect(),
-            reference: reference::for_point(point.caps, budget_ms, &[]),
+            reference: reference::for_point(point.caps, budget_ms, capabilities),
         })
     }
 }
@@ -147,7 +149,6 @@ pub(crate) struct ScriptsHookList {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ListHooks {
     /// The workspace.
-    #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
     pub workspace_id: WorkspaceId,
     /// The project.
     #[expect(dead_code, reason = "path param; authorization reads it for the scope")]
@@ -171,18 +172,20 @@ impl Operation for HooksList {
     const SUMMARY: &'static str = "List the hook points scripts can run on, with their limits and sample input, optionally for one kind of item";
     const TAGS: &'static [&'static str] = &["scripts"];
 
-    fn call(
-        &self,
-        cx: OpCtx,
-        input: ListHooks,
-    ) -> impl Future<Output = Result<ScriptsHookList, ApiError>> + Send {
-        let items = cx
-            .platform()
-            .hook_points()
-            .iter()
-            .filter_map(ScriptsHookInfo::new)
-            .filter(|info| input.target_kind.as_ref().is_none_or(|kind| *kind == info.target.id))
-            .collect();
-        std::future::ready(Ok(ScriptsHookList { items }))
+    async fn call(&self, cx: OpCtx, input: ListHooks) -> Result<ScriptsHookList, ApiError> {
+        let platform = cx.platform();
+        let mut items = Vec::new();
+        for point in platform.hook_points() {
+            let capabilities = platform
+                .script_capabilities(point, input.workspace_id)
+                .await
+                .map_err(ApiError::Internal)?;
+            let entries = reference::capability_entries(&capabilities);
+            let Some(info) = ScriptsHookInfo::new(point, &entries) else { continue };
+            if input.target_kind.as_ref().is_none_or(|kind| *kind == info.target.id) {
+                items.push(info);
+            }
+        }
+        Ok(ScriptsHookList { items })
     }
 }

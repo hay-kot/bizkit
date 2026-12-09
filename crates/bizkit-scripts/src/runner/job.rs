@@ -9,6 +9,7 @@ use bizkit_core::jobs::{Job, JobCtx, JobHandler, Lane};
 use serde::{Deserialize, Serialize};
 
 use super::ScriptsRunner;
+use super::capabilities;
 use super::record::{new_run, record_now};
 use super::secrets;
 use crate::RunRequest;
@@ -57,6 +58,10 @@ impl JobHandler<RunScript> for ScriptsRunner {
         let Some(input) = platform.hook_input(&point_id, &event_json).await? else {
             return Ok(());
         };
+        let Some(target) = platform.hook_target(&point_id, &event_json)? else {
+            return Ok(());
+        };
+        let capabilities = capabilities::grant(platform, point, &target).await?;
         let loaded = if point.caps.secrets {
             secrets::load(platform, &scope).await?
         } else {
@@ -68,6 +73,7 @@ impl JobHandler<RunScript> for ScriptsRunner {
             secrets: point.caps.secrets.then_some(loaded.values),
             unreadable_secrets: loaded.unreadable,
             fetch: point.caps.fetch,
+            capabilities,
         };
         let report = self.sandbox(platform).run_async(request).await;
         let run = new_run(script_id, (ScriptRunCause::Event, Some(cx.attempt)), &report);

@@ -28,6 +28,7 @@ fn request(source: &str) -> Job {
         secrets: None,
         unreadable_secrets: Vec::new(),
         fetch: None,
+        capabilities: None,
     }
 }
 

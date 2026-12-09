@@ -14,6 +14,7 @@ use rquickjs::{
     Runtime, Value,
 };
 
+use super::capability::CapabilityBridge;
 use super::fetch::FetchBridge;
 use super::{
     CHECK_BUDGET, Job, MAX_ERROR_CHARS, MAX_LOG_CHARS, MAX_LOG_LINES, MAX_OUTPUT_BYTES, PoolLimits,
@@ -67,6 +68,7 @@ fn execute(work: Work, limits: PoolLimits) -> RunReport {
                 secrets: None,
                 unreadable_secrets: Vec::new(),
                 fetch: None,
+                capabilities: None,
             };
             sandboxed(&req, limits, Mode::Check)
         }
@@ -138,7 +140,8 @@ fn engine(
             return Ok(None);
         }
         let fetch = req.fetch.as_ref().map(|endpoint| endpoint.start(start + budget));
-        let args = prelude(&ctx, req, fetch, logs)?;
+        let capabilities = req.capabilities.as_ref().map(|endpoint| endpoint.start(start + budget));
+        let args = prelude(&ctx, req, (fetch, capabilities), logs)?;
         let input: Value<'_> = caught(&ctx, args.get(0))?;
         let js_ctx: Value<'_> = caught(&ctx, args.get(1))?;
         let returned: Value<'_> = caught(&ctx, script.call((input, js_ctx)))?;
@@ -183,11 +186,11 @@ fn load<'js>(ctx: &Ctx<'js>, source: &str) -> Result<Function<'js>, String> {
 fn prelude<'js>(
     ctx: &Ctx<'js>,
     req: &Job,
-    fetch: Option<FetchBridge>,
+    bridges: (Option<FetchBridge>, Option<CapabilityBridge>),
     logs: &Rc<RefCell<Vec<String>>>,
 ) -> Result<Array<'js>, String> {
     let setup: Function<'js> = caught(ctx, ctx.eval(PRELUDE))?;
-    let host = caught(ctx, host_functions(ctx, fetch, logs))?;
+    let host = caught(ctx, host_functions(ctx, bridges, logs))?;
     let input = serde_json::to_string(&req.input).map_err(|err| err.to_string())?;
     let secrets = req
         .secrets
@@ -210,11 +213,11 @@ fn thrown<T>(ctx: &Ctx<'_>, result: Result<T, String>) -> rquickjs::Result<T> {
     result.map_err(|message| Exception::throw_message(ctx, &message))
 }
 
-/// The host functions the prelude wraps. `fetch` is set only when the run
-/// has a bridge.
+/// The host functions the prelude wraps. `fetch` and `capability` are set
+/// only when the run has a bridge.
 fn host_functions<'js>(
     ctx: &Ctx<'js>,
-    fetch: Option<FetchBridge>,
+    (fetch, capabilities): (Option<FetchBridge>, Option<CapabilityBridge>),
     logs: &Rc<RefCell<Vec<String>>>,
 ) -> rquickjs::Result<Object<'js>> {
     let host = Object::new(ctx.clone())?;
@@ -232,6 +235,15 @@ fn host_functions<'js>(
         host.set(
             "fetch",
             Function::new(ctx.clone(), move |url: String, init: String| bridge.fetch(&url, &init)),
+        )?;
+    }
+    if let Some(bridge) = capabilities {
+        host.set("capabilities", bridge.describe())?;
+        host.set(
+            "capability",
+            Function::new(ctx.clone(), move |name: String, method: String, arg: String| {
+                bridge.call(&name, &method, &arg)
+            }),
         )?;
     }
     stdlib_functions(ctx, &host)?;

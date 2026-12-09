@@ -7,7 +7,7 @@ use bizkit_core::hooks::{HookKind, HookPoint, HookTarget, RunStatus, SyncOutcome
 use serde_json::Value;
 
 use super::record::{PendingRun, new_run};
-use super::{FEATURE, ScriptsRunner, secrets, sensitive};
+use super::{FEATURE, ScriptsRunner, capabilities, secrets, sensitive};
 use crate::RunRequest;
 use crate::domain::ScriptRunCause;
 use crate::store::{self, Owner};
@@ -60,12 +60,20 @@ impl ScriptsRunner {
         } else {
             secrets::Loaded::default()
         };
+        let capabilities = match capabilities::grant(platform, point, target).await {
+            Ok(grant) => grant,
+            Err(err) => {
+                tracing::error!(point = point.id, "loading script capabilities: {err:#}");
+                return failed(RunStatus::Error, "the script capabilities could not be loaded");
+            }
+        };
         let request = RunRequest {
             source: Arc::from(script.source),
             input: input.clone(),
             secrets: point.caps.secrets.then_some(loaded.values),
             unreadable_secrets: loaded.unreadable,
             fetch: false,
+            capabilities,
         };
         let mut report = self.sandbox(platform).run_sync(request, budget).await;
         if report.status == RunStatus::Ok

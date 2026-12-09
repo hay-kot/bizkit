@@ -1,0 +1,166 @@
+---
+source: crates/bizkit-testkit/tests/script_capability.rs
+expression: "point(\"test.event\")"
+---
+{
+  "ctx": [
+    {
+      "availability": "always",
+      "name": "ctx.log",
+      "signature": "ctx.log(...values)",
+      "summary": "Adds a line to the run's logs. Objects are written as JSON. `console.log` does the same."
+    },
+    {
+      "availability": "secrets",
+      "name": "ctx.secrets",
+      "signature": "ctx.secrets.NAME",
+      "summary": "The project's secrets by name, as strings. Their values are removed from the logs, the output and the error. A secret that does not open with the instance key throws when read."
+    },
+    {
+      "availability": "fetch",
+      "name": "ctx.fetch",
+      "signature": "await ctx.fetch(url, { method?, headers?, body?, json?, form?, timeoutMs? })",
+      "summary": "Sends an HTTP request to a public address and resolves with { status, ok, headers, text(), json() }. Pass one of body (a string), json or form. It does not follow redirects. It throws on a network error."
+    },
+    {
+      "availability": "always",
+      "name": "ctx.echo.ping",
+      "signature": "await ctx.echo.ping(value)",
+      "summary": "Answers with the value and where the script runs."
+    },
+    {
+      "availability": "always",
+      "name": "ctx.echo.fail",
+      "signature": "await ctx.echo.fail()",
+      "summary": "Always throws."
+    },
+    {
+      "availability": "always",
+      "name": "ctx.echo.big",
+      "signature": "await ctx.echo.big()",
+      "summary": "Answers with more than the result limit."
+    }
+  ],
+  "globals": [
+    {
+      "availability": "always",
+      "name": "crypto.digest",
+      "signature": "crypto.digest(alg, data, { encoding? })",
+      "summary": "The hash of a string. alg is sha256 or sha1. encoding is hex (default) or base64."
+    },
+    {
+      "availability": "always",
+      "name": "crypto.hmac",
+      "signature": "crypto.hmac(alg, key, data, { keyEncoding?, encoding? })",
+      "summary": "The HMAC of a string. keyEncoding is utf8 (default), hex or base64. encoding is hex (default) or base64."
+    },
+    {
+      "availability": "always",
+      "name": "crypto.timingSafeEqual",
+      "signature": "crypto.timingSafeEqual(a, b)",
+      "summary": "Compares two strings in constant time. Use it for signatures."
+    },
+    {
+      "availability": "always",
+      "name": "crypto.randomUUID",
+      "signature": "crypto.randomUUID()",
+      "summary": "A random version 4 UUID."
+    },
+    {
+      "availability": "always",
+      "name": "encoding.base64Encode",
+      "signature": "encoding.base64Encode(text, { url? })",
+      "summary": "The base64 of a string. url gives the URL-safe alphabet without padding."
+    },
+    {
+      "availability": "always",
+      "name": "encoding.base64Decode",
+      "signature": "encoding.base64Decode(b64, { url? })",
+      "summary": "The string a base64 text holds. It throws when the bytes are not UTF-8."
+    },
+    {
+      "availability": "always",
+      "name": "encoding.hexEncode",
+      "signature": "encoding.hexEncode(text)",
+      "summary": "The hex of a string's UTF-8 bytes."
+    },
+    {
+      "availability": "always",
+      "name": "encoding.hexDecode",
+      "signature": "encoding.hexDecode(hex)",
+      "summary": "The string a hex text holds. It throws when the bytes are not UTF-8."
+    },
+    {
+      "availability": "always",
+      "name": "URL",
+      "signature": "new URL(input, base?)",
+      "summary": "Parses and edits a URL, as in the WHATWG standard."
+    },
+    {
+      "availability": "always",
+      "name": "URLSearchParams",
+      "signature": "new URLSearchParams(init?)",
+      "summary": "Reads and builds a query string or form body. It takes a string, pairs or an object."
+    },
+    {
+      "availability": "always",
+      "name": "console.log",
+      "signature": "console.log(...values)",
+      "summary": "The same as ctx.log. info, warn, error and debug are aliases."
+    }
+  ],
+  "limits": [
+    {
+      "name": "Time",
+      "value": "10 s, stopped at 15 s"
+    },
+    {
+      "name": "Memory",
+      "value": "32 MiB"
+    },
+    {
+      "name": "Source",
+      "value": "64 KiB"
+    },
+    {
+      "name": "Input",
+      "value": "256 KiB"
+    },
+    {
+      "name": "Output",
+      "value": "64 KiB"
+    },
+    {
+      "name": "Logs",
+      "value": "50 lines of 500 characters"
+    },
+    {
+      "name": "Error",
+      "value": "2000 characters"
+    },
+    {
+      "name": "ctx.fetch calls",
+      "value": "5 per run"
+    },
+    {
+      "name": "ctx.fetch time",
+      "value": "5 s each"
+    },
+    {
+      "name": "ctx.fetch size",
+      "value": "256 KiB sent, 256 KiB received"
+    },
+    {
+      "name": "Capability calls",
+      "value": "10 per run"
+    },
+    {
+      "name": "Capability time",
+      "value": "5 s each"
+    },
+    {
+      "name": "Capability size",
+      "value": "64 KiB argument, 64 KiB result"
+    }
+  ]
+}

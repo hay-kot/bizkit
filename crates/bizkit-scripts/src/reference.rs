@@ -2,14 +2,17 @@
 //! list: the sandbox's tests run a script on every cap combination and
 //! check that each entry exists exactly where `availability` says.
 
-use bizkit_core::hooks::Caps;
+use std::borrow::Cow;
+
+use bizkit_core::hooks::{ActiveCapability, Caps};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::sandbox::{
-    ASYNC_BUDGET, ASYNC_HARD, FETCH_TIMEOUT, MAX_ASYNC_INPUT_BYTES, MAX_ERROR_CHARS, MAX_FETCHES,
-    MAX_LOG_CHARS, MAX_LOG_LINES, MAX_OUTPUT_BYTES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES,
-    MAX_SOURCE_BYTES, MAX_SYNC_INPUT_BYTES, SandboxConfig,
+    ASYNC_BUDGET, ASYNC_HARD, CAPABILITY_TIMEOUT, FETCH_TIMEOUT, MAX_ASYNC_INPUT_BYTES,
+    MAX_CAPABILITY_ARG_BYTES, MAX_CAPABILITY_CALLS, MAX_CAPABILITY_RESULT_BYTES, MAX_ERROR_CHARS,
+    MAX_FETCHES, MAX_LOG_CHARS, MAX_LOG_LINES, MAX_OUTPUT_BYTES, MAX_REQUEST_BYTES,
+    MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES, MAX_SYNC_INPUT_BYTES, SandboxConfig,
 };
 
 /// Where a member of the script API exists.
@@ -35,11 +38,11 @@ impl Availability {
 }
 
 /// One member of the script API.
-#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct ScriptsApiEntry {
     /// The path a script reads it from, such as `ctx.fetch` or
     /// `crypto.hmac`.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// How to call it, such as `ctx.fetch(url, init?)`.
     pub signature: &'static str,
     /// What it does, with its limits.
@@ -54,7 +57,7 @@ const fn entry(
     summary: &'static str,
     availability: Availability,
 ) -> ScriptsApiEntry {
-    ScriptsApiEntry { name, signature, summary, availability }
+    ScriptsApiEntry { name: Cow::Borrowed(name), signature, summary, availability }
 }
 
 /// The members of `ctx`, the script's second argument. Registered script
@@ -174,20 +177,41 @@ pub(crate) struct ScriptsApi {
     pub limits: Vec<ScriptsApiLimit>,
 }
 
+/// The `ctx` entries of the capabilities a point gives, one per method.
+pub(crate) fn capability_entries(capabilities: &[ActiveCapability]) -> Vec<ScriptsApiEntry> {
+    capabilities
+        .iter()
+        .flat_map(|active| {
+            active.capability.methods().iter().map(|method| ScriptsApiEntry {
+                name: Cow::Owned(format!("ctx.{}.{}", active.name, method.name)),
+                signature: method.signature,
+                summary: method.summary,
+                availability: Availability::Always,
+            })
+        })
+        .collect()
+}
+
 /// The script API on a point with these caps. `budget_ms` is the sync
-/// point's time budget, or `None` for an async point. `extra` holds
-/// registered capabilities' `ctx` entries; they show on every point.
+/// point's time budget, or `None` for an async point. `extra` holds the
+/// `ctx` entries of the capabilities the point gives, from
+/// [`capability_entries`]. The caller has already left out those that the
+/// point or the workspace hides.
 pub(crate) fn for_point(
     caps: Caps,
     budget_ms: Option<u64>,
     extra: &[ScriptsApiEntry],
 ) -> ScriptsApi {
     let ctx =
-        CTX.iter().chain(extra).filter(|entry| entry.availability.allows(caps)).copied().collect();
-    ScriptsApi { ctx, globals: GLOBALS.to_vec(), limits: limits(caps, budget_ms) }
+        CTX.iter().chain(extra).filter(|entry| entry.availability.allows(caps)).cloned().collect();
+    ScriptsApi {
+        ctx,
+        globals: GLOBALS.to_vec(),
+        limits: limits(caps, budget_ms, !extra.is_empty()),
+    }
 }
 
-fn limits(caps: Caps, budget_ms: Option<u64>) -> Vec<ScriptsApiLimit> {
+fn limits(caps: Caps, budget_ms: Option<u64>, capabilities: bool) -> Vec<ScriptsApiLimit> {
     let sync = budget_ms.is_some();
     let config = SandboxConfig::default();
     let mut list = vec![
@@ -214,6 +238,18 @@ fn limits(caps: Caps, budget_ms: Option<u64>) -> Vec<ScriptsApiLimit> {
         list.push(limit(
             "ctx.fetch size",
             format!("{} sent, {} received", kib(MAX_REQUEST_BYTES), kib(MAX_RESPONSE_BYTES)),
+        ));
+    }
+    if capabilities {
+        list.push(limit("Capability calls", format!("{MAX_CAPABILITY_CALLS} per run")));
+        list.push(limit("Capability time", format!("{} s each", CAPABILITY_TIMEOUT.as_secs())));
+        list.push(limit(
+            "Capability size",
+            format!(
+                "{} argument, {} result",
+                kib(MAX_CAPABILITY_ARG_BYTES),
+                kib(MAX_CAPABILITY_RESULT_BYTES)
+            ),
         ));
     }
     list
@@ -245,13 +281,14 @@ export default function (input, ctx) {
 }";
 
     async fn present(sandbox: &Sandbox, caps: Caps, sync: bool) -> BTreeSet<String> {
-        let paths: Vec<&str> = CTX.iter().chain(GLOBALS).map(|entry| entry.name).collect();
+        let paths: Vec<&str> = CTX.iter().chain(GLOBALS).map(|entry| &*entry.name).collect();
         let request = RunRequest {
             source: Arc::from(PROBE),
             input: json!({ "paths": paths }),
             secrets: caps.secrets.then(Default::default),
             unreadable_secrets: Vec::new(),
             fetch: caps.fetch,
+            capabilities: None,
         };
         let report = if sync {
             sandbox.run_sync(request, MAX_SYNC_BUDGET).await
@@ -269,8 +306,12 @@ export default function (input, ctx) {
             for (secrets, fetch) in [(false, false), (true, false), (false, true), (true, true)] {
                 let caps = Caps { secrets, fetch };
                 let api = for_point(caps, sync.then_some(50), &[]);
-                let listed: BTreeSet<String> =
-                    api.ctx.iter().chain(&api.globals).map(|e| e.name.to_owned()).collect();
+                let listed: BTreeSet<String> = api
+                    .ctx
+                    .iter()
+                    .chain(&api.globals)
+                    .map(|e| e.name.clone().into_owned())
+                    .collect();
                 let found = present(&sandbox, caps, sync).await;
                 assert_eq!(found, listed, "sync={sync} caps={caps:?}");
             }
@@ -282,7 +323,7 @@ export default function (input, ctx) {
         const CUSTOM: ScriptsApiEntry =
             entry("ctx.custom", "ctx.custom()", "A capability.", Availability::Always);
         let api = for_point(Caps::default(), Some(50), &[CUSTOM]);
-        assert_eq!(api.ctx.iter().map(|e| e.name).collect::<Vec<_>>(), ["ctx.log", "ctx.custom"]);
+        assert_eq!(api.ctx.iter().map(|e| &*e.name).collect::<Vec<_>>(), ["ctx.log", "ctx.custom"]);
     }
 
     #[test]

@@ -9,6 +9,7 @@
 //! drops its runtime and exits. The memory limit and the input caps bound
 //! how long that takes.
 
+mod capability;
 mod fetch;
 mod service;
 mod stdlib;
@@ -22,6 +23,11 @@ use std::time::{Duration, Instant};
 pub use bizkit_core::hooks::RunStatus;
 use tokio::sync::oneshot;
 
+use self::capability::CapabilityEndpoint;
+pub use self::capability::{
+    CAPABILITY_TIMEOUT, CapabilityGrant, MAX_CAPABILITY_ARG_BYTES, MAX_CAPABILITY_CALLS,
+    MAX_CAPABILITY_RESULT_BYTES,
+};
 use self::fetch::FetchEndpoint;
 pub use self::fetch::{FETCH_TIMEOUT, MAX_FETCHES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES};
 pub use self::service::{
@@ -76,6 +82,9 @@ struct Job {
     unreadable_secrets: Vec<String>,
     /// `ctx.fetch`; absent when `None`. Its deadline starts with the run.
     fetch: Option<FetchEndpoint>,
+    /// `ctx.<name>` for each registered capability; absent when `None`. The
+    /// deadline starts with the run.
+    capabilities: Option<CapabilityEndpoint>,
 }
 
 /// How a run ended.
