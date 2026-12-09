@@ -143,24 +143,25 @@ function Editor(props: {
 
   const save = createSubmit("Saving...", async () => {
     const { ws, p } = props.at;
+    const list = toSavedList(cases());
+    if ("error" in list) throw new Error(list.error);
+    const putCases = async (scriptId: string) => {
+      await api.putTests(ws, p, scriptId, list.cases);
+      // Show the cases as the server returns them, so the editor is clean again.
+      const keys = cases().map((c) => c.key);
+      setCases(list.cases.map((c, i) => ({ ...fromSaved(c), key: keys[i] ?? fromSaved(c).key })));
+    };
     if (props.script) {
       await api.updateScript(ws, p, props.script.id, {
         name: name().trim(),
         source: source(),
         enabled: enabled(),
       });
-      if (!sameCases(cases(), props.savedCases)) {
-        const list = toSavedList(cases());
-        if ("error" in list) throw new Error(list.error);
-        await api.putTests(ws, p, props.script.id, list.cases);
-        // Show the cases as the server returns them, so the editor is clean again.
-        const keys = cases().map((c) => c.key);
-        setCases(list.cases.map((c, i) => ({ ...fromSaved(c), key: keys[i] ?? fromSaved(c).key })));
-      }
+      if (!sameCases(cases(), props.savedCases)) await putCases(props.script.id);
       props.onChanged();
       return;
     }
-    await api.createScript(ws, p, {
+    const created = await api.createScript(ws, p, {
       target_kind: props.at.kind,
       target_id: props.at.id,
       hook: props.at.hook,
@@ -168,8 +169,23 @@ function Editor(props: {
       source: source(),
       enabled: enabled(),
     });
+    // The script exists from here on, so a failed cases call still reloads: the drafts stay in the editor,
+    // Save turns into an update, and the error shows.
+    let failure: unknown;
+    if (list.cases.length > 0) {
+      try {
+        await putCases(created.id);
+      } catch (error) {
+        failure = error;
+      }
+    }
     navigate(editorPath(props.at.kind, props.at, props.at.hook), { replace: true });
     props.onChanged();
+    if (failure) {
+      throw new Error(
+        `The script was created, but its test cases were not saved: ${failure instanceof Error ? failure.message : String(failure)}`,
+      );
+    }
   });
 
   const remove = async () => {
@@ -262,25 +278,20 @@ function Editor(props: {
               </Show>
               <Show when={!props.script}>
                 <p class="field-hint">
-                  The script belongs to this {noun()}. Deleting the {noun()} deletes it. Create it
-                  to add test cases.
+                  The script belongs to this {noun()}. Deleting the {noun()} deletes it.
                 </p>
               </Show>
             </div>
           </div>
-          <Show when={props.script}>
-            {(script) => (
-              <Tests
-                ws={props.at.ws}
-                p={props.at.p}
-                scriptId={script().id}
-                hook={props.hook}
-                source={source()}
-                cases={cases()}
-                onCases={setCases}
-              />
-            )}
-          </Show>
+          <Tests
+            ws={props.at.ws}
+            p={props.at.p}
+            scriptId={props.script?.id}
+            hook={props.hook}
+            source={source()}
+            cases={cases()}
+            onCases={setCases}
+          />
           <Show when={props.script}>
             {(script) => <Runs ws={props.at.ws} p={props.at.p} id={script().id} />}
           </Show>

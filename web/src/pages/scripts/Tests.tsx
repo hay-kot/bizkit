@@ -176,13 +176,14 @@ function CaseForm(props: {
 }
 
 /**
- * The test cases of a saved script: add, edit and delete them, and run them against the source as it stands in
+ * The test cases of a script, saved or not: add, edit and delete them, and run them against the source as it stands in
  * the editor. The cases save with the script. A run sends nothing and records nothing.
  */
 export function Tests(props: {
   ws: string;
   p: string;
-  scriptId: string;
+  /** Undefined before the script's first save: a run then sends the hook point instead. */
+  scriptId: string | undefined;
   hook: HookInfo;
   source: string;
   cases: DraftCase[];
@@ -219,7 +220,7 @@ export function Tests(props: {
     setFailure(undefined);
     try {
       const done = await api.testScript(props.ws, props.p, {
-        script_id: props.scriptId,
+        ...(props.scriptId ? { script_id: props.scriptId } : { hook: props.hook.id }),
         source: props.source,
         cases: list.cases,
       });
@@ -252,7 +253,7 @@ export function Tests(props: {
       <p class="field-hint">
         Cases run on the source above, saved or not. Nothing is sent and no run is recorded.
         ctx.fetch is answered from the case, and secrets read as {"<NAME>"}. Cases save with the
-        script.
+        script, on its first save too.
       </p>
       <Show when={failure()}>
         <p class="error" role="alert">
