@@ -72,6 +72,9 @@ impl ScriptsRunner {
                 }),
                 unreadable_secrets: placeholders.unreadable.clone(),
                 fetch: point.caps.fetch,
+                // Capabilities reach host functions with side effects, so a test
+                // run has none: `ctx.<name>` is missing and a script that calls it errors.
+                capabilities: None,
             };
             let report = match point.kind {
                 HookKind::Sync { budget, output } => {
