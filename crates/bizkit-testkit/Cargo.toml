@@ -25,6 +25,7 @@ tempfile.workspace = true
 [dev-dependencies]
 tokio.workspace = true
 anyhow.workspace = true
+futures.workspace = true
 utoipa.workspace = true
 
 [lints]

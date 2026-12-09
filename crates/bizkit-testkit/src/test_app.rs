@@ -8,6 +8,7 @@ use std::sync::Arc;
 use axum_test::TestServer;
 use bizkit_core::auth::fake_issuer::{FakeIssuer, MOUNT_PATH};
 use bizkit_core::config::GoogleConfig;
+use bizkit_core::jobs::RunStats;
 use bizkit_core::secrets::SecretKey;
 use bizkit_core::time::{Clock, FakeClock, UnixMillis};
 use bizkit_core::{App, AppOptions, Config, Module, Platform};
@@ -141,6 +142,23 @@ impl TestApp {
     #[must_use]
     pub const fn platform(&self) -> &Platform {
         &self.app.platform
+    }
+
+    /// Runs every job that is due now, one at a time, and says what happened.
+    /// The background worker does not run in tests, so queued jobs wait for
+    /// this. A failed job comes due again after its backoff: move
+    /// [`TestApp::clock`] forward, then call this again.
+    ///
+    /// # Panics
+    ///
+    /// When claiming or finishing a job fails.
+    pub async fn run_jobs(&self) -> RunStats {
+        self.app
+            .platform
+            .worker()
+            .run_due()
+            .await
+            .unwrap_or_else(|err| panic!("running jobs: {err:#}"))
     }
 
     /// The fake Google issuer the app signs in against.
