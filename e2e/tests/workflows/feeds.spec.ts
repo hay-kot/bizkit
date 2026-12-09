@@ -39,7 +39,8 @@ test('a signed GitHub delivery lands in the feed and reads back with an API toke
   await page.getByRole('tab', { name: 'Setup' }).click()
   const shown = await page.getByLabel('Ingest URL').textContent()
   expect(shown).toContain('/in/')
-  await expect(page.getByText(/secret = the value of/)).toContainText(SECRET)
+  await expect(page.getByText(/GitHub sends X-Hub-Signature-256/)).toBeVisible()
+  await expect(page.getByText(SECRET, { exact: true })).toBeVisible()
   // The configured public URL may name another host than the test server; the key is what matters.
   const ingest = `${baseURL}/in/${shown!.split('/in/')[1]}`
 

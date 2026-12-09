@@ -1,44 +1,27 @@
-import { For, Show } from "solid-js";
-import { CopyField } from "../../ui/CopyField";
+import { api } from "../../api";
+import { createLoad } from "../../load";
 import type { Feed } from "./api";
-import { verifierLabel, verifierSecrets, verifierSummary } from "./model";
+import { IngestUrl } from "./IngestUrl";
+import { TestVerify } from "./TestVerify";
+import { VerifierBlock } from "./VerifierBlock";
 
-/** Where to point the sender, and how deliveries are checked. */
-export function Setup(props: { feed: Feed }) {
-  const secrets = () => verifierSecrets(props.feed.verifier);
+/** Where to point the sender, how deliveries are checked, and a box to try the check. */
+export function Setup(props: { ws: string; p: string; feed: Feed; onChanged: () => void }) {
+  const secrets = createLoad(
+    () => `${props.ws}/${props.p}`,
+    async () => (await api.secrets(props.ws, props.p)).items.map((s) => s.name),
+  );
   return (
-    <div class="block stack">
-      <div class="stack">
-        <h2>Ingest URL</h2>
-        <CopyField label="Ingest URL" value={props.feed.ingest_url} />
-        <Show
-          when={
-            props.feed.verifier.kind !== "none" &&
-            props.feed.verifier.kind !== "script" &&
-            props.feed.verifier.preset === "github"
-          }
-        >
-          <p class="field-hint">
-            Point your GitHub webhook here, content type application/json, secret = the value of{" "}
-            <code>{secrets()[0]}</code>.
-          </p>
-        </Show>
-      </div>
-      <div class="stack">
-        <h2>Verifier</h2>
-        <dl class="facts">
-          <dt>type</dt>
-          <dd>{verifierLabel(props.feed.verifier)}</dd>
-          <dt>checks</dt>
-          <dd>{verifierSummary(props.feed.verifier)}</dd>
-          <Show when={secrets().length > 0}>
-            <dt>secrets</dt>
-            <dd>
-              <For each={secrets()}>{(name) => <code class="secret-name">{name}</code>}</For>
-            </dd>
-          </Show>
-        </dl>
-      </div>
-    </div>
+    <>
+      <IngestUrl ws={props.ws} p={props.p} feed={props.feed} onChanged={props.onChanged} />
+      <VerifierBlock
+        ws={props.ws}
+        p={props.p}
+        feed={props.feed}
+        secretNames={secrets.data() ?? []}
+        onChanged={props.onChanged}
+      />
+      <TestVerify ws={props.ws} p={props.p} feedId={props.feed.id} />
+    </>
   );
 }

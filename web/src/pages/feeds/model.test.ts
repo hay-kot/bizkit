@@ -3,10 +3,12 @@ import {
   bodyText,
   consumeCommand,
   headersText,
+  parseHeaderLines,
   receivedAt,
   verifierLabel,
   verifierSecrets,
   verifierSummary,
+  verifyAnswer,
 } from "./model";
 import type { Verifier } from "./api";
 
@@ -68,4 +70,29 @@ test("the consume command", () => {
 test("received time", () => {
   expect(receivedAt("2026-12-08T14:03:21Z", "UTC")).toContain("14:03:21");
   expect(receivedAt("nope")).toBe("");
+});
+
+describe("the test-verify box", () => {
+  test("reads header lines", () => {
+    expect(parseHeaderLines("Stripe-Signature: t=1,v1=ab\n\n  X-Other :  a: b ")).toEqual({
+      headers: [
+        ["Stripe-Signature", "t=1,v1=ab"],
+        ["X-Other", "a: b"],
+      ],
+    });
+    expect(parseHeaderLines("")).toEqual({ headers: [] });
+    expect(parseHeaderLines("ok: 1\nnot a header")).toEqual({
+      problem: 'Line 2 is not "Name: value".',
+    });
+    expect(parseHeaderLines(": value")).toEqual({ problem: 'Line 1 is not "Name: value".' });
+  });
+
+  test("words the answer", () => {
+    expect(verifyAnswer({ ok: true, verified_by: "hmac_body:A" })).toBe(
+      "Accepted, verified by hmac_body:A.",
+    );
+    expect(verifyAnswer({ ok: false, reason: "no matching signature" })).toBe(
+      "Refused: no matching signature",
+    );
+  });
 });

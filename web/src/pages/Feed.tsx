@@ -117,7 +117,12 @@ export default function FeedPage() {
                   <Events ws={at()?.ws ?? ""} p={at()?.p ?? ""} id={feed().id} />
                 </Match>
                 <Match when={tab() === "setup"}>
-                  <Setup feed={feed()} />
+                  <Setup
+                    ws={at()?.ws ?? ""}
+                    p={at()?.p ?? ""}
+                    feed={feed()}
+                    onChanged={() => loaded.reload()}
+                  />
                 </Match>
                 <Match when={tab() === "consume"}>
                   <Consume ws={at()?.ws ?? ""} feedId={feed().id} />

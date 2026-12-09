@@ -57,3 +57,13 @@
   max-height: 360px;
   overflow: auto;
 }
+
+.verify-answer {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--danger);
+  overflow-wrap: anywhere;
+}
+.verify-answer.is-ok {
+  border-left-color: var(--ok);
+}

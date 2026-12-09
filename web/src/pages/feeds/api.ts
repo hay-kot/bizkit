@@ -1,15 +1,19 @@
-import { type Output, call } from "../../api";
+import { type Input, type Output, call } from "../../api";
 import type { components } from "../../api/schema";
 
 type Schemas = components["schemas"];
 export type Feed = Schemas["Feed"];
 export type FeedEvent = Schemas["FeedEvent"];
 export type EventPage = Output<"/api/v1/feeds/{feed_id}/events", "get">;
+export type Rejection = Schemas["FeedRejection"];
 export type Verifier = Schemas["Verifier"];
 export type VerifierInput = Schemas["VerifierInput"];
 
 const FEEDS = "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds" as const;
 const FEED = `${FEEDS}/{feed_id}` as const;
+
+/** What `feeds.update` takes: each field is optional, and `null` clears a retention limit. */
+export type FeedChanges = Input<typeof FEED, "patch">["body"];
 
 /** The feed operations. They live beside the pages so the shared api table stays one list per module. */
 export const feedsApi = {
@@ -22,12 +26,16 @@ export const feedsApi = {
     project_id: string,
     body: { name: string; verifier: VerifierInput },
   ) => call("post", FEEDS, { path: { workspace_id, project_id }, body }),
-  update: (
+  update: (workspace_id: string, project_id: string, feed_id: string, body: FeedChanges) =>
+    call("patch", FEED, { path: { workspace_id, project_id, feed_id }, body }),
+  rotateKey: (workspace_id: string, project_id: string, feed_id: string) =>
+    call("post", `${FEED}/rotate-key`, { path: { workspace_id, project_id, feed_id } }),
+  testVerify: (
     workspace_id: string,
     project_id: string,
     feed_id: string,
-    body: { name?: string; enabled?: boolean },
-  ) => call("patch", FEED, { path: { workspace_id, project_id, feed_id }, body }),
+    body: { headers: string[][]; body: string },
+  ) => call("post", `${FEED}/test-verify`, { path: { workspace_id, project_id, feed_id }, body }),
   remove: (workspace_id: string, project_id: string, feed_id: string) =>
     call("delete", FEED, { path: { workspace_id, project_id, feed_id } }),
   events: (workspace_id: string, project_id: string, feed_id: string, after: number) =>
@@ -35,6 +43,8 @@ export const feedsApi = {
       path: { workspace_id, project_id, feed_id },
       query: { after, limit: PAGE_SIZE },
     }),
+  rejections: (workspace_id: string, project_id: string, feed_id: string) =>
+    call("get", `${FEED}/rejections`, { path: { workspace_id, project_id, feed_id } }),
 };
 
 export const PAGE_SIZE = 50;

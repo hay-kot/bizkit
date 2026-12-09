@@ -73,3 +73,27 @@ export function receivedAt(at: string, timeZone?: string): string {
     timeZone,
   }).format(when);
 }
+
+/** The pasted `Name: value` lines as header pairs. Blank lines are skipped; a line with no colon is an error. */
+export function parseHeaderLines(text: string): { headers: string[][] } | { problem: string } {
+  const headers: string[][] = [];
+  for (const [at, raw] of text.split("\n").entries()) {
+    const line = raw.trim();
+    if (line === "") continue;
+    const colon = line.indexOf(":");
+    if (colon < 1) return { problem: `Line ${at + 1} is not "Name: value".` };
+    headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()]);
+  }
+  return { headers };
+}
+
+/** The refused-delivery reason test-verify gives, or the secret that vouched for the request. */
+export function verifyAnswer(result: {
+  ok: boolean;
+  reason?: string | null;
+  verified_by?: string | null;
+}): string {
+  if (result.ok)
+    return `Accepted${result.verified_by ? `, verified by ${result.verified_by}` : ""}.`;
+  return `Refused: ${result.reason ?? "no reason given"}`;
+}
