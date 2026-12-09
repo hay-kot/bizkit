@@ -435,6 +435,24 @@ mod script_tests {
         assert!(!run.body.to_string().contains("real-token-value"), "{}", run.body);
         assert_eq!(run["results"][0]["output"]["has"], json!(["API_TOKEN"]), "names are real");
 
+        let with_url = json!({
+            "name": "url", "input": {}, "secrets": { "API_TOKEN": "https://hooks.example.com/x" },
+        });
+        let overridden = f
+            .admin
+            .client
+            .post(
+                &f.test_path(),
+                &json!({ "hook": "stest.check", "source": source, "cases": [with_url] }),
+            )
+            .await;
+        assert_eq!(outcomes(&overridden.body), ["pass"], "{}", overridden.body);
+        assert!(!overridden.body.to_string().contains("real-token-value"));
+        assert_eq!(
+            overridden["results"][0]["output"]["token"], "[secret:API_TOKEN]",
+            "a test value is redacted like a real one"
+        );
+
         let reader = "export default (i, ctx) => ({ ok: true, name: typeof ctx.secrets.MISSING })";
         let missing = f
             .admin

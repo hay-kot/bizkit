@@ -2,8 +2,8 @@
 //!
 //! A run gets a sandbox of its own, so tests never take threads from the
 //! pools that serve requests, and an HTTP client that records and answers
-//! instead of sending. Secrets show as `<NAME>`: the real values never
-//! enter the sandbox.
+//! instead of sending. Secrets read as `<NAME>`, or as the test value a case
+//! sets: the real values never enter the sandbox.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -65,7 +65,11 @@ impl ScriptsRunner {
             let request = RunRequest {
                 source: Arc::clone(&source),
                 input: case.input.clone(),
-                secrets: point.caps.secrets.then(|| secret_values.clone()),
+                secrets: point.caps.secrets.then(|| {
+                    let mut values = secret_values.clone();
+                    values.extend(case.secrets.clone());
+                    values
+                }),
                 unreadable_secrets: placeholders.unreadable.clone(),
                 fetch: point.caps.fetch,
             };

@@ -2484,6 +2484,16 @@
           "name": {
             "description": "A name, 1 to 120 characters, unique in the script.",
             "type": "string"
+          },
+          "secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Test values for `ctx.secrets`, by name, in place of the `<NAME>`\nplaceholder. Use them where the script needs a real shape, such as a\nURL. They are test data, not project secrets.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
           }
         },
         "required": [

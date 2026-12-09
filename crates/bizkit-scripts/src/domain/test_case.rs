@@ -12,6 +12,8 @@ use utoipa::ToSchema;
 pub(crate) const MAX_CASES: usize = 20;
 /// The largest serialized list of cases.
 pub(crate) const MAX_CASES_BYTES: usize = 256 << 10;
+/// The longest name of a test secret.
+const MAX_SECRET_NAME_CHARS: usize = 64;
 /// The longest body of a canned fetch answer.
 pub(crate) const MAX_FETCH_BODY_BYTES: usize = 64 << 10;
 
@@ -68,6 +70,11 @@ pub(crate) struct TestCase {
     /// The answer to `ctx.fetch`. `200` with an empty body when left out.
     #[serde(default)]
     pub fetch_reply: Option<FetchReply>,
+    /// Test values for `ctx.secrets`, by name, in place of the `<NAME>`
+    /// placeholder. Use them where the script needs a real shape, such as a
+    /// URL. They are test data, not project secrets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, String>,
 }
 
 /// How a case ended.
@@ -130,6 +137,14 @@ pub(crate) fn check_cases(errors: &mut FieldErrors, field: &str, cases: &[TestCa
                 "the hook point ignores the return value, so only `any` fits",
             );
         }
+        for name in case.secrets.keys() {
+            if name.is_empty() || name.chars().count() > MAX_SECRET_NAME_CHARS {
+                errors.add(
+                    format!("{field}[{index}].secrets"),
+                    format!("names must be 1 to {MAX_SECRET_NAME_CHARS} characters"),
+                );
+            }
+        }
         if let Some(reply) = &case.fetch_reply {
             if !(100..=599).contains(&reply.status) {
                 errors.add(format!("{field}[{index}].fetch_reply.status"), "must be 100 to 599");
@@ -157,6 +172,7 @@ mod tests {
             expect: Expect::Any,
             logs_contain: None,
             fetch_reply: None,
+            secrets: BTreeMap::new(),
         }
     }
 
@@ -190,6 +206,15 @@ mod tests {
         assert!(errors_of(std::slice::from_ref(&expecting), true).is_empty());
         let errors = errors_of(&[expecting], false);
         assert!(errors.as_map().contains_key("cases[0].expect"));
+    }
+
+    #[test]
+    fn test_secret_names_are_checked() {
+        let mut named = case("secrets");
+        named.secrets.insert("TOKEN".to_owned(), "x".to_owned());
+        assert!(errors_of(std::slice::from_ref(&named), true).is_empty());
+        named.secrets.insert(String::new(), "x".to_owned());
+        assert!(errors_of(&[named], true).as_map().contains_key("cases[0].secrets"));
     }
 
     #[test]
