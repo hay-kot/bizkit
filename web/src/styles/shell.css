@@ -65,6 +65,11 @@ p {
   font-size: var(--text-base);
   color: var(--dim);
 }
+/* Code sits on a raised chip; the dim text colour is too faint on it. */
+.fine code,
+.field-hint code {
+  color: var(--text);
+}
 .lede {
   font-size: var(--text-lg);
   max-width: 46ch;

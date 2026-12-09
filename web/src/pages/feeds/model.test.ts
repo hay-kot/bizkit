@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   bodyText,
-  consumeCommand,
+  consumeLoop,
   headersText,
+  mcpArguments,
+  mcpConfig,
   parseHeaderLines,
   receivedAt,
   verifierLabel,
@@ -61,10 +63,25 @@ test("headers sort by name", () => {
   );
 });
 
-test("the consume command", () => {
-  expect(consumeCommand("https://bk.example", "f1")).toBe(
-    'curl -H "Authorization: Bearer <token>" https://bk.example/api/v1/feeds/f1/events?after=0',
-  );
+test("the consume loop follows next_cursor and holds each read", () => {
+  const loop = consumeLoop("https://bk.example", "f1");
+  expect(loop).toContain('"https://bk.example/api/v1/feeds/f1/events?after=$after&wait=25"');
+  expect(loop).toContain("after=$(printf '%s' \"$page\" | jq -r '.next_cursor')");
+  expect(loop.split("\n")[0]).toBe("after=0");
+});
+
+test("the MCP snippets", () => {
+  const config = JSON.parse(mcpConfig("https://bk.example")) as {
+    mcpServers: { bizkit: { url: string; headers: { Authorization: string } } };
+  };
+  expect(config.mcpServers.bizkit.url).toBe("https://bk.example/mcp");
+  expect(config.mcpServers.bizkit.headers.Authorization).toBe("Bearer <token>");
+  expect(JSON.parse(mcpArguments("p1", "f1"))).toEqual({
+    project_id: "p1",
+    feed_id: "f1",
+    after: 0,
+    wait: 10,
+  });
 });
 
 test("received time", () => {

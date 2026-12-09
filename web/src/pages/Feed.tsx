@@ -130,7 +130,7 @@ export default function FeedPage() {
                   <Rejections ws={at()?.ws ?? ""} p={at()?.p ?? ""} id={feed().id} />
                 </Match>
                 <Match when={tab() === "consume"}>
-                  <Consume ws={at()?.ws ?? ""} feedId={feed().id} />
+                  <Consume ws={at()?.ws ?? ""} p={at()?.p ?? ""} feedId={feed().id} />
                 </Match>
                 <Match when={tab() === "settings"}>
                   <FeedSettings

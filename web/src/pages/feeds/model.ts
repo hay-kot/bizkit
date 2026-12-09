@@ -35,9 +35,42 @@ export function verifierSummary(verifier: Verifier): string {
   return `Each delivery must carry a valid ${header} header, signed with one of: ${names}.`;
 }
 
-/** The curl command that reads a feed's events with an API token. */
-export function consumeCommand(origin: string, feedId: string): string {
-  return `curl -H "Authorization: Bearer <token>" ${origin}/api/v1/feeds/${feedId}/events?after=0`;
+/**
+ * A shell loop that follows a feed with an API token in BIZKIT_TOKEN: it holds each read open for up to 25 s,
+ * prints each event as one JSON line and carries `next_cursor` into the next read. A failed read waits 5 s.
+ */
+export function consumeLoop(origin: string, feedId: string): string {
+  return [
+    "after=0",
+    "while true; do",
+    '  page=$(curl -sS --fail-with-body -H "Authorization: Bearer $BIZKIT_TOKEN" \\',
+    `    "${origin}/api/v1/feeds/${feedId}/events?after=$after&wait=25") || { sleep 5; continue; }`,
+    "  printf '%s\\n' \"$page\" | jq -c '.items[]'",
+    "  after=$(printf '%s' \"$page\" | jq -r '.next_cursor')",
+    "done",
+  ].join("\n");
+}
+
+/** The name the events read goes by as an MCP tool: the operation id with `_` for `.`. */
+export const MCP_TOOL = "feeds_events_list";
+
+/** A client config for the server's MCP endpoint, which takes a bearer API token only. */
+export function mcpConfig(origin: string): string {
+  const config = {
+    mcpServers: {
+      bizkit: {
+        type: "http",
+        url: `${origin}/mcp`,
+        headers: { Authorization: "Bearer <token>" },
+      },
+    },
+  };
+  return JSON.stringify(config, null, 2);
+}
+
+/** The arguments of one `feeds_events_list` call. The token supplies the workspace; a read holds for 10 s at most. */
+export function mcpArguments(projectId: string, feedId: string): string {
+  return JSON.stringify({ project_id: projectId, feed_id: feedId, after: 0, wait: 10 }, null, 2);
 }
 
 /** A body for the side panel: JSON pretty-printed, other text as sent, binary bodies noted. */
