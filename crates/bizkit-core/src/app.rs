@@ -327,6 +327,8 @@ impl App {
                 .await
                 .with_context(|| format!("starting module {}", module.name()))?;
         }
+        #[cfg(feature = "test-hooks")]
+        let extra = extra.merge(crate::hooks::test_point::router(platform.clone()));
         let router = router::build(&platform, &routes, &public, extra);
         Ok(Self { router, platform })
     }

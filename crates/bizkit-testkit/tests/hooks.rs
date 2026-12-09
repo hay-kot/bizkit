@@ -10,13 +10,14 @@ mod hooks {
     use bizkit_core::db::{ProjectScope, WorkspaceScope, WriteTx};
     use bizkit_core::hooks::{
         Caps, HookKind, HookPoint, HookResult, HookRunner, HookSource, HookTarget, OnFailure,
-        RunStatus, SyncOutcome, TargetEntity, TargetKind, TargetResolver,
+        RunStatus, SyncOutcome, TargetEntity, TargetKind, TargetResolver, TestEventFired,
     };
     use bizkit_core::ids::{ProjectId, WorkspaceId};
     use bizkit_core::jobs::{Enqueue, Event, Job, JobCtx, JobHandler};
     use bizkit_core::{Module, ModuleContext, Platform};
     use bizkit_testkit::TestApp;
     use futures::future::BoxFuture;
+    use http::{Method, StatusCode};
     use serde::{Deserialize, Serialize};
     use serde_json::{Value, json};
 
@@ -447,5 +448,57 @@ mod hooks {
         assert_eq!(call(&app, "hooktest.closed").await, HookResult::Continue);
         publish(&app, &happened("thing-1"), true).await;
         assert_eq!(job_count(&app).await, 0, "NoHooks queues nothing");
+    }
+
+    fn fire_path(workspace: WorkspaceId, project: ProjectId) -> String {
+        format!("/__test/hooks/workspaces/{workspace}/projects/{project}/fire")
+    }
+
+    #[tokio::test]
+    async fn the_test_point_runs_scripts_for_a_fired_event() {
+        let (app, fake) = app().await;
+        let owner = app.seed_user("a@example.com").await;
+        let workspace =
+            app.seed_workspace("acme", &[(owner.id, bizkit_core::ops::Role::Admin)]).await;
+        let project = app.seed_project(workspace, "site").await;
+        let point = app.platform().hook_point("test.event").unwrap();
+        assert!(point.caps.secrets && point.caps.fetch && point.target.is_none());
+
+        let response = app
+            .client()
+            .send_unchecked(
+                Method::POST,
+                &fire_path(workspace, project),
+                Some(&json!({ "hello": 1 })),
+            )
+            .await;
+        response.expect(StatusCode::NO_CONTENT);
+        assert_eq!(job_count(&app).await, 1);
+        let enqueued = locked(&fake.0.enqueued).clone();
+        assert_eq!(enqueued[0].0, "test.event");
+        assert_eq!(enqueued[0].1, None, "project-wide");
+
+        app.run_jobs().await;
+        let ran = locked(&fake.0.ran).clone();
+        assert_eq!(ran, [("test.event".to_owned(), Some(json!({ "hello": 1 })))]);
+        let fired: TestEventFired = serde_json::from_str(&enqueued[0].2).unwrap();
+        assert_eq!(fired.payload, json!({ "hello": 1 }));
+    }
+
+    #[tokio::test]
+    async fn firing_checks_the_project_belongs_to_the_workspace() {
+        let (app, fake) = app().await;
+        let owner = app.seed_user("a@example.com").await;
+        let workspace =
+            app.seed_workspace("acme", &[(owner.id, bizkit_core::ops::Role::Admin)]).await;
+        let other = app.seed_workspace("other", &[(owner.id, bizkit_core::ops::Role::Admin)]).await;
+        let project = app.seed_project(other, "site").await;
+        let response = app
+            .client()
+            .send_unchecked(Method::POST, &fire_path(workspace, project), Some(&json!({})))
+            .await;
+        response.expect(StatusCode::NOT_FOUND);
+        assert_eq!(job_count(&app).await, 0);
+        assert!(locked(&fake.0.enqueued).is_empty());
     }
 }

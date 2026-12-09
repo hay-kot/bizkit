@@ -23,6 +23,8 @@ mod runner;
 mod source;
 mod status;
 mod target;
+#[cfg(feature = "test-hooks")]
+pub(crate) mod test_point;
 
 pub(crate) use self::fan_out::HookFanOut;
 pub use self::platform::HookResult;
@@ -32,6 +34,8 @@ pub use self::runner::{HookRunner, NoHooks, SyncOutcome};
 pub use self::source::HookSource;
 pub use self::status::RunStatus;
 pub use self::target::{HookTarget, TargetEntity, TargetKind, TargetResolver};
+#[cfg(feature = "test-hooks")]
+pub use self::test_point::TestEventFired;
 
 #[cfg(test)]
 mod tests;
