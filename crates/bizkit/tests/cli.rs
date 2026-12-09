@@ -29,8 +29,12 @@ mod cli {
     }
 
     #[test]
-    fn version_prints_the_crate_version() {
-        bin().arg("--version").assert().success().stdout(contains(env!("CARGO_PKG_VERSION")));
+    fn version_prints_the_build_version() {
+        bin()
+            .arg("--version")
+            .assert()
+            .success()
+            .stdout(contains(bizkit_core::build_info::VERSION));
     }
 
     #[test]

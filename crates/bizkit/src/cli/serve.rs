@@ -184,11 +184,14 @@ mod tests {
         });
 
         let health = get(&format!("http://{addr}"), "/healthz").await.unwrap();
-        assert_eq!((health.status, health.body.as_str()), (200, "ok"), "healthz");
+        assert_eq!(health.status, 200, "healthz");
+        let health_body: serde_json::Value = serde_json::from_str(&health.body).unwrap();
+        assert_eq!(health_body["status"], "ok", "healthz status");
+        assert_eq!(health_body["version"], bizkit_core::build_info::VERSION, "healthz version");
         let meta = get(&format!("http://{addr}"), "/api/v1/meta").await.unwrap();
         assert_eq!(meta.status, 200, "meta status");
         let body: serde_json::Value = serde_json::from_str(&meta.body).unwrap();
-        assert_eq!(body["version"], env!("CARGO_PKG_VERSION"), "meta version");
+        assert_eq!(body["version"], bizkit_core::build_info::VERSION, "meta version");
         assert_eq!(
             body["modules"],
             serde_json::json!(["feeds", "forms", "scripts"]),

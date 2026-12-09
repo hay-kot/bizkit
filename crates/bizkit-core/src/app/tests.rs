@@ -33,15 +33,20 @@ async fn meta_is_public_and_lists_the_modules() {
     let world = World::new().await;
     let response = world.server.get("/api/v1/meta").await;
     response.assert_status_ok();
-    response.assert_json(&json!({"version": env!("CARGO_PKG_VERSION"), "modules": ["widgets"]}));
+    response.assert_json(&json!({"version": crate::build_info::VERSION, "modules": ["widgets"]}));
 }
 
 #[tokio::test]
-async fn health_check_answers_ok() {
+async fn health_check_answers_ok_with_the_build() {
     let world = World::new().await;
     let response = world.server.get("/healthz").await;
     response.assert_status_ok();
-    response.assert_text("ok");
+    response.assert_json(&json!({
+        "status": "ok",
+        "version": crate::build_info::VERSION,
+        "commit": crate::build_info::COMMIT,
+        "date": crate::build_info::DATE,
+    }));
 }
 
 #[tokio::test]

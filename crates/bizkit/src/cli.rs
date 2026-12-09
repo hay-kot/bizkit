@@ -15,7 +15,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use tracing_subscriber::filter::LevelFilter;
 
 #[derive(Debug, Parser)]
-#[command(name = "bizkit", version, about, long_about = None)]
+#[command(name = "bizkit", version = bizkit_core::build_info::VERSION, about, long_about = None)]
 pub(crate) struct Cli {
     #[command(flatten)]
     pub(crate) global: GlobalArgs,

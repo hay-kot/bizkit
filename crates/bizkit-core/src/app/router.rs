@@ -74,13 +74,24 @@ pub(super) fn build(
         .layer(middleware::from_fn_with_state(platform.clone(), authenticate))
         .layer(middleware::from_fn(cross_origin_guard));
 
-    let mut app = protected.merge(extra_public).route("/healthz", get(|| async { "ok" }));
+    let mut app = protected.merge(extra_public).route("/healthz", get(healthz));
     for public_routes in public {
         app = app.merge(public_routes.mount(platform));
     }
     app.layer(TraceLayer::new_for_http())
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+}
+
+/// Answers 200 with the build, so a health check or a person curling the
+/// server can tell which release runs.
+async fn healthz() -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({
+        "status": "ok",
+        "version": crate::build_info::VERSION,
+        "commit": crate::build_info::COMMIT,
+        "date": crate::build_info::DATE,
+    }))
 }
 
 async fn not_found() -> Response {

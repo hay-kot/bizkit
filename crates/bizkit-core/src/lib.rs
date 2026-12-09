@@ -6,6 +6,7 @@
 
 mod app;
 pub mod auth;
+pub mod build_info;
 pub mod config;
 pub mod contacts;
 mod core_module;

@@ -77,7 +77,7 @@ impl Operation for MetaGet {
         _input: NoInput,
     ) -> impl Future<Output = Result<Meta, ApiError>> + Send {
         std::future::ready(Ok(Meta {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: crate::build_info::VERSION.to_owned(),
             modules: cx.platform().modules().iter().map(|m| m.name.to_owned()).collect(),
         }))
     }
