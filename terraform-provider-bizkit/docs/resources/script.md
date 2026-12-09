@@ -24,6 +24,16 @@ resource "bizkit_script" "notify" {
       ctx.log("new submission");
     }
   JS
+
+  # Saved test cases. Leave the attribute out to keep managing them in the UI.
+  # expect_output only fits a hook point that uses the return value, such as feeds.verify.
+  test_cases = [
+    {
+      name         = "logs the submission"
+      input        = jsonencode({ form = { name = "Contact" }, fields = { email = "a@example.com" } })
+      logs_contain = "new submission"
+    },
+  ]
 }
 ```
 
@@ -42,12 +52,39 @@ resource "bizkit_script" "notify" {
 
 - `enabled` (Boolean) Whether the script runs. Defaults to `true`.
 - `name` (String) The display name, 1 to 120 characters. The hook point's ID when left out.
+- `test_cases` (Attributes List) The script's saved test cases, which the editor and the test run use. Leave the attribute out and the provider does not manage the cases: it neither writes nor reads them, so cases saved in the UI or through the API stay as they are. Set it, even to `[]`, and the provider owns the whole list: it saves exactly these cases, in this order, after each create and update, and reads them back on every refresh. At most 20 cases and 256 KiB in total. An imported script has no `test_cases` in its state until the configuration sets them. (see [below for nested schema](#nestedatt--test_cases))
 - `workspace_id` (String) The workspace. Defaults to the provider's `workspace_id`. Changing it replaces the resource.
 
 ### Read-Only
 
 - `created_at` (String) When it was created (RFC 3339).
 - `id` (String) The script ID.
+
+<a id="nestedatt--test_cases"></a>
+### Nested Schema for `test_cases`
+
+Required:
+
+- `input` (String) The script's first argument, as JSON, for example `jsonencode({ ... })`. Key order and white space don't matter.
+- `name` (String) The case's name, 1 to 120 characters. It is unique in the script, ignoring case.
+
+Optional:
+
+- `expect_output` (String) The JSON value the script must return, for example `jsonencode({ accept = true })`. Leave it out to only require that the run ends without an error. Only hook points that use the return value accept it.
+- `fetch_reply` (Attributes) The answer every `ctx.fetch` call of the case gets. Nothing is sent. `200` with an empty body when left out. (see [below for nested schema](#nestedatt--test_cases--fetch_reply))
+- `logs_contain` (String) Text that at least one log line of the run must contain.
+- `secrets` (Map of String, Sensitive) Test values for `ctx.secrets`, by name, in place of the `<NAME>` placeholder. They are test data, not project secrets.
+
+<a id="nestedatt--test_cases--fetch_reply"></a>
+### Nested Schema for `test_cases.fetch_reply`
+
+Required:
+
+- `status` (Number) The HTTP status, 100 to 599.
+
+Optional:
+
+- `body` (String) The response body, at most 64 KiB. Empty by default.
 
 ## Import
 

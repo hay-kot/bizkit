@@ -91,3 +91,24 @@ func (jsonObjectValidator) ValidateString(_ context.Context, req validator.Strin
 			"Write the value as one JSON object, for example with jsonencode({...}).")
 	}
 }
+
+// jsonValue rejects text that isn't one JSON value of any type.
+func jsonValue() validator.String { return jsonValueValidator{} }
+
+type jsonValueValidator struct{}
+
+func (jsonValueValidator) Description(context.Context) string { return "a JSON value" }
+
+func (v jsonValueValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (jsonValueValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if !json.Valid([]byte(req.ConfigValue.ValueString())) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Not valid JSON",
+			"Write the value as JSON, for example with jsonencode(...).")
+	}
+}

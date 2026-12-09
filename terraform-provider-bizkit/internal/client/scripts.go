@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 )
 
@@ -57,4 +58,54 @@ func (c *Client) UpdateScript(ctx context.Context, workspaceID, projectID, id st
 // DeleteScript deletes a script and its run log.
 func (c *Client) DeleteScript(ctx context.Context, workspaceID, projectID, id string) error {
 	return c.do(ctx, http.MethodDelete, projectPath(workspaceID, projectID, "scripts", id), nil, nil)
+}
+
+// Expect is a test case's expectation: Kind is "any" or "output", and
+// Output holds the expected return value for "output".
+type Expect struct {
+	Kind   string          `json:"kind"`
+	Output json.RawMessage `json:"output,omitempty"`
+}
+
+// FetchReply is the canned answer to ctx.fetch in a test case.
+type FetchReply struct {
+	Status int64  `json:"status"`
+	Body   string `json:"body,omitempty"`
+}
+
+// TestCase is the API's TestCase.
+type TestCase struct {
+	Name        string            `json:"name"`
+	Input       json.RawMessage   `json:"input"`
+	Expect      Expect            `json:"expect"`
+	LogsContain *string           `json:"logs_contain,omitempty"`
+	FetchReply  *FetchReply       `json:"fetch_reply,omitempty"`
+	Secrets     map[string]string `json:"secrets,omitempty"`
+}
+
+// TestCaseList is the API's TestCaseList.
+type TestCaseList struct {
+	Items []TestCase `json:"items"`
+}
+
+// PutTestCases is scripts.tests.put's input. It replaces the saved list.
+type PutTestCases struct {
+	Cases []TestCase `json:"cases"`
+}
+
+// ListTestCases reads the saved test cases of a script.
+func (c *Client) ListTestCases(ctx context.Context, workspaceID, projectID, scriptID string) ([]TestCase, error) {
+	var out TestCaseList
+	err := c.do(ctx, http.MethodGet, projectPath(workspaceID, projectID, "scripts", scriptID, "tests"), nil, &out)
+	return out.Items, err
+}
+
+// PutTestCases replaces the saved test cases of a script.
+func (c *Client) PutTestCases(ctx context.Context, workspaceID, projectID, scriptID string, cases []TestCase) ([]TestCase, error) {
+	if cases == nil {
+		cases = []TestCase{}
+	}
+	var out TestCaseList
+	err := c.do(ctx, http.MethodPut, projectPath(workspaceID, projectID, "scripts", scriptID, "tests"), PutTestCases{Cases: cases}, &out)
+	return out.Items, err
 }

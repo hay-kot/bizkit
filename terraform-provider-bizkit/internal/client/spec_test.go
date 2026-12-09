@@ -174,6 +174,10 @@ func (s spec) checkType(typ reflect.Type, schema specSchema, where string) []str
 		if sh.items != nil {
 			return s.checkType(typ.Elem(), *sh.items, where+"[]")
 		}
+	case typ.Kind() == reflect.Map:
+		if !has("object") {
+			return []string{fmt.Sprintf("%s: Go map, spec %v", where, keys(sh.types))}
+		}
 	case typ.Kind() == reflect.Struct:
 		if !has("object") {
 			return []string{fmt.Sprintf("%s: Go struct, spec %v", where, keys(sh.types))}
@@ -274,6 +278,11 @@ func (s spec) shapes() []struct {
 		{"Script", Script{}, ref("Script"), false},
 		{"CreateScript", CreateScript{}, s.body(project+"/scripts", "post"), true},
 		{"UpdateScript", UpdateScript{}, s.body(project+"/scripts/{script_id}", "patch"), true},
+		{"Expect", Expect{}, ref("Expect"), true},
+		{"FetchReply", FetchReply{}, ref("FetchReply"), true},
+		{"TestCase", TestCase{}, ref("TestCase"), true},
+		{"TestCaseList", TestCaseList{}, ref("TestCaseList"), false},
+		{"PutTestCases", PutTestCases{}, s.body(project+"/scripts/{script_id}/tests", "put"), true},
 		{"SecretInfo", SecretInfo{}, ref("SecretInfo"), false},
 		{"secretList", secretList{}, ref("SecretList"), false},
 		{"PutSecret", PutSecret{}, s.body(project+"/secrets/{name}", "put"), true},
@@ -329,6 +338,8 @@ func recordCalls(t *testing.T) []call {
 	_, _ = c.GetScript(ctx, "WS", "P", "ID")
 	_, _ = c.UpdateScript(ctx, "WS", "P", "ID", UpdateScript{})
 	_ = c.DeleteScript(ctx, "WS", "P", "ID")
+	_, _ = c.ListTestCases(ctx, "WS", "P", "ID")
+	_, _ = c.PutTestCases(ctx, "WS", "P", "ID", nil)
 	_, _ = c.PutSecret(ctx, "WS", "P", "NAME", "v")
 	_, _ = c.GetSecret(ctx, "WS", "P", "NAME")
 	_ = c.DeleteSecret(ctx, "WS", "P", "NAME")
@@ -369,6 +380,8 @@ var resourceOps = map[string][]struct{ id, method, path string }{
 		{"scripts.get", "get", project + "/scripts/{script_id}"},
 		{"scripts.update", "patch", project + "/scripts/{script_id}"},
 		{"scripts.delete", "delete", project + "/scripts/{script_id}"},
+		{"scripts.tests.list", "get", project + "/scripts/{script_id}/tests"},
+		{"scripts.tests.put", "put", project + "/scripts/{script_id}/tests"},
 	},
 }
 
