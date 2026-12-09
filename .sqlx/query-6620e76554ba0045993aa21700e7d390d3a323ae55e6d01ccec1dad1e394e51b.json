@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "-- unscoped: public key lookup, the owner comes from the row it finds\n           SELECT id AS \"id: FormId\", workspace_id AS \"workspace_id: WorkspaceId\",\n                  project_id AS \"project_id: ProjectId\"\n           FROM forms WHERE public_key = ? AND enabled = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: FormId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id: WorkspaceId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "project_id: ProjectId",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6620e76554ba0045993aa21700e7d390d3a323ae55e6d01ccec1dad1e394e51b"
+}

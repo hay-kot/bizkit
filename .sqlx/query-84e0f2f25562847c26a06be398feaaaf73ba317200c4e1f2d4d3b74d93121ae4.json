@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO form_submissions (id, workspace_id, project_id, form_id, status, spam_reason,\n                                       data, user_agent, referer, created_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "84e0f2f25562847c26a06be398feaaaf73ba317200c4e1f2d4d3b74d93121ae4"
+}

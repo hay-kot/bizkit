@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE forms\n         SET name = COALESCE(?, name),\n             enabled = COALESCE(?, enabled),\n             redirect_url = CASE WHEN ? THEN ? ELSE redirect_url END,\n             updated_at = ?\n         WHERE workspace_id = ? AND project_id = ? AND id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "924282d68456a09ca1d85f1c10ec5fade67e145382da25ec6d1e5b8ebc610633"
+}

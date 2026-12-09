@@ -23,6 +23,7 @@ sqlx.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+bizkit-forms = { path = "../bizkit-forms" }
 bizkit-scripts = { path = "../bizkit-scripts" }
 tokio.workspace = true
 anyhow.workspace = true
