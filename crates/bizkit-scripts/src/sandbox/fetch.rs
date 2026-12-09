@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use bizkit_core::egress::HttpClient;
-use bizkit_core::net;
+use bizkit_core::net::{self, Reach};
 use bytes::Bytes;
 use serde::Deserialize;
 use serde_json::json;
@@ -84,8 +84,9 @@ impl FetchBridge {
         let url =
             Url::parse(url).map_err(|_| "fetch needs an absolute http or https URL".to_owned())?;
         let host = url.host_str().unwrap_or_default().to_owned();
-        net::check_url(&url).map_err(|err| err.to_string())?;
-        if host == "localhost" || host.ends_with(".localhost") {
+        let reach = self.http.reach();
+        net::check_url_with(&url, reach).map_err(|err| err.to_string())?;
+        if reach == Reach::PublicOnly && (host == "localhost" || host.ends_with(".localhost")) {
             return Err(format!("{host} is not a public address"));
         }
         let init: Init =

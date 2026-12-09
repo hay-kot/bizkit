@@ -87,6 +87,10 @@ impl HttpClient for ReqwestHttp {
         }
         builder.body(body.freeze()).context("building the response")
     }
+
+    fn reach(&self) -> Reach {
+        self.reach
+    }
 }
 
 #[cfg(test)]
