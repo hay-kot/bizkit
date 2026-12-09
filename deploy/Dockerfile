@@ -47,7 +47,9 @@ COPY ${TARGETPLATFORM}/bizkit /bizkit
 FROM ${BIN_SOURCE} AS binary
 
 # scratch has no shell, so its folders, user and starting config are made here.
-FROM alpine:3 AS rootfs
+# Its output is plain files, so it runs on the build machine: building the
+# arm64 image on an amd64 runner then needs no emulation.
+FROM --platform=$BUILDPLATFORM alpine:3 AS rootfs
 COPY LICENSE /LICENSE
 RUN mkdir -p /rootfs/etc /rootfs/tmp /rootfs/data /rootfs/usr/share/doc/bizkit \
  && chmod 1777 /rootfs/tmp \

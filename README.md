@@ -183,21 +183,18 @@ provider_installation {
 
 ## Releasing
 
-Releases come from `main`. Run the "Build and Publish" workflow from the Actions tab and pick `patch`, `minor` or `major`. It runs the same tests as a pull request (`mise run check` and `mise run test:e2e`), pushes the next semver tag, then runs goreleaser twice:
+Releases come from `main`. Run the "Build and Publish" workflow from the Actions tab and pick `patch`, `minor` or `major`, or type an exact `version` such as `2.0.0`. It runs the same tests as a pull request (`mise run check` and `mise run test:e2e`), pushes the tag, then runs goreleaser twice on the tagged commit:
 
 - `.goreleaser.yml`: static linux musl binaries for amd64 and arm64 (built with cargo-zigbuild), tarballs with `checksums.txt`, a GitHub release, and the multi-arch image pushed to `ghcr.io/hay-kot/bizkit` as `vX.Y.Z` and `latest`. A tag with a pre-release suffix does not move `latest`. The image reuses the goreleaser binaries: `deploy/Dockerfile` has a `prebuilt` mode for that, and `mise run image` builds from source.
-- `.goreleaser.provider.yml`: the Terraform and OpenTofu provider, as one zip per platform, `terraform-provider-bizkit_<version>_SHA256SUMS`, its detached GPG signature (`.sig`) and `terraform-registry-manifest.json`. They attach to the same GitHub release. The provider is not published to the Terraform or OpenTofu registry: users install it from these files (see "Installing the Terraform provider").
+- `.goreleaser.provider.yml`: the Terraform and OpenTofu provider, as one zip per platform, `terraform-provider-bizkit_<version>_SHA256SUMS`, its detached GPG signature (`.sig`, only when the repo has a signing key, see below) and `terraform-registry-manifest.json`. They attach to the same GitHub release. The provider is not published to the Terraform or OpenTofu registry: users install it from these files (see "Installing the Terraform provider").
 
-The version bump continues from the latest tag in the repo. The tag, `bizkit --version`, `/healthz` and the image labels all carry the version goreleaser derives from it.
+`scripts/next-tag.sh` picks the tag. An exact `version` wins over the bump. Otherwise it bumps the latest `v*` tag. It refuses to bump when there is no tag yet or when the latest tag is a pre-release: give the version then. The first v2 release is `version: 2.0.0`. The tag, `bizkit --version`, `/healthz` and the image labels all carry the version goreleaser derives from it.
 
-To try the whole thing without publishing, run `mise run release-check` and `mise run snapshot`. They write `dist/` and `dist-provider/`, which git ignores. The provider snapshot signs the sums, so set `GPG_FINGERPRINT` and `GPG_PASSPHRASE` to a throwaway key first. The snapshot image is tagged `ghcr.io/hay-kot/bizkit:v<next>-next-<arch>` in the local Docker daemon only.
+To try the whole thing without publishing, run `mise run release-check` and `mise run snapshot`. They write `dist/` and `dist-provider/`, which git ignores. The provider snapshot signs the sums only when `GPG_FINGERPRINT` (and `GPG_PASSPHRASE`) name a key; without them it skips the signature. The snapshot image is tagged `ghcr.io/hay-kot/bizkit:v<next>-next-<arch>` in the local Docker daemon only.
 
 To push a pre-release image by hand, log in to ghcr.io and run `scripts/publish-prerelease.sh 2.0.0-alpha.1`. It builds both architectures with buildx from `deploy/Dockerfile`, pushes only that tag (it refuses a version without a `-` suffix and never pushes `latest`) and prints the digest. `--dry-run` builds for this machine and loads the image locally instead.
 
 ### One-time setup
 
-Nothing here is done yet. The workflow cannot succeed until it is.
-
-- GitHub Actions secrets `GPG_PRIVATE_KEY` (an armored private key: `gpg --armor --export-secret-keys <id>`) and `GPG_PASSPHRASE` for the provider signature. `GITHUB_TOKEN` covers the release and the ghcr.io push.
-- The `hay-kot/bizkit` package on ghcr.io must allow this repo's workflows to write (package settings, "Manage Actions access"), and must be public for anonymous pulls.
-- Tag history: the bump starts from the latest tag. If the repo has none, push the first tag yourself.
+- `GITHUB_TOKEN` covers the release and the ghcr.io push. The `hay-kot/bizkit` package on ghcr.io must allow this repo's workflows to write (package settings, "Manage Actions access"), and must be public for anonymous pulls.
+- Optional: GitHub Actions secrets `GPG_PRIVATE_KEY` (an armored private key: `gpg --armor --export-secret-keys <id>`) and `GPG_PASSPHRASE`. With them the workflow signs the provider's SHA256SUMS. Without them it releases the provider unsigned and notes that in the run. Only a registry needs the signature.

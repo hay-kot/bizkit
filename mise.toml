@@ -169,5 +169,6 @@ run = [
 description = "Build every release artifact locally into dist/ without publishing (server and provider)"
 run = [
     "goreleaser release --snapshot --clean --config .goreleaser.yml",
-    "goreleaser release --snapshot --clean --config .goreleaser.provider.yml",
+    # Signs the provider sums only when GPG_FINGERPRINT names a key.
+    "if [ -n \"${GPG_FINGERPRINT:-}\" ]; then goreleaser release --snapshot --clean --config .goreleaser.provider.yml; else goreleaser release --snapshot --clean --config .goreleaser.provider.yml --skip=sign; fi",
 ]

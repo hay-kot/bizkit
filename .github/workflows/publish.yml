@@ -19,6 +19,11 @@ on:
           - patch
           - minor
           - major
+      version:
+        description: "Exact version instead of a bump, such as 2.0.0 (the first release needs one)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   tests:
@@ -31,22 +36,36 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - tests
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions-ecosystem/action-get-latest-tag@b7c32daec3395a9616f88548363a42652b22d435 # v1.6.0
-        id: get-latest-tag
-
-      - uses: actions-ecosystem/action-bump-semver@34e334551143a5301f38c830e44a22273c6ff5c5 # v1.0.0
-        id: bump-semver
         with:
-          current_version: ${{ steps.get-latest-tag.outputs.tag }}
-          level: ${{ inputs.semverbump }}
+          fetch-depth: 0
 
-      - uses: actions-ecosystem/action-push-tag@6e82caefe706f5a729e354df7443dc82f98a414f # v1.0.0
-        with:
-          tag: ${{ steps.bump-semver.outputs.new_version }}
-          message: "${{ steps.bump-semver.outputs.new_version }}"
+      # The inputs go in through env, so a crafted value can't change the
+      # script.
+      - name: Pick the next tag
+        id: next
+        env:
+          LEVEL: ${{ inputs.semverbump }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags
+          tag="$(scripts/next-tag.sh "$LEVEL" "$VERSION")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Next release: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push the tag
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "refs/tags/$TAG"
 
   goreleaser:
     name: "Release"
@@ -54,9 +73,15 @@ jobs:
       - tests
       - tag
     runs-on: ubuntu-latest
+    env:
+      # Secrets can't appear in a step's if, so the job notes whether the
+      # signing key exists.
+      HAS_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The tagged commit, even when main moved on while the tests ran.
+          ref: ${{ needs.tag.outputs.tag }}
           fetch-depth: 0
       - run: git fetch --force --tags
 
@@ -78,6 +103,7 @@ jobs:
       # runner, so no third-party code sees it.
       - name: Import the provider signing key
         id: gpg
+        if: env.HAS_GPG_KEY == 'true'
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
@@ -91,8 +117,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Without a key the zips and SHA256SUMS still ship, unsigned. Only a
+      # registry needs the signature, and the provider is in none (#168).
       - name: Release the Terraform provider
-        run: goreleaser release --clean --config .goreleaser.provider.yml
+        run: |
+          set -euo pipefail
+          if [[ -n "$GPG_FINGERPRINT" ]]; then
+            goreleaser release --clean --config .goreleaser.provider.yml
+          else
+            echo "::notice::No GPG_PRIVATE_KEY secret: the provider sums are not signed"
+            goreleaser release --clean --config .goreleaser.provider.yml --skip=sign
+          fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
