@@ -73,17 +73,25 @@ impl Handlers {
 }
 
 impl Worker {
-    /// Adds a `periodic_runs` row for each registered handler that has none.
-    /// A row that exists keeps its `next_at`, so a restart does not make
+    /// Adds a `periodic_runs` row for each registered handler that has none,
+    /// and deletes the rows of handlers this binary no longer registers. A
+    /// row that exists keeps its `next_at`, so a restart does not make
     /// handlers run early or late.
+    ///
+    /// The delete assumes one binary version runs against the database at a
+    /// time, as with the single container bizkit ships in.
     pub(crate) async fn register_periodic(&self) -> anyhow::Result<()> {
-        if self.inner.handlers.periodic.is_empty() {
-            return Ok(());
-        }
         let now = self.now();
+        let registered = &self.inner.handlers.periodic;
         let mut tx = self.inner.platform.db().write().await?;
-        for name in self.inner.handlers.periodic.keys() {
+        for name in registered.keys() {
             insert_if_missing(&mut tx, name, now).await?;
+        }
+        for name in stored_names(&mut tx).await? {
+            if !registered.contains_key(name.as_str()) {
+                delete_row(&mut tx, &name).await?;
+                tracing::info!(periodic = name, "removed the row of a handler that is gone");
+            }
         }
         tx.commit().await
     }
@@ -159,6 +167,21 @@ impl Worker {
         schedule_next(&mut tx, name, self.now().plus(entry.every)).await?;
         tx.commit().await
     }
+}
+
+async fn stored_names(conn: &mut SqliteConnection) -> anyhow::Result<Vec<String>> {
+    sqlx::query_scalar!("SELECT name FROM periodic_runs ORDER BY name")
+        .fetch_all(conn)
+        .await
+        .context("listing periodic handler rows")
+}
+
+async fn delete_row(conn: &mut SqliteConnection, name: &str) -> anyhow::Result<()> {
+    sqlx::query!("DELETE FROM periodic_runs WHERE name = ?", name)
+        .execute(conn)
+        .await
+        .with_context(|| format!("deleting the row of periodic handler {name}"))?;
+    Ok(())
 }
 
 async fn insert_if_missing(

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM periodic_runs WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a83a6a66f20b6f0bc2dad1db92c9920a624d11428bf620e8e0388272b34fa0ef"
+}
