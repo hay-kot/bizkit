@@ -75,3 +75,10 @@ export async function expectSource(page: Page, expected: string | RegExp) {
 export async function readSource(page: Page): Promise<string> {
   return (await sourceBox(page)).evaluate((el) => (el as HTMLElement).innerText)
 }
+
+/** Makes the editor chunk fail to load, so the plain textarea stays. Returns a function that lets it load again. */
+export async function blockEditorChunk(page: Page): Promise<() => Promise<void>> {
+  const pattern = /\/assets\/codeMirror-[^/]*\.js(\?.*)?$/
+  await page.route(pattern, (route) => route.abort())
+  return () => page.unroute(pattern)
+}

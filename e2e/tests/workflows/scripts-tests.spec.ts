@@ -1,7 +1,7 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
 import { createFeed } from '../../fixtures/feeds'
 import { createForm } from '../../fixtures/forms'
-import { createScript, expectSource, fillSource, putSecret, sinkRequests, sourceBox } from '../../fixtures/scripts'
+import { blockEditorChunk, createScript, expectSource, fillSource, putSecret, sinkRequests, sourceBox } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
@@ -158,5 +158,36 @@ test('a new script takes test cases before its first save, runs them and saves t
   await page.reload()
   await expectSource(page, ACCEPT)
   await expect(tests.getByRole('button', { name: 'accepts a plain post' })).toBeVisible()
+  await expectCleanPage(page, errors)
+})
+
+test('the plain textarea stays and saves when the editor chunk fails to load', async ({ page, world }) => {
+  const errors = trackPageErrors(page)
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const form = await createForm(page.request, world, { name: 'Plain' })
+  await createScript(page.request, world, {
+    owner: { kind: 'forms.form', id: form.id },
+    hook: 'forms.pre_validate',
+    name: 'Check',
+    source: ACCEPT,
+  })
+  const allowChunk = await blockEditorChunk(page)
+
+  await page.goto(`${base}/forms/${form.id}/scripts/forms.pre_validate`)
+  const box = page.getByLabel('Source', { exact: true })
+  await expect(box).toBeVisible()
+  await expect(box).toHaveValue(ACCEPT)
+  await expect(page.locator('.code-editor[data-ready]')).toHaveCount(0)
+  const typed = 'export default function (input, ctx) {\n  ctx.log("plain")\n}\n'
+  await box.fill(typed)
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeEnabled()
+  await expectCleanPage(page, errors)
+  await save.click()
+  await expect(save).toBeDisabled()
+
+  await allowChunk()
+  await page.reload()
+  await expectSource(page, typed)
   await expectCleanPage(page, errors)
 })
