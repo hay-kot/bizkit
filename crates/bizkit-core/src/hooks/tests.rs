@@ -11,7 +11,8 @@ use super::*;
 use crate::app::Platform;
 use crate::db::{ProjectScope, WorkspaceScope};
 use crate::jobs::Event;
-use crate::module::{Module, ModuleContext, register_all};
+use crate::module::{Module, ModuleContext, Registration, register_all};
+use crate::ops::Owner;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Happened {
@@ -264,4 +265,63 @@ fn only_one_runner() {
         Demo::bare("two", |cx| cx.hook_runner(NoHooks)),
     ]);
     assert!(err.contains("one is already registered"), "{err}");
+}
+
+#[derive(Debug)]
+struct Methods(&'static [CapabilityMethod]);
+
+#[async_trait]
+impl ScriptCapability for Methods {
+    fn methods(&self) -> &'static [CapabilityMethod] {
+        self.0
+    }
+
+    async fn call(&self, _cx: &CapabilityCall, _method: &str, arg: Value) -> Result<Value, String> {
+        Ok(arg)
+    }
+}
+
+const fn method(name: &'static str) -> CapabilityMethod {
+    CapabilityMethod { name, signature: "", summary: "" }
+}
+
+static PING: [CapabilityMethod; 1] = [method("ping")];
+
+#[test]
+fn capabilities_register_by_name_with_their_module() {
+    let hooks = register(vec![
+        Demo::bare("demo", |cx| cx.script_capability("echo", Methods(&PING))),
+        Demo::bare("other", |cx| cx.script_capability("echo_two", Methods(&PING))),
+    ])
+    .unwrap();
+    let names: Vec<_> = hooks.capabilities.iter().map(|c| (c.name, c.provider)).collect();
+    assert_eq!(names, [("echo", Some("demo")), ("echo_two", Some("other"))]);
+}
+
+#[test]
+fn capability_names_are_lowercase_words_that_are_free() {
+    for name in ["Echo", "echo-x", "1echo", "", "log", "secrets", "fetch", "constructor"] {
+        let mut registration = Registration::default();
+        let mut cx = ModuleContext::new(Owner::Module("demo"), None, &mut registration);
+        let err = format!("{:#}", cx.script_capability(name, Methods(&PING)).unwrap_err());
+        assert!(err.contains("must be a lowercase word"), "{name}: {err}");
+    }
+    let taken = error(vec![
+        Demo::bare("one", |cx| cx.script_capability("echo", Methods(&PING))),
+        Demo::bare("two", |cx| cx.script_capability("echo", Methods(&PING))),
+    ]);
+    assert!(taken.contains("script capability echo is already registered"), "{taken}");
+}
+
+#[test]
+fn capabilities_need_distinct_named_methods() {
+    static NONE: [CapabilityMethod; 0] = [];
+    static BAD: [CapabilityMethod; 1] = [method("Ping")];
+    static TWICE: [CapabilityMethod; 2] = [method("ping"), method("ping")];
+    let none = error(vec![Demo::bare("demo", |cx| cx.script_capability("echo", Methods(&NONE)))]);
+    assert!(none.contains("has no methods"), "{none}");
+    let bad = error(vec![Demo::bare("demo", |cx| cx.script_capability("echo", Methods(&BAD)))]);
+    assert!(bad.contains("must be a lowercase word"), "{bad}");
+    let twice = error(vec![Demo::bare("demo", |cx| cx.script_capability("echo", Methods(&TWICE)))]);
+    assert!(twice.contains("has method ping twice"), "{twice}");
 }

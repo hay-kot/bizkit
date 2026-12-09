@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use super::source::{ErasedSource, SourceAdapter};
 use super::{
-    HookKind, HookPoint, HookRunner, HookSource, NoHooks, TargetCleanup, TargetKind, TargetResolver,
+    HookKind, HookPoint, HookRunner, HookSource, NoHooks, RegisteredCapability, TargetCleanup,
+    TargetKind, TargetResolver,
 };
 use crate::jobs::Event;
 
@@ -21,9 +22,18 @@ pub(crate) struct HookRegistry {
     kinds: Kinds,
     runner: Option<Arc<dyn HookRunner>>,
     cleanups: Vec<Arc<dyn TargetCleanup>>,
+    capabilities: Vec<RegisteredCapability>,
 }
 
 impl HookRegistry {
+    pub(crate) fn has_capability(&self, name: &str) -> bool {
+        self.capabilities.iter().any(|registered| registered.name == name)
+    }
+
+    pub(crate) fn add_capability(&mut self, capability: RegisteredCapability) {
+        self.capabilities.push(capability);
+    }
+
     pub(crate) fn add_cleanup(&mut self, cleanup: Arc<dyn TargetCleanup>) {
         self.cleanups.push(cleanup);
     }
@@ -83,6 +93,7 @@ impl HookRegistry {
             kinds: self.kinds,
             runner: self.runner.unwrap_or_else(|| Arc::new(NoHooks)),
             cleanups: self.cleanups,
+            capabilities: self.capabilities,
         }
     }
 }
@@ -96,6 +107,7 @@ pub(crate) struct Hooks {
     pub(crate) kinds: Kinds,
     pub(crate) runner: Arc<dyn HookRunner>,
     pub(crate) cleanups: Vec<Arc<dyn TargetCleanup>>,
+    pub(crate) capabilities: Vec<RegisteredCapability>,
 }
 
 impl Hooks {

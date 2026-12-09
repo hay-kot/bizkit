@@ -9,8 +9,8 @@ use serde::de::DeserializeOwned;
 use super::{Module, PublicResolver, PublicRoutes};
 use crate::core_module::CoreModule;
 use crate::hooks::{
-    HookKind, HookPoint, HookRegistry, HookRunner, HookSource, MAX_SYNC_BUDGET, TargetCleanup,
-    TargetKind, TargetResolver,
+    HookKind, HookPoint, HookRegistry, HookRunner, HookSource, MAX_SYNC_BUDGET, RESERVED_NAMES,
+    RegisteredCapability, ScriptCapability, TargetCleanup, TargetKind, TargetResolver,
 };
 use crate::jobs::{
     Event, EventFanOut, Handlers, Job, JobHandler, PeriodicHandler, Subscriber, check_lane_owner,
@@ -373,6 +373,54 @@ impl<'a> ModuleContext<'a> {
             bail!("module {} provides a hook runner, but one is already registered", self.module);
         }
         self.registration.hooks.set_runner(std::sync::Arc::new(runner));
+        Ok(())
+    }
+
+    /// Offers host functions to scripts as `ctx.<name>`, without scripts
+    /// depending on this module. Scripts call `await ctx.<name>.<method>(arg)`.
+    /// Core hides the capability in a workspace where this module's feature is
+    /// off, and on the points the capability's `available_on` refuses.
+    ///
+    /// # Errors
+    ///
+    /// When the name isn't a lowercase word (letters, digits and `_`, a
+    /// letter first), is reserved (`log`, `secrets`, `fetch`) or taken, or
+    /// the capability has no methods, a bad method name or a repeated one.
+    pub fn script_capability(
+        &mut self,
+        name: &'static str,
+        capability: impl ScriptCapability,
+    ) -> anyhow::Result<()> {
+        if !is_word(name, '_') || RESERVED_NAMES.contains(&name) {
+            bail!(
+                "script capability name {name:?} must be a lowercase word and not {RESERVED_NAMES:?}"
+            );
+        }
+        if self.registration.hooks.has_capability(name) {
+            bail!("script capability {name} is already registered");
+        }
+        let methods = capability.methods();
+        if methods.is_empty() {
+            bail!("script capability {name} has no methods");
+        }
+        let mut seen = Vec::new();
+        for method in methods {
+            if !is_word(method.name, '_') {
+                bail!(
+                    "method {:?} of script capability {name} must be a lowercase word",
+                    method.name
+                );
+            }
+            if seen.contains(&method.name) {
+                bail!("script capability {name} has method {} twice", method.name);
+            }
+            seen.push(method.name);
+        }
+        self.registration.hooks.add_capability(RegisteredCapability {
+            name,
+            provider: (!self.is_core()).then_some(self.module),
+            capability: std::sync::Arc::new(capability),
+        });
         Ok(())
     }
 

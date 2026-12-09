@@ -137,4 +137,19 @@ impl Platform {
             None => Ok(None),
         }
     }
+
+    /// Rebuilds an async point's target from the event JSON a job carries,
+    /// through the point's source. `Ok(None)` when no async point has this
+    /// ID or the source skips the event.
+    ///
+    /// # Errors
+    ///
+    /// When the event doesn't decode.
+    pub fn hook_target(
+        &self,
+        point_id: &str,
+        event_json: &str,
+    ) -> anyhow::Result<Option<HookTarget>> {
+        self.hooks().source(point_id).map_or(Ok(None), |source| source.target(event_json))
+    }
 }
