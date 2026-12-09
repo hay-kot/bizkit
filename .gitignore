@@ -8,3 +8,5 @@ node_modules
 /.claude/worktrees/
 /dev/data
 /dev/secrets.key
+/dist
+/dist-provider

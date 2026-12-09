@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Releases the server: static Linux binaries and the multi-arch Docker image.
+# The Terraform provider has its own config, .goreleaser.provider.yml.
+version: 2
+project_name: bizkit
+
+before:
+  hooks:
+    # bizkit-web embeds web/dist, so it must exist before the build.
+    - mise run web:build
+    - rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+
+builds:
+  # cargo-zigbuild cross-compiles both targets from one host, with zig as the
+  # C compiler and linker. The musl targets give static binaries, which the
+  # bundled SQLite and QuickJS need to run on the scratch image.
+  - id: bizkit
+    builder: rust
+    command: zigbuild
+    binary: bizkit
+    flags:
+      - --release
+      - --locked
+      # The root manifest is a virtual workspace, so name the binary crate.
+      - --package=bizkit
+    targets:
+      - x86_64-unknown-linux-musl
+      - aarch64-unknown-linux-musl
+    env:
+      - BUILD_VERSION={{ .Version }}
+      - BUILD_COMMIT={{ .FullCommit }}
+      - BUILD_DATE={{ .Date }}
+
+archives:
+  - formats: [tar.gz]
+    # this name template makes the OS and Arch compatible with the results of uname.
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+    files:
+      - LICENSE
+      - README.md
+      - config.example.yaml
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge "
+
+# The image holds the binaries built above: the Dockerfile copies them in
+# instead of compiling again. The OCI labels come from the Dockerfile and its
+# build args, so goreleaser and scripts/publish-prerelease.sh set the same ones.
+dockers_v2:
+  - ids:
+      - bizkit
+    dockerfile: deploy/Dockerfile
+    images:
+      - "ghcr.io/hay-kot/bizkit"
+    tags:
+      - "v{{ .Version }}"
+      # A pre-release must not move latest.
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    extra_files:
+      - LICENSE
+    build_args:
+      BIN_SOURCE: prebuilt
+      BUILD_VERSION: "{{ .Version }}"
+      BUILD_COMMIT: "{{ .FullCommit }}"
+      BUILD_DATE: "{{ .Date }}"
