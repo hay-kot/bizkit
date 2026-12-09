@@ -33,7 +33,6 @@ export type ScriptRun = Schemas["ScriptRun"];
 export type ScriptRunSummary = Schemas["ScriptRunSummary"];
 export type RunStatus = Schemas["RunStatus"];
 export type HookInfo = Schemas["ScriptsHookInfo"];
-export type TargetKind = Schemas["ScriptsTargetKind"];
 export type Form = Schemas["Form"];
 export type Submission = Schemas["Submission"];
 export type SubmissionStatus = Schemas["SubmissionStatus"];
@@ -243,8 +242,6 @@ export const api = {
       path: { workspace_id, project_id },
       query: target_kind ? { target_kind } : {},
     }),
-  feeds: (workspace_id: string, project_id: string) =>
-    call("get", `${WS}/projects/{project_id}/feeds`, { path: { workspace_id, project_id } }),
   scripts: (workspace_id: string, project_id: string, target_kind: string, target_id: string) =>
     call("get", `${SCRIPTS}`, {
       path: { workspace_id, project_id },

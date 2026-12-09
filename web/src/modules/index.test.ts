@@ -91,19 +91,19 @@ describe("web modules", () => {
 
   test("a module's links and palette rows go while its feature is off", () => {
     const params = { ws: "acme", p: "site" };
-    const off = (name: string) => name !== "scripts";
+    const off = (name: string) => name !== "forms";
     const offLabels = navFor("project", modules, off).map((item) => item.label);
     expect(offLabels).toContain("Secrets");
-    expect(offLabels).not.toContain("Scripts");
-    expect(navFor("project", modules, () => true).map((item) => item.label)).toContain("Scripts");
+    expect(offLabels).not.toContain("Forms");
+    expect(navFor("project", modules, () => true).map((item) => item.label)).toContain("Forms");
     expect(offLabels).toContain("Feeds");
     const rows = (featureOn: (name: string) => boolean) =>
       paletteRows({ ws: "acme", project: "site", admin: true, featureOn }, params).map(
         (row) => row.label,
       );
-    expect(rows(off)).not.toContain("Scripts");
-    expect(rows(off)).not.toContain("New script");
-    expect(rows(() => true)).toContain("New script");
+    expect(rows(off)).not.toContain("Forms");
+    expect(rows(off)).not.toContain("New form");
+    expect(rows(() => true)).toContain("New form");
   });
 
   test("the feeds pages resolve with the feed id", () => {
@@ -111,13 +111,19 @@ describe("web modules", () => {
     expect(resolve("/w/acme/p/site/feeds/f1")?.params["id"]).toBe("f1");
   });
 
-  test("the scripts pages resolve with the script id", () => {
-    expect(resolve("/w/acme/p/site/scripts")?.module).toBe("scripts");
-    expect(resolve("/w/acme/p/site/scripts/abc")?.params).toEqual({
+  test("the script editors resolve under their item, and there is no scripts list", () => {
+    expect(resolve("/w/acme/p/site/scripts")).toBeUndefined();
+    const editor = resolve("/w/acme/p/site/forms/f1/scripts/forms.pre_validate");
+    expect(editor?.module).toBe("scripts");
+    expect(editor?.params).toEqual({
       ws: "acme",
       p: "site",
-      id: "abc",
+      id: "f1",
+      hook: "forms.pre_validate",
     });
+    expect(resolve("/w/acme/p/site/feeds/f1/scripts/feeds.verify")?.module).toBe("scripts");
+    const labels = navFor("project", modules, () => true).map((item) => item.label);
+    expect(labels).not.toContain("Scripts");
   });
 
   test("the forms pages resolve with the form id", () => {
@@ -134,11 +140,10 @@ describe("web modules", () => {
     expect(rows.find((row) => row.label === "New form")?.to).toBe("/w/acme/p/site/forms?new=1");
   });
 
-  test("scripts adds a tab to the form page", () => {
-    const labels = modules
-      .flatMap((m) => m.entitySections ?? [])
-      .filter((s) => s.kind === "forms.form")
-      .map((s) => s.label);
-    expect(labels).toContain("Scripts");
+  test("scripts adds a tab to the form page and the feed page", () => {
+    const sections = modules.flatMap((m) => m.entitySections ?? []);
+    for (const kind of ["forms.form", "feeds.feed"]) {
+      expect(sections.filter((s) => s.kind === kind).map((s) => s.label)).toEqual(["Scripts"]);
+    }
   });
 });

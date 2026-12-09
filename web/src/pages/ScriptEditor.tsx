@@ -1,0 +1,254 @@
+import { Show, createSignal } from "solid-js";
+import { type HookInfo, type Script, api } from "../api";
+import { createLoad } from "../load";
+import { feedsApi } from "./feeds/api";
+import { follow, location, navigate } from "../router";
+import { EmptyState } from "../ui/EmptyState";
+import { Page } from "../ui/Page";
+import { Select } from "../ui/Select";
+import { Skeleton } from "../ui/Skeleton";
+import { Switch } from "../ui/Switch";
+import { act, createSubmit } from "../ui/submit";
+import { type EditorAt, scriptIds } from "./scripts/ids";
+import {
+  OWNER_KINDS,
+  editorPath,
+  kindWords,
+  scriptsTabPath,
+  startName,
+  templatesFor,
+} from "./scripts/model";
+import { Runs } from "./scripts/Runs";
+
+async function itemName(at: EditorAt): Promise<string> {
+  if (at.kind === "forms.form") return (await api.form(at.ws, at.p, at.id)).name;
+  return (await feedsApi.get(at.ws, at.p, at.id)).name;
+}
+
+export default function ScriptEditorPage() {
+  const loaded = createLoad(
+    () => {
+      const at = scriptIds();
+      return at ? `${at.ws}/${at.p}/${at.kind}/${at.id}/${at.hook}` : undefined;
+    },
+    async () => {
+      const at = scriptIds();
+      if (!at) throw new Error("No script in the address.");
+      const [name, hooks, scripts] = await Promise.all([
+        itemName(at),
+        api.hooks(at.ws, at.p, at.kind),
+        api.scripts(at.ws, at.p, at.kind, at.id),
+      ]);
+      const hook = hooks.items.find((h) => h.id === at.hook);
+      if (!hook) throw new Error(`This ${OWNER_KINDS[at.kind].noun} has no hook point ${at.hook}.`);
+      const summary = scripts.items.find((s) => s.hook === at.hook);
+      const script = summary ? await api.script(at.ws, at.p, summary.id) : undefined;
+      return { name, hook, script };
+    },
+  );
+  const back = () => {
+    const at = scriptIds();
+    return at ? scriptsTabPath(at.kind, at) : "/";
+  };
+
+  return (
+    <Show
+      when={!loaded.error()}
+      fallback={
+        <Page title="Script">
+          <EmptyState
+            title="This script can't be shown"
+            action={
+              <a class="primary with-mark" href={back()} onClick={(e) => follow(e, back())}>
+                Back to scripts
+              </a>
+            }
+          >
+            {loaded.error()}
+          </EmptyState>
+        </Page>
+      }
+    >
+      <Show
+        when={loaded.data()}
+        fallback={
+          <Page title="Script">
+            <Skeleton lines={6} />
+          </Page>
+        }
+      >
+        {(data) => (
+          <Show when={scriptIds()}>
+            {(at) => (
+              <Editor
+                at={at()}
+                itemName={data().name}
+                hook={data().hook}
+                script={data().script}
+                back={back()}
+                onChanged={() => loaded.reload()}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
+    </Show>
+  );
+}
+
+/** The script of one item on one hook point: a form to make it when missing, to change it when present. */
+function Editor(props: {
+  at: EditorAt;
+  itemName: string;
+  hook: HookInfo;
+  script: Script | undefined;
+  back: string;
+  onChanged: () => void;
+}) {
+  const templates = templatesFor(props.hook);
+  const wanted = props.script ? undefined : location().query.get("template");
+  const start = templates.find((t) => t.id === wanted) ?? templates[0];
+  const [templateId, setTemplateId] = createSignal(start?.id ?? "minimal");
+  const [name, setName] = createSignal(
+    props.script?.name ?? (start ? startName(props.hook, start) : ""),
+  );
+  const [source, setSource] = createSignal(props.script?.source ?? start?.source ?? "");
+  const [enabled, setEnabled] = createSignal(props.script?.enabled ?? true);
+
+  const useTemplate = (id: string) => {
+    const template = templates.find((t) => t.id === id);
+    if (!template) return;
+    setTemplateId(id);
+    setSource(template.source);
+    setName(startName(props.hook, template));
+  };
+
+  const dirty = () =>
+    !props.script ||
+    name() !== props.script.name ||
+    source() !== props.script.source ||
+    enabled() !== props.script.enabled;
+  const valid = () => name().trim().length > 0 && source().trim().length > 0;
+
+  const save = createSubmit("Saving...", async () => {
+    const { ws, p } = props.at;
+    if (props.script) {
+      await api.updateScript(ws, p, props.script.id, {
+        name: name().trim(),
+        source: source(),
+        enabled: enabled(),
+      });
+      props.onChanged();
+      return;
+    }
+    await api.createScript(ws, p, {
+      target_kind: props.at.kind,
+      target_id: props.at.id,
+      hook: props.at.hook,
+      name: name().trim(),
+      source: source(),
+      enabled: enabled(),
+    });
+    navigate(editorPath(props.at.kind, props.at, props.at.hook), { replace: true });
+    props.onChanged();
+  });
+
+  const remove = async () => {
+    const script = props.script;
+    if (!script) return;
+    const done = await act({
+      confirm: {
+        title: "Delete script",
+        body: `${script.name} and its runs will be deleted. This can't be undone.`,
+        action: "Delete script",
+        danger: true,
+      },
+      failed: "Couldn't delete the script",
+      success: `Deleted ${script.name}`,
+      run: () => api.deleteScript(props.at.ws, props.at.p, script.id),
+    });
+    if (done) navigate(props.back);
+  };
+
+  const noun = () => OWNER_KINDS[props.at.kind].noun;
+
+  return (
+    <Page
+      title={props.itemName}
+      lede={`${props.hook.summary} ${kindWords(props.hook)}.`}
+      actions={
+        <>
+          <Show when={props.script}>
+            <button type="button" class="danger" onClick={() => void remove()}>
+              Delete script
+            </button>
+          </Show>
+          <button
+            type="button"
+            class="primary"
+            disabled={!dirty() || !valid() || !!save.working()}
+            onClick={() => void save.run()}
+          >
+            {save.working() ?? (props.script ? "Save" : "Create script")}
+          </button>
+        </>
+      }
+    >
+      <nav aria-label="Breadcrumb">
+        <a href={props.back} onClick={(e) => follow(e, props.back)}>
+          Back to {props.itemName} scripts
+        </a>
+      </nav>
+      <div class="block">
+        <h2>{props.hook.id}</h2>
+        <div class="stack">
+          <Show when={!props.script && templates.length > 1}>
+            <label class="field">
+              <span>template</span>
+              <Select
+                label="Template"
+                value={templateId()}
+                options={templates.map((t) => ({ value: t.id, label: t.label }))}
+                onChange={useTemplate}
+              />
+            </label>
+          </Show>
+          <label class="field">
+            <span>name</span>
+            <input
+              maxlength="120"
+              autocomplete="off"
+              value={name()}
+              onInput={(e) => setName(e.currentTarget.value)}
+            />
+          </label>
+          <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
+          <label class="field">
+            <span>source</span>
+            <textarea
+              class="code-input"
+              aria-label="Source"
+              spellcheck={false}
+              autocomplete="off"
+              value={source()}
+              onInput={(e) => setSource(e.currentTarget.value)}
+            />
+          </label>
+          <Show when={save.error()}>
+            <p class="error" role="alert">
+              {save.error()}
+            </p>
+          </Show>
+          <Show when={!props.script}>
+            <p class="field-hint">
+              The script belongs to this {noun()}. Deleting the {noun()} deletes it.
+            </p>
+          </Show>
+        </div>
+      </div>
+      <Show when={props.script}>
+        {(script) => <Runs ws={props.at.ws} p={props.at.p} id={script().id} />}
+      </Show>
+    </Page>
+  );
+}

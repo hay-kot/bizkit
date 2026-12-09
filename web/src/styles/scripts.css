@@ -59,7 +59,8 @@
   gap: 4px 12px;
   margin-bottom: 12px;
 }
-.hook-head h2 {
+.hook-head h2,
+.hook-head h3 {
   margin: 0;
   font: 600 var(--text-body) var(--mono);
 }

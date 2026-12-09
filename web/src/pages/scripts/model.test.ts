@@ -1,27 +1,37 @@
 import { describe, expect, test } from "bun:test";
-import type { HookInfo, ScriptSummary } from "../../api";
+import type { HookInfo, ScriptRunSummary, ScriptSummary } from "../../api";
+import scriptsModule from "../../modules/scripts";
 import {
+  OWNER_KINDS,
   attemptWords,
+  editorPath,
   formatDuration,
-  groupByHook,
+  hookCards,
   kindWords,
+  lastRunWords,
   outputText,
+  ownerKindOf,
+  scriptsTabPath,
+  startName,
   templatesFor,
 } from "./model";
+
+const form = { id: "forms.form", noun: "form", plural: "forms" };
+const feed = { id: "feeds.feed", noun: "feed", plural: "feeds" };
 
 const hook = (over: Partial<HookInfo> & { id: string }): HookInfo => ({
   summary: "",
   kind: "async",
   caps: { secrets: true, fetch: true },
   sample: {},
-  target: { id: "test.thing", noun: "thing", plural: "things" },
+  target: form,
   ...over,
 });
 
 const script = (id: string, hookId: string): ScriptSummary => ({
   id,
-  target_kind: "test.thing",
-  target_id: "t1",
+  target_kind: "forms.form",
+  target_id: "f1",
   hook: hookId,
   name: id,
   enabled: true,
@@ -29,22 +39,64 @@ const script = (id: string, hookId: string): ScriptSummary => ({
   updated_at: "2026-12-08T10:00:00Z",
 });
 
-const form = { id: "forms.form", noun: "form", plural: "forms" };
+const run = (status: ScriptRunSummary["status"]): ScriptRunSummary => ({
+  id: "r1",
+  script_id: "s1",
+  cause: "event",
+  status,
+  attempt: 1,
+  duration_ms: 5,
+  created_at: "2026-12-08T10:00:00Z",
+});
 
-describe("grouping", () => {
+describe("hook cards", () => {
   const hooks = [hook({ id: "a.one" }), hook({ id: "b.two" })];
 
-  test("groups follow the server's order for points and skip empty ones", () => {
-    const groups = groupByHook([script("s1", "b.two"), script("s2", "b.two")], hooks);
-    expect(groups.map((g) => g.id)).toEqual(["b.two"]);
-    expect(groups[0]?.scripts.map((s) => s.id)).toEqual(["s1", "s2"]);
-    expect(groups[0]?.hook?.id).toBe("b.two");
+  test("there is one card per hook point, in the server's order, with or without a script", () => {
+    const cards = hookCards(hooks, [script("s1", "b.two")], new Map());
+    expect(cards.map((c) => c.hook.id)).toEqual(["a.one", "b.two"]);
+    expect(cards.map((c) => c.script?.id)).toEqual([undefined, "s1"]);
   });
 
-  test("a script on an unknown point still shows, last", () => {
-    const groups = groupByHook([script("s1", "gone.point"), script("s2", "a.one")], hooks);
-    expect(groups.map((g) => g.id)).toEqual(["a.one", "gone.point"]);
-    expect(groups[1]?.hook).toBeUndefined();
+  test("a script on a point this server no longer has gets no card", () => {
+    const cards = hookCards(hooks, [script("s1", "gone.point")], new Map());
+    expect(cards.every((c) => c.script === undefined)).toBe(true);
+  });
+
+  test("the last run belongs to the card's script", () => {
+    const lastRuns = new Map([["s1", run("timeout")]]);
+    const [none, withScript] = hookCards(hooks, [script("s1", "b.two")], lastRuns);
+    expect(lastRunWords(none!)).toBe("");
+    expect(lastRunWords(withScript!)).toBe("timeout");
+    const [, quiet] = hookCards(hooks, [script("s1", "b.two")], new Map());
+    expect(lastRunWords(quiet!)).toBe("No runs yet");
+  });
+});
+
+describe("paths", () => {
+  const at = { ws: "w1", p: "p1", id: "i 1" };
+
+  test("the editor and the Scripts tab live under the item", () => {
+    expect(editorPath("forms.form", at, "forms.pre_validate")).toBe(
+      "/w/w1/p/p1/forms/i%201/scripts/forms.pre_validate",
+    );
+    expect(editorPath("feeds.feed", at, "feeds.verify", "shared-token")).toBe(
+      "/w/w1/p/p1/feeds/i%201/scripts/feeds.verify?template=shared-token",
+    );
+    expect(scriptsTabPath("feeds.feed", at)).toBe("/w/w1/p/p1/feeds/i%201?tab=scripts.feed");
+  });
+
+  test("the tab link names the section the module registers", () => {
+    const keys = (scriptsModule.entitySections ?? []).map((s) => `${s.kind}:${s.key}`);
+    for (const [kind, { tab }] of Object.entries(OWNER_KINDS)) {
+      expect(keys).toContain(`${kind}:${tab}`);
+    }
+  });
+
+  test("the item kind comes from the route pattern", () => {
+    expect(ownerKindOf("/w/:ws/p/:p/forms/:id/scripts/:hook")).toBe("forms.form");
+    expect(ownerKindOf("/w/:ws/p/:p/feeds/:id/scripts/:hook")).toBe("feeds.feed");
+    expect(ownerKindOf("/w/:ws/p/:p/secrets")).toBeUndefined();
   });
 });
 
@@ -62,57 +114,55 @@ describe("labels", () => {
   });
 });
 
+/** Runs a template's source as the script would run: `export default` becomes a returned function. */
+function load(source: string) {
+  return new Function(source.replace("export default", "return"))() as (
+    input: unknown,
+    ctx: unknown,
+  ) => unknown;
+}
+
+const POINTS = {
+  "forms.pre_validate": hook({ id: "forms.pre_validate", kind: "sync", budget_ms: 50 }),
+  "forms.submission_created": hook({ id: "forms.submission_created" }),
+  "feeds.verify": hook({ id: "feeds.verify", kind: "sync", target: feed }),
+  "feeds.event_received": hook({ id: "feeds.event_received", target: feed }),
+};
+
 describe("templates", () => {
-  test("every point has a minimal template that exports a default function", () => {
-    for (const kind of ["sync", "async"] as const) {
-      const [minimal] = templatesFor(hook({ id: "x.y", kind }));
-      expect(minimal?.id).toBe("minimal");
-      expect(minimal?.source).toContain("export default");
+  test("every point starts with a blank template that exports a default function", () => {
+    for (const point of Object.values(POINTS)) {
+      const [blank, ...rest] = templatesFor(point);
+      expect(blank?.id).toBe("minimal");
+      expect(blank?.source).toContain("export default");
+      expect(rest.length).toBe(1);
+      expect(() => load(blank!.source)).not.toThrow();
     }
+    expect(templatesFor(hook({ id: "other.point" })).map((t) => t.id)).toEqual(["minimal"]);
   });
 
-  test("sync points start from a return their output shape accepts", () => {
-    const [pre] = templatesFor(hook({ id: "forms.pre_validate", kind: "sync" }));
+  test("blank sync templates start from a return their output shape accepts", () => {
+    const [pre] = templatesFor(POINTS["forms.pre_validate"]);
     expect(pre?.source).toContain('action: "accept"');
-    const [verify] = templatesFor(hook({ id: "feeds.verify", kind: "sync" }));
+    const [verify] = templatesFor(POINTS["feeds.verify"]);
     expect(verify?.source).toContain("accept: false");
   });
 
-  test("the Discord template needs secrets and fetch on an async point", () => {
-    const ids = (h: HookInfo) => templatesFor(h).map((t) => t.id);
-    expect(ids(hook({ id: "test.event" }))).toEqual(["minimal", "discord"]);
-    expect(ids(hook({ id: "x", caps: { secrets: true, fetch: false } }))).toEqual(["minimal"]);
-    expect(ids(hook({ id: "x", kind: "sync" }))).toEqual(["minimal"]);
-  });
-
-  test("the Discord template reads the secret and posts the input as content", () => {
-    const discord = templatesFor(hook({ id: "test.event" })).find((t) => t.id === "discord");
-    expect(discord?.source).toContain("ctx.secrets.DISCORD_WEBHOOK_URL");
-    expect(discord?.source).toContain('"content-type": "application/json"');
-    expect(discord?.source).toContain("await ctx.fetch(url");
-    expect(discord?.source).toContain('"[test.event] "');
-    expect(discord?.source).toContain("JSON.stringify({ content:");
+  test("a new script's name comes from its template", () => {
+    const [blank, specific] = templatesFor(POINTS["forms.pre_validate"]);
+    expect(startName(POINTS["forms.pre_validate"], blank!)).toBe("pre validate");
+    expect(startName(POINTS["forms.pre_validate"], specific!)).toBe("Block words and links");
+    const discord = templatesFor(POINTS["forms.submission_created"])[1];
+    expect(startName(POINTS["forms.submission_created"], discord!)).toBe("Notify on Discord");
   });
 });
 
 describe("the forms Discord template", () => {
-  const point = hook({ id: "forms.submission_created", target: form });
-  const source = templatesFor(point).find((t) => t.id === "discord")?.source ?? "";
+  const source = templatesFor(POINTS["forms.submission_created"])[1]?.source ?? "";
 
-  test("summarizes the form name and the submitted fields", () => {
-    expect(source).toContain("form.name");
-    expect(source).toContain("Object.entries(submission.data)");
-    expect(source).toContain("JSON.stringify({ content:");
-    expect(source).not.toContain("JSON.stringify(input)");
-  });
-
-  test("is valid JavaScript that builds the content", async () => {
+  test("posts the form name and the submitted fields as content", async () => {
     const posts: unknown[] = [];
-    const run = new Function(source.replace("export default", "return"))() as (
-      input: unknown,
-      ctx: unknown,
-    ) => Promise<void>;
-    await run(
+    await load(source)(
       {
         form: { id: "f", name: "Contact" },
         submission: { id: "s", data: { a: "x", b: ["y", "z"] } },
@@ -126,5 +176,88 @@ describe("the forms Discord template", () => {
       },
     );
     expect(posts).toEqual([{ content: "New submission on Contact\na: x\nb: y, z" }]);
+  });
+
+  test("asks for the secret when it is missing", async () => {
+    const failure = await Promise.resolve(
+      load(source)({ form: {}, submission: { data: {} } }, { secrets: {} }),
+    ).catch((error: Error) => error);
+    expect((failure as Error).message).toContain("DISCORD_WEBHOOK_URL");
+  });
+});
+
+describe("the feeds Discord template", () => {
+  const source = templatesFor(POINTS["feeds.event_received"])[1]?.source ?? "";
+
+  test("posts the feed name, the request line and the body", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    await load(source)(
+      {
+        feed: { id: "f", name: "Repo events" },
+        event: { method: "POST", content_type: "application/json", body: '{"ref":"main"}' },
+      },
+      {
+        secrets: { DISCORD_WEBHOOK_URL: "https://sink.test/x" },
+        fetch: async (url: string, init: { body: string }) => {
+          posts.push({ url, body: JSON.parse(init.body) });
+          return { ok: true, status: 204 };
+        },
+      },
+    );
+    expect(posts).toEqual([
+      {
+        url: "https://sink.test/x",
+        body: { content: 'New event on Repo events\nPOST (application/json)\n{"ref":"main"}' },
+      },
+    ]);
+  });
+});
+
+describe("the pre_validate template", () => {
+  const check = load(templatesFor(POINTS["forms.pre_validate"])[1]?.source ?? "") as (
+    input: unknown,
+  ) => unknown;
+
+  test("rejects a message with a blocked word and names the field", () => {
+    expect(check({ fields: { message: ["Try our Casino tonight"] } })).toEqual({
+      action: "reject",
+      errors: { message: ['Please take out "casino" and send it again'] },
+    });
+  });
+
+  test("marks a submission with a link in any field as spam", () => {
+    expect(check({ fields: { name: ["Ada"], note: ["see https://example.com"] } })).toEqual({
+      action: "spam",
+      reason: "link in note",
+    });
+  });
+
+  test("accepts a plain submission, with or without a message", () => {
+    const accept = { action: "accept" };
+    expect(check({ fields: { message: ["Please call me back"] } })).toEqual(accept);
+    expect(check({ fields: { name: ["Ada"] } })).toEqual(accept);
+  });
+});
+
+describe("the feeds.verify template", () => {
+  const verify = load(templatesFor(POINTS["feeds.verify"])[1]?.source ?? "");
+  const request = (token?: string) => ({
+    request: { headers: token === undefined ? {} : { "x-webhook-token": token } },
+  });
+
+  test("accepts the token the secret holds", () => {
+    expect(verify(request("s3cret"), { secrets: { FEED_TOKEN: "s3cret" } })).toEqual({
+      accept: true,
+    });
+  });
+
+  test("refuses a wrong or missing token, and says so when the secret is not set", () => {
+    const ctx = { secrets: { FEED_TOKEN: "s3cret" } };
+    expect(verify(request("nope"), ctx)).toEqual({ accept: false, reason: "token does not match" });
+    expect(verify(request(), ctx)).toEqual({ accept: false, reason: "token does not match" });
+    expect(verify(request("x"), { secrets: {} })).toEqual({
+      accept: false,
+      reason: "Set the FEED_TOKEN secret first",
+    });
   });
 });

@@ -1,18 +1,26 @@
-import { Show, createSignal } from "solid-js";
-import { api } from "../../api";
+import { For, Show } from "solid-js";
+import { type ScriptRunSummary, type ScriptSummary, api } from "../../api";
 import type { EntitySectionProps } from "../../modules/types";
 import { createLoad } from "../../load";
 import { follow } from "../../router";
 import { EmptyState } from "../../ui/EmptyState";
-import { Table } from "../../ui/Table";
-import { CreateScript } from "./CreateScript";
-import { FORM_SUBMISSION_HOOK } from "./model";
-
-const enc = encodeURIComponent;
+import { Skeleton } from "../../ui/Skeleton";
+import { Switch } from "../../ui/Switch";
+import { act } from "../../ui/submit";
+import {
+  DISCORD_TEMPLATE,
+  FORM_SUBMISSION_HOOK,
+  type HookCard,
+  editorPath,
+  hookCards,
+  isOwnerKind,
+  kindWords,
+  lastRunWords,
+} from "./model";
 
 /**
- * The scripts that belong to one entity (a form), one per hook point. Offers the Discord notification for
- * the entity's submissions.
+ * The Scripts tab of a form or a feed: one card per hook point of its kind. A card shows the item's
+ * script on that point, or offers to add one.
  */
 export default function EntityScripts(props: EntitySectionProps) {
   const loaded = createLoad(
@@ -22,82 +30,133 @@ export default function EntityScripts(props: EntitySectionProps) {
         api.hooks(props.ws, props.project, props.kind),
         api.scripts(props.ws, props.project, props.kind, props.entityId),
       ]);
-      return { hooks: hooks.items, scripts: scripts.items };
+      const lastRuns = new Map<string, ScriptRunSummary>();
+      await Promise.all(
+        scripts.items.map(async (script) => {
+          const [latest] = (await api.runs(props.ws, props.project, script.id)).items;
+          if (latest) lastRuns.set(script.id, latest);
+        }),
+      );
+      return hookCards(hooks.items, scripts.items, lastRuns);
     },
   );
-  const [creating, setCreating] = createSignal(false);
-  const scriptPath = (id: string) =>
-    `/w/${enc(props.ws)}/p/${enc(props.project)}/scripts/${enc(id)}`;
-  const canNotify = () => !!loaded.data()?.hooks.some((h) => h.id === FORM_SUBMISSION_HOOK);
+  const at = () => ({ ws: props.ws, p: props.project, id: props.entityId });
+  const open = (hook: string, template?: string) =>
+    isOwnerKind(props.kind) ? editorPath(props.kind, at(), hook, template) : "#";
+  const discordFree = () =>
+    props.kind === "forms.form" &&
+    loaded
+      .data()
+      ?.some((card) => card.hook.id === FORM_SUBMISSION_HOOK && card.script === undefined);
+
+  const toggle = async (script: ScriptSummary, enabled: boolean) => {
+    const done = await act({
+      failed: "Couldn't change the script",
+      run: () => api.updateScript(props.ws, props.project, script.id, { enabled }),
+    });
+    if (done) loaded.reload();
+  };
 
   return (
     <div class="block">
       <div class="runs-head">
         <h2>Scripts</h2>
-        <button
-          type="button"
-          class="primary"
-          disabled={!canNotify()}
-          onClick={() => setCreating(true)}
-        >
-          Notify on Discord
-        </button>
+        <Show when={discordFree()}>
+          <a
+            class="primary"
+            href={open(FORM_SUBMISSION_HOOK, DISCORD_TEMPLATE)}
+            onClick={(e) => follow(e, open(FORM_SUBMISSION_HOOK, DISCORD_TEMPLATE))}
+          >
+            Notify on Discord
+          </a>
+        </Show>
       </div>
-      <Table
-        label="Scripts for this form"
-        rows={loaded.data()?.scripts}
-        error={loaded.error()}
-        empty={
-          <EmptyState title="No scripts for this form">
-            Scripts run when something happens. Notify on Discord posts each new submission to a
-            webhook stored as the DISCORD_WEBHOOK_URL secret.
-          </EmptyState>
+      <Show
+        when={!loaded.error()}
+        fallback={
+          <p class="error" role="alert">
+            {loaded.error()}
+          </p>
         }
-        columns={[
-          {
-            key: "name",
-            label: "Name",
-            width: "minmax(0, 3fr)",
-            cell: (s) => (
-              <a href={scriptPath(s.id)} onClick={(e) => follow(e, scriptPath(s.id))}>
-                {s.name}
-              </a>
-            ),
-          },
-          { key: "hook", label: "Hook point", width: "minmax(0, 3fr)", cell: (s) => s.hook },
-          {
-            key: "state",
-            label: "State",
-            width: "110px",
-            end: true,
-            cell: (s) => (
-              <span class={{ chip: true, "chip-amber": s.enabled }}>
-                {s.enabled ? "Enabled" : "Disabled"}
-              </span>
-            ),
-          },
-        ]}
-      />
-      <Show when={creating() && loaded.data()}>
-        {(data) => (
-          <CreateScript
-            ws={props.ws}
-            p={props.project}
-            hooks={data().hooks}
-            defaults={{
-              hook: FORM_SUBMISSION_HOOK,
-              name: "Notify on Discord",
-              template: "discord",
-              owner: props.entityId,
-            }}
-            onCancel={() => setCreating(false)}
-            onDone={() => {
-              setCreating(false);
-              loaded.reload();
-            }}
-          />
-        )}
+      >
+        <Show when={loaded.data()} fallback={<Skeleton lines={4} />}>
+          {(cards) => (
+            <Show
+              when={cards().length > 0}
+              fallback={
+                <EmptyState title="No hook points">Nothing here can run a script.</EmptyState>
+              }
+            >
+              <For each={cards()}>
+                {(card) => (
+                  <HookCardView
+                    card={card}
+                    openPath={open(card.hook.id)}
+                    onToggle={(script, enabled) => void toggle(script, enabled)}
+                  />
+                )}
+              </For>
+            </Show>
+          )}
+        </Show>
       </Show>
     </div>
+  );
+}
+
+function HookCardView(props: {
+  card: HookCard;
+  openPath: string;
+  onToggle: (script: ScriptSummary, enabled: boolean) => void;
+}) {
+  const hook = () => props.card.hook;
+  return (
+    <article class="block hook-card" aria-label={hook().id}>
+      <div class="hook-head">
+        <h3>{hook().id}</h3>
+        <p>
+          {hook().summary} {kindWords(hook())}.
+        </p>
+      </div>
+      <Show
+        when={props.card.script}
+        fallback={
+          <div class="row">
+            <span>No script</span>
+            <a
+              class="primary"
+              href={props.openPath}
+              onClick={(e) => follow(e, props.openPath)}
+              aria-label={`Add script on ${hook().id}`}
+            >
+              Add script
+            </a>
+          </div>
+        }
+      >
+        {(script) => (
+          <div class="row">
+            <strong>{script().name}</strong>
+            <Switch
+              label="Enabled"
+              checked={script().enabled}
+              onChange={(on) => props.onToggle(script(), on)}
+            />
+            <span
+              class={{
+                chip: true,
+                "chip-ok": props.card.lastRun?.status === "ok",
+                "chip-bad": !!props.card.lastRun && props.card.lastRun.status !== "ok",
+              }}
+            >
+              {lastRunWords(props.card)}
+            </span>
+            <a href={props.openPath} onClick={(e) => follow(e, props.openPath)}>
+              Edit
+            </a>
+          </div>
+        )}
+      </Show>
+    </article>
   );
 }
