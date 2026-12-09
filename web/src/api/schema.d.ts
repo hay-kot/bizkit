@@ -735,10 +735,10 @@ export interface components {
             ok: boolean;
         };
         /**
-         * @description The signature algorithm of an HMAC verifier.
+         * @description The hash of an HMAC verifier.
          * @enum {string}
          */
-        Algorithm: "sha256";
+        Algorithm: "sha1" | "sha256" | "sha512";
         /**
          * @description How an event's body is spelled in the API.
          * @enum {string}
@@ -785,6 +785,52 @@ export interface components {
             /** @description The token's record. */
             token: components["schemas"]["TokenView"];
         };
+        /** @description A signature checked with a public key. */
+        Ed25519: {
+            /**
+             * @description How the signature bytes are written (`plain` format only; the
+             *     Standard Webhooks format is base64).
+             */
+            encoding: components["schemas"]["SignatureEncoding"];
+            /**
+             * @description A text the sender knows the feed by, for `{endpoint_id}`. Required
+             *     when the template uses it.
+             */
+            endpoint_id?: string | null;
+            /** @description The layout of the signature header. */
+            format: components["schemas"]["Ed25519Format"];
+            /**
+             * @description The header that carries the delivery ID for `{id}`. Required when the
+             *     template uses it.
+             */
+            id_header?: string | null;
+            preset?: components["schemas"]["Preset"] | null;
+            /**
+             * @description Names of project secrets that hold public keys: 64 hex characters,
+             *     base64, or `whpk_` followed by base64.
+             */
+            public_keys: string[];
+            /** @description The header that carries the signature. */
+            signature_header: string;
+            /**
+             * @description The signed text. Placeholders: `{timestamp}`, `{id}`, `{endpoint_id}`
+             *     and `{body}`.
+             */
+            template: string;
+            /** @description The header that carries the timestamp, in unix seconds. */
+            timestamp_header: string;
+            /**
+             * Format: int32
+             * @description How far the timestamp may be from the server clock, in seconds. Not
+             *     checked when left out.
+             */
+            tolerance_secs?: number | null;
+        };
+        /**
+         * @description How the signature header is laid out.
+         * @enum {string}
+         */
+        Ed25519Format: "plain" | "standard_webhooks";
         /** @description The body of every non-2xx response. */
         ErrorBody: {
             /** @description What went wrong. */
@@ -1005,7 +1051,7 @@ export interface components {
         };
         /** @description A signature over the raw body, such as GitHub's `X-Hub-Signature-256`. */
         HmacBody: {
-            /** @description The algorithm. Only `sha256` for now. */
+            /** @description The hash: `sha1`, `sha256` or `sha512`. */
             algorithm: components["schemas"]["Algorithm"];
             /** @description How the header spells the signature. */
             encoding: components["schemas"]["SignatureEncoding"];
@@ -1023,6 +1069,35 @@ export interface components {
              *     the old one.
              */
             secrets: string[];
+        };
+        /** @description A signature over a template, with a timestamp that must be recent. */
+        HmacTemplate: {
+            /** @description The hash. */
+            algorithm: components["schemas"]["Algorithm"];
+            /** @description How the signature bytes are written. */
+            encoding: components["schemas"]["SignatureEncoding"];
+            /**
+             * @description The header that carries the delivery ID for `{id}`. Required when the
+             *     template uses `{id}`.
+             */
+            id_header?: string | null;
+            preset?: components["schemas"]["Preset"] | null;
+            /** @description How the secrets turn into keys. `raw` when left out. */
+            secret_encoding?: components["schemas"]["SecretEncoding"];
+            /** @description Names of project secrets that may hold the key. */
+            secrets: string[];
+            /** @description The signature header. */
+            signature: components["schemas"]["SignatureHeader"];
+            /** @description The signed text. Placeholders: `{timestamp}`, `{id}` and `{body}`. */
+            template: string;
+            /** @description Where the timestamp comes from. */
+            timestamp: components["schemas"]["TimestampSource"];
+            /**
+             * Format: int32
+             * @description How far the timestamp may be from the server clock, in seconds. 300
+             *     when left out.
+             */
+            tolerance_secs?: number | null;
         };
         /**
          * @description When a hook point runs.
@@ -1132,12 +1207,15 @@ export interface components {
          * @description A provider with a known signature scheme.
          * @enum {string}
          */
-        Preset: "github";
+        Preset: "github" | "shopify" | "linear" | "sentry" | "stripe" | "slack" | "standard_webhooks" | "gitlab_token" | "gitlab_signing" | "discord";
         /** @description A preset and the secrets that hold its key. */
         PresetInput: {
             /** @description The provider. */
             preset: components["schemas"]["Preset"];
-            /** @description Names of project secrets that may hold the key. */
+            /**
+             * @description Names of project secrets that may hold the key. For `discord` these
+             *     hold the application's public key.
+             */
             secrets: string[];
         };
         /** @description A project. */
@@ -1346,6 +1424,11 @@ export interface components {
             /** @description A display name, such as the form's name. */
             label: string;
         };
+        /**
+         * @description How the secret text turns into key bytes.
+         * @enum {string}
+         */
+        SecretEncoding: "raw" | "base64" | "whsec";
         /** @description What the API shows of a secret: never the value. */
         SecretInfo: {
             /** @description When it was first set. */
@@ -1383,10 +1466,32 @@ export interface components {
             user_agent?: string | null;
         };
         /**
-         * @description How the signature header spells the signature bytes.
+         * @description How a header spells the signature bytes.
          * @enum {string}
          */
         SignatureEncoding: "hex" | "base64";
+        /**
+         * @description How the signature header is laid out.
+         * @enum {string}
+         */
+        SignatureFormat: "plain" | "prefixed" | "stripe" | "standard_webhooks";
+        /** @description The signature header of an HMAC template verifier. */
+        SignatureHeader: {
+            /** @description The layout of its value. */
+            format: components["schemas"]["SignatureFormat"];
+            /** @description The header that carries the signature. */
+            header: string;
+            /** @description For `prefixed`: the text before the signature, such as `v0=`. */
+            prefix?: string;
+        };
+        /** @description A header that must equal one of the listed secrets. */
+        StaticToken: {
+            /** @description The header that carries the token. */
+            header: string;
+            preset?: components["schemas"]["Preset"] | null;
+            /** @description Names of project secrets that may hold the token. */
+            secrets: string[];
+        };
         /**
          * @description Which submissions a list or an export takes.
          * @enum {string}
@@ -1458,6 +1563,11 @@ export interface components {
         SubmissionStatus: "inbox" | "spam";
         /** Format: date-time */
         Timestamp: string;
+        /** @description Where the signed timestamp comes from. */
+        TimestampSource: {
+            /** @description A request header holding unix seconds. */
+            header: string;
+        } | "signature";
         /**
          * @description How long a new token works.
          * @enum {string}
@@ -1509,9 +1619,18 @@ export interface components {
         Verifier: {
             /** @enum {string} */
             kind: "none";
-        } | (components["schemas"]["HmacBody"] & {
+        } | (components["schemas"]["StaticToken"] & {
+            /** @enum {string} */
+            kind: "static_token";
+        }) | (components["schemas"]["HmacBody"] & {
             /** @enum {string} */
             kind: "hmac_body";
+        }) | (components["schemas"]["HmacTemplate"] & {
+            /** @enum {string} */
+            kind: "hmac_template";
+        }) | (components["schemas"]["Ed25519"] & {
+            /** @enum {string} */
+            kind: "ed25519";
         });
         /**
          * @description What a request may say about a verifier: a preset with its secrets, or a

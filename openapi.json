@@ -33,9 +33,11 @@
         "type": "object"
       },
       "Algorithm": {
-        "description": "The signature algorithm of an HMAC verifier.",
+        "description": "The hash of an HMAC verifier.",
         "enum": [
-          "sha256"
+          "sha1",
+          "sha256",
+          "sha512"
         ],
         "type": "string"
       },
@@ -125,6 +127,89 @@
           "secret"
         ],
         "type": "object"
+      },
+      "Ed25519": {
+        "description": "A signature checked with a public key.",
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/SignatureEncoding",
+            "description": "How the signature bytes are written (`plain` format only; the\nStandard Webhooks format is base64)."
+          },
+          "endpoint_id": {
+            "description": "A text the sender knows the feed by, for `{endpoint_id}`. Required\nwhen the template uses it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/Ed25519Format",
+            "description": "The layout of the signature header."
+          },
+          "id_header": {
+            "description": "The header that carries the delivery ID for `{id}`. Required when the\ntemplate uses it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset",
+                "description": "The preset this config came from, kept as a label."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public_keys": {
+            "description": "Names of project secrets that hold public keys: 64 hex characters,\nbase64, or `whpk_` followed by base64.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signature_header": {
+            "description": "The header that carries the signature.",
+            "type": "string"
+          },
+          "template": {
+            "description": "The signed text. Placeholders: `{timestamp}`, `{id}`, `{endpoint_id}`\nand `{body}`.",
+            "type": "string"
+          },
+          "timestamp_header": {
+            "description": "The header that carries the timestamp, in unix seconds.",
+            "type": "string"
+          },
+          "tolerance_secs": {
+            "description": "How far the timestamp may be from the server clock, in seconds. Not\nchecked when left out.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "signature_header",
+          "timestamp_header",
+          "template",
+          "encoding",
+          "format",
+          "public_keys"
+        ],
+        "type": "object"
+      },
+      "Ed25519Format": {
+        "description": "How the signature header is laid out.",
+        "enum": [
+          "plain",
+          "standard_webhooks"
+        ],
+        "type": "string"
       },
       "ErrorBody": {
         "description": "The body of every non-2xx response.",
@@ -669,7 +754,7 @@
         "properties": {
           "algorithm": {
             "$ref": "#/components/schemas/Algorithm",
-            "description": "The algorithm. Only `sha256` for now."
+            "description": "The hash: `sha1`, `sha256` or `sha512`."
           },
           "encoding": {
             "$ref": "#/components/schemas/SignatureEncoding",
@@ -706,6 +791,78 @@
           "header",
           "algorithm",
           "encoding",
+          "secrets"
+        ],
+        "type": "object"
+      },
+      "HmacTemplate": {
+        "description": "A signature over a template, with a timestamp that must be recent.",
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm",
+            "description": "The hash."
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/SignatureEncoding",
+            "description": "How the signature bytes are written."
+          },
+          "id_header": {
+            "description": "The header that carries the delivery ID for `{id}`. Required when the\ntemplate uses `{id}`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset",
+                "description": "The preset this config came from, kept as a label."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secret_encoding": {
+            "$ref": "#/components/schemas/SecretEncoding",
+            "description": "How the secrets turn into keys. `raw` when left out."
+          },
+          "secrets": {
+            "description": "Names of project secrets that may hold the key.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/SignatureHeader",
+            "description": "The signature header."
+          },
+          "template": {
+            "description": "The signed text. Placeholders: `{timestamp}`, `{id}` and `{body}`.",
+            "type": "string"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/TimestampSource",
+            "description": "Where the timestamp comes from."
+          },
+          "tolerance_secs": {
+            "description": "How far the timestamp may be from the server clock, in seconds. 300\nwhen left out.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "algorithm",
+          "encoding",
+          "template",
+          "signature",
+          "timestamp",
           "secrets"
         ],
         "type": "object"
@@ -981,7 +1138,16 @@
       "Preset": {
         "description": "A provider with a known signature scheme.",
         "enum": [
-          "github"
+          "github",
+          "shopify",
+          "linear",
+          "sentry",
+          "stripe",
+          "slack",
+          "standard_webhooks",
+          "gitlab_token",
+          "gitlab_signing",
+          "discord"
         ],
         "type": "string"
       },
@@ -994,7 +1160,7 @@
             "description": "The provider."
           },
           "secrets": {
-            "description": "Names of project secrets that may hold the key.",
+            "description": "Names of project secrets that may hold the key. For `discord` these\nhold the application's public key.",
             "items": {
               "type": "string"
             },
@@ -1496,6 +1662,15 @@
         ],
         "type": "object"
       },
+      "SecretEncoding": {
+        "description": "How the secret text turns into key bytes.",
+        "enum": [
+          "raw",
+          "base64",
+          "whsec"
+        ],
+        "type": "string"
+      },
       "SecretInfo": {
         "description": "What the API shows of a secret: never the value.",
         "properties": {
@@ -1596,12 +1771,76 @@
         "type": "object"
       },
       "SignatureEncoding": {
-        "description": "How the signature header spells the signature bytes.",
+        "description": "How a header spells the signature bytes.",
         "enum": [
           "hex",
           "base64"
         ],
         "type": "string"
+      },
+      "SignatureFormat": {
+        "description": "How the signature header is laid out.",
+        "enum": [
+          "plain",
+          "prefixed",
+          "stripe",
+          "standard_webhooks"
+        ],
+        "type": "string"
+      },
+      "SignatureHeader": {
+        "description": "The signature header of an HMAC template verifier.",
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/SignatureFormat",
+            "description": "The layout of its value."
+          },
+          "header": {
+            "description": "The header that carries the signature.",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "For `prefixed`: the text before the signature, such as `v0=`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "header",
+          "format"
+        ],
+        "type": "object"
+      },
+      "StaticToken": {
+        "description": "A header that must equal one of the listed secrets.",
+        "properties": {
+          "header": {
+            "description": "The header that carries the token.",
+            "type": "string"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset",
+                "description": "The preset this config came from, kept as a label."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secrets": {
+            "description": "Names of project secrets that may hold the token.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "header",
+          "secrets"
+        ],
+        "type": "object"
       },
       "StatusFilter": {
         "description": "Which submissions a list or an export takes.",
@@ -1772,6 +2011,31 @@
         "format": "date-time",
         "type": "string"
       },
+      "TimestampSource": {
+        "description": "Where the signed timestamp comes from.",
+        "oneOf": [
+          {
+            "description": "A request header holding unix seconds.",
+            "properties": {
+              "header": {
+                "description": "A request header holding unix seconds.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "header"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The signature header itself (`stripe` format).",
+            "enum": [
+              "signature"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "TokenExpiry": {
         "description": "How long a new token works.",
         "enum": [
@@ -1925,6 +2189,29 @@
           {
             "allOf": [
               {
+                "$ref": "#/components/schemas/StaticToken",
+                "description": "A header that equals a shared token."
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "static_token"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "A header that equals a shared token."
+          },
+          {
+            "allOf": [
+              {
                 "$ref": "#/components/schemas/HmacBody",
                 "description": "An HMAC of the raw body in a header."
               },
@@ -1944,6 +2231,52 @@
               }
             ],
             "description": "An HMAC of the raw body in a header."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HmacTemplate",
+                "description": "An HMAC over a template of timestamp, delivery ID and body."
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "hmac_template"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "An HMAC over a template of timestamp, delivery ID and body."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Ed25519",
+                "description": "An Ed25519 signature over a template, checked with a public key."
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "ed25519"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "An Ed25519 signature over a template, checked with a public key."
           }
         ]
       },

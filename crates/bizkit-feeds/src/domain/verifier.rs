@@ -5,53 +5,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::EventIdSource;
+use super::presets::Preset;
+use super::verify::{Ed25519, HmacBody, HmacTemplate, StaticToken};
 
 /// The most secrets a verifier lists. Rotation needs two; the rest is slack.
 const MAX_SECRETS: usize = 10;
-
-/// The longest signature prefix, such as `sha256=`.
-const MAX_PREFIX_CHARS: usize = 32;
-
-/// The signature algorithm of an HMAC verifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Algorithm {
-    /// HMAC-SHA256.
-    Sha256,
-}
-
-/// How the signature header spells the signature bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SignatureEncoding {
-    /// Lowercase or uppercase hex.
-    Hex,
-    /// Standard base64 with padding.
-    Base64,
-}
-
-/// A signature over the raw body, such as GitHub's `X-Hub-Signature-256`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub(crate) struct HmacBody {
-    /// The header that carries the signature.
-    pub header: String,
-    /// The algorithm. Only `sha256` for now.
-    pub algorithm: Algorithm,
-    /// How the header spells the signature.
-    pub encoding: SignatureEncoding,
-    /// Text the header value starts with before the signature, such as
-    /// `sha256=`. Empty when left out.
-    #[serde(default)]
-    pub prefix: String,
-    /// Names of project secrets that may hold the key. A delivery passes when
-    /// any of them matches, so rotation is: add the new name, later remove
-    /// the old one.
-    pub secrets: Vec<String>,
-    /// The preset this config came from, kept as a label. Changing a preset
-    /// later never changes a stored feed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset: Option<Preset>,
-}
 
 /// How a feed verifies deliveries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -59,17 +17,14 @@ pub(crate) struct HmacBody {
 pub(crate) enum Verifier {
     /// Trust every delivery. The key in the ingest URL is the only gate.
     None,
+    /// A header that equals a shared token.
+    StaticToken(StaticToken),
     /// An HMAC of the raw body in a header.
     HmacBody(HmacBody),
-}
-
-/// A provider with a known signature scheme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Preset {
-    /// GitHub webhooks: `X-Hub-Signature-256`, deduplicated by
-    /// `X-GitHub-Delivery`.
-    Github,
+    /// An HMAC over a template of timestamp, delivery ID and body.
+    HmacTemplate(HmacTemplate),
+    /// An Ed25519 signature over a template, checked with a public key.
+    Ed25519(Ed25519),
 }
 
 /// A preset and the secrets that hold its key.
@@ -78,7 +33,8 @@ pub(crate) enum Preset {
 pub(crate) struct PresetInput {
     /// The provider.
     pub preset: Preset,
-    /// Names of project secrets that may hold the key.
+    /// Names of project secrets that may hold the key. For `discord` these
+    /// hold the application's public key.
     pub secrets: Vec<String>,
 }
 
@@ -98,7 +54,7 @@ pub(crate) enum VerifierInput {
 pub(crate) struct Expanded {
     pub verifier: Verifier,
     /// Where the preset's provider puts its event ID; `None` for a full
-    /// config.
+    /// config or a provider without one.
     pub event_id_from: Option<EventIdSource>,
 }
 
@@ -107,17 +63,7 @@ impl VerifierInput {
     pub(crate) fn expand(self) -> Expanded {
         match self {
             Self::Full(verifier) => Expanded { verifier, event_id_from: None },
-            Self::Preset(PresetInput { preset: Preset::Github, secrets }) => Expanded {
-                verifier: Verifier::HmacBody(HmacBody {
-                    header: "X-Hub-Signature-256".to_owned(),
-                    algorithm: Algorithm::Sha256,
-                    encoding: SignatureEncoding::Hex,
-                    prefix: "sha256=".to_owned(),
-                    secrets,
-                    preset: Some(Preset::Github),
-                }),
-                event_id_from: Some(EventIdSource::Header("X-GitHub-Delivery".to_owned())),
-            },
+            Self::Preset(PresetInput { preset, secrets }) => preset.expand(secrets),
         }
     }
 
@@ -127,26 +73,24 @@ impl VerifierInput {
             Self::Preset(input) => {
                 check_secrets(errors, &format!("{field}.secrets"), &input.secrets);
             }
-            Self::Full(Verifier::None) => {}
-            Self::Full(Verifier::HmacBody(config)) => check_hmac_body(errors, field, config),
+            Self::Full(verifier) => verifier.check(errors, field),
         }
     }
 }
 
-fn check_hmac_body(errors: &mut FieldErrors, field: &str, config: &HmacBody) {
-    if http::HeaderName::from_bytes(config.header.as_bytes()).is_err() {
-        errors.add(format!("{field}.header"), "must be a valid HTTP header name");
+impl Verifier {
+    fn check(&self, errors: &mut FieldErrors, field: &str) {
+        match self {
+            Self::None => {}
+            Self::StaticToken(config) => config.check(errors, field),
+            Self::HmacBody(config) => config.check(errors, field),
+            Self::HmacTemplate(config) => config.check(errors, field),
+            Self::Ed25519(config) => config.check(errors, field),
+        }
     }
-    if config.prefix.chars().count() > MAX_PREFIX_CHARS || !config.prefix.is_ascii() {
-        errors.add(
-            format!("{field}.prefix"),
-            format!("must be ASCII, at most {MAX_PREFIX_CHARS} characters"),
-        );
-    }
-    check_secrets(errors, &format!("{field}.secrets"), &config.secrets);
 }
 
-fn check_secrets(errors: &mut FieldErrors, field: &str, secrets: &[String]) {
+pub(super) fn check_secrets(errors: &mut FieldErrors, field: &str, secrets: &[String]) {
     if secrets.is_empty() || secrets.len() > MAX_SECRETS {
         errors.add(field, format!("must list 1 to {MAX_SECRETS} secret names"));
     }
@@ -224,7 +168,7 @@ mod tests {
             json!({ "preset": "gitlab", "secrets": ["A"] }),
             json!({ "preset": "github", "secrets": ["A"], "extra": 1 }),
             json!({ "kind": "hmac_template" }),
-            json!({ "kind": "hmac_body", "header": "X", "algorithm": "sha1", "encoding": "hex", "secrets": ["A"] }),
+            json!({ "kind": "hmac_body", "header": "X", "algorithm": "md5", "encoding": "hex", "secrets": ["A"] }),
             json!({ "kind": "hmac_body", "header": "X" }),
         ] {
             assert!(serde_json::from_value::<VerifierInput>(bad.clone()).is_err(), "{bad}");

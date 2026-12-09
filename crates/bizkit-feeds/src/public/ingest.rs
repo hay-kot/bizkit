@@ -114,10 +114,11 @@ async fn take(
     };
     let secrets: BTreeMap<&str, &str> =
         opened.iter().map(|(name, value)| (name.as_str(), value.expose())).collect();
-    let verified_by = feed.verifier.verify(headers, &body, &secrets).map_err(|reason| {
-        tracing::debug!(feed = %feed.id, ?reason, "delivery rejected by the verifier");
-        Refused::Unverified
-    })?;
+    let verified_by =
+        feed.verifier.verify(headers, &body, &secrets, platform.now()).map_err(|reason| {
+            tracing::debug!(feed = %feed.id, ?reason, "delivery rejected by the verifier");
+            Refused::Unverified
+        })?;
 
     let provider_event_id =
         feed.event_id_from.as_ref().and_then(|source| source.extract(headers, &body));

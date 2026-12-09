@@ -1,21 +1,47 @@
 import type { FeedEvent, Verifier } from "./api";
 
-/** The verifier in one word for a table: "GitHub", "None", or "HMAC" for a hand-made signature check. */
+const PRESET_LABELS: Record<string, string> = {
+  github: "GitHub",
+  shopify: "Shopify",
+  linear: "Linear",
+  sentry: "Sentry",
+  stripe: "Stripe",
+  slack: "Slack",
+  standard_webhooks: "Standard Webhooks",
+  gitlab_token: "GitLab token",
+  gitlab_signing: "GitLab signing",
+  discord: "Discord",
+};
+
+/** The verifier in a few words for a table: the provider's name, "None", or "HMAC" for a hand-made check. */
 export function verifierLabel(verifier: Verifier): string {
   if (verifier.kind === "none") return "None";
-  return verifier.preset === "github" ? "GitHub" : "HMAC";
+  if (verifier.preset) return PRESET_LABELS[verifier.preset] ?? verifier.preset;
+  return verifier.kind === "ed25519" ? "Ed25519" : "HMAC";
 }
 
 /** The names of the project secrets a verifier checks against. */
 export function verifierSecrets(verifier: Verifier): string[] {
-  return verifier.kind === "none" ? [] : verifier.secrets;
+  if (verifier.kind === "none") return [];
+  return verifier.kind === "ed25519" ? verifier.public_keys : verifier.secrets;
+}
+
+function signatureHeader(verifier: Exclude<Verifier, { kind: "none" }>): string {
+  switch (verifier.kind) {
+    case "ed25519":
+      return verifier.signature_header;
+    case "hmac_template":
+      return verifier.signature.header;
+    default:
+      return verifier.header;
+  }
 }
 
 /** One sentence for the Setup tab. */
 export function verifierSummary(verifier: Verifier): string {
   if (verifier.kind === "none") return "Deliveries are not verified. Anyone with the URL can post.";
-  const header = verifier.header;
-  const names = verifier.secrets.join(", ");
+  const header = signatureHeader(verifier);
+  const names = verifierSecrets(verifier).join(", ");
   return `Each delivery must carry a valid ${header} header, signed with one of: ${names}.`;
 }
 

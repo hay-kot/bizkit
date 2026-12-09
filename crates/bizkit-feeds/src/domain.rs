@@ -3,6 +3,7 @@
 
 mod event;
 mod feed;
+mod presets;
 mod verifier;
 mod verify;
 

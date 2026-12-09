@@ -59,9 +59,19 @@ mod tests {
 
     #[test]
     fn domain_code_does_not_use_sqlx_or_axum() {
+        fn collect(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    collect(&path, files);
+                } else {
+                    files.push(path);
+                }
+            }
+        }
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/domain");
         let mut files = vec![dir.with_extension("rs")];
-        files.extend(std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()));
+        collect(&dir, &mut files);
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap();
             for banned in ["sqlx", "axum"] {
