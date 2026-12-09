@@ -589,10 +589,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description A submission was taken. */
+        /** @description What `invites.accept` did. */
         Accepted: {
-            /** @description Always true. */
-            ok: boolean;
+            /** @description True when the user was a member already, so nothing changed. */
+            already_member: boolean;
+            /** @description The workspace the user now belongs to. */
+            workspace_id: components["schemas"]["WorkspaceId"];
         };
         /** @description A new invite and its link. */
         CreatedInvite: {
@@ -1056,6 +1058,11 @@ export interface components {
             status: components["schemas"]["SubmissionStatus"];
             /** @description The sender's `User-Agent`, at most 512 characters. */
             user_agent?: string | null;
+        };
+        /** @description A submission was taken. */
+        SubmissionAccepted: {
+            /** @description Always true. */
+            ok: boolean;
         };
         /** Format: uuid */
         SubmissionId: string;
@@ -4595,7 +4602,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Accepted"];
+                    "application/json": components["schemas"]["SubmissionAccepted"];
                 };
             };
             /** @description Taken: go to the form's redirect URL */

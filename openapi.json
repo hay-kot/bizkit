@@ -2,15 +2,20 @@
   "components": {
     "schemas": {
       "Accepted": {
-        "description": "A submission was taken.",
+        "description": "What `invites.accept` did.",
         "properties": {
-          "ok": {
-            "description": "Always true.",
+          "already_member": {
+            "description": "True when the user was a member already, so nothing changed.",
             "type": "boolean"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/WorkspaceId",
+            "description": "The workspace the user now belongs to."
           }
         },
         "required": [
-          "ok"
+          "workspace_id",
+          "already_member"
         ],
         "type": "object"
       },
@@ -1168,6 +1173,19 @@
           "status",
           "data",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "SubmissionAccepted": {
+        "description": "A submission was taken.",
+        "properties": {
+          "ok": {
+            "description": "Always true.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
         ],
         "type": "object"
       },
@@ -6532,7 +6550,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Accepted"
+                  "$ref": "#/components/schemas/SubmissionAccepted"
                 }
               }
             },

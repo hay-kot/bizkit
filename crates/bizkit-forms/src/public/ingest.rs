@@ -14,7 +14,7 @@ use tower_http::cors::{Any, CorsLayer};
 use utoipa::OpenApi;
 
 use super::parse::{self, LIMITS};
-use super::respond::{Accepted, Reply};
+use super::respond::{Reply, SubmissionAccepted};
 use crate::domain::{FormId, NewSubmission, StoredForm, SubmissionStatus, decide};
 use crate::events::SubmissionCreated;
 use crate::store;
@@ -33,7 +33,7 @@ pub(crate) fn router() -> Router {
 
 /// The docs for the public route, relative to the nest.
 #[derive(OpenApi)]
-#[openapi(paths(submit_docs), components(schemas(Accepted, ErrorBody)))]
+#[openapi(paths(submit_docs), components(schemas(SubmissionAccepted, ErrorBody)))]
 pub(crate) struct IngestDocs;
 
 #[utoipa::path(
@@ -49,7 +49,7 @@ pub(crate) struct IngestDocs;
         (Object = "application/json"),
     )),
     responses(
-        (status = 201, description = "Taken (JSON clients)", body = Accepted),
+        (status = 201, description = "Taken (JSON clients)", body = SubmissionAccepted),
         (status = 200, description = "Taken: a thank-you page", content_type = "text/html", body = String),
         (status = 303, description = "Taken: go to the form's redirect URL"),
         (status = 400, description = "The body is malformed, over 64 KiB or over the field limits", content(

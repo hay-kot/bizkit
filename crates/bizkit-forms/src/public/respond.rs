@@ -16,7 +16,7 @@ const CSP: &str = "default-src 'none'";
 
 /// A submission was taken.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub(crate) struct Accepted {
+pub(crate) struct SubmissionAccepted {
     /// Always true.
     pub ok: bool,
 }
@@ -43,7 +43,9 @@ impl Reply {
     /// The answer to a taken submission, spam included.
     pub(crate) fn accepted(self, redirect_url: Option<&str>) -> Response {
         match self {
-            Self::Json => (StatusCode::CREATED, Json(Accepted { ok: true })).into_response(),
+            Self::Json => {
+                (StatusCode::CREATED, Json(SubmissionAccepted { ok: true })).into_response()
+            }
             Self::Html => redirect_url.and_then(|url| HeaderValue::from_str(url).ok()).map_or_else(
                 || html(StatusCode::OK, "Thanks!", "<p>Your submission was received.</p>"),
                 |location| {

@@ -192,15 +192,15 @@ mod forms {
             )
             .await;
         sent.assert_status(StatusCode::OK);
-        let sent = f
+        let json_post = f
             .post(
                 key(&form),
                 "application/json",
                 r#"{"name":"Grace","age":36,"ok":true,"tags":["x","y"]}"#,
             )
             .await;
-        sent.assert_status(StatusCode::CREATED);
-        sent.assert_json(&json!({ "ok": true }));
+        json_post.assert_status(StatusCode::CREATED);
+        json_post.assert_json(&json!({ "ok": true }));
 
         let list = f.submissions(&form).await;
         let items = list["items"].as_array().unwrap();
@@ -467,8 +467,8 @@ mod forms {
         let before = first["next_before"].as_str().unwrap();
         let second = f.member.client.get(&format!("{path}?limit=2&before={before}")).await;
         assert_eq!(second["items"][0]["data"], json!({ "n": "2" }));
-        let before = second["next_before"].as_str().unwrap();
-        let last = f.member.client.get(&format!("{path}?limit=2&before={before}")).await;
+        let last_before = second["next_before"].as_str().unwrap();
+        let last = f.member.client.get(&format!("{path}?limit=2&before={last_before}")).await;
         assert_eq!(last["items"].as_array().unwrap().len(), 1);
         assert!(last["next_before"].is_null(), "the last page has no cursor");
 

@@ -189,7 +189,11 @@ mod tests {
         assert_eq!(meta.status, 200, "meta status");
         let body: serde_json::Value = serde_json::from_str(&meta.body).unwrap();
         assert_eq!(body["version"], env!("CARGO_PKG_VERSION"), "meta version");
-        assert_eq!(body["modules"], serde_json::json!(["scripts"]), "the compiled-in modules");
+        assert_eq!(
+            body["modules"],
+            serde_json::json!(["forms", "scripts"]),
+            "the compiled-in modules"
+        );
         let missing = get(&format!("http://{addr}"), "/api/v1/nope").await.unwrap();
         assert_eq!(missing.status, 404, "unknown API path");
         let page = get(&format!("http://{addr}"), "/w/acme/p/site/forms").await.unwrap();
