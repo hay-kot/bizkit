@@ -15,6 +15,7 @@ use crate::auth::{Oidc, OidcHttp, ReqwestOidc};
 use crate::config::Config;
 use crate::db::{Db, Owned};
 use crate::egress::{HttpClient, ReqwestHttp};
+use crate::jobs::{Bus, Handlers, Worker};
 use crate::limit::{Limits, Prefix, client_ip, limit_key};
 use crate::module::{Module, Registration, register_all};
 use crate::ops::{AccessLookup, Registry, SqlAccess};
@@ -49,6 +50,8 @@ struct PlatformInner {
     trusted_proxies: Vec<Prefix>,
     limits: Limits,
     secrets: ProjectSecrets,
+    bus: Bus,
+    handlers: Arc<Handlers>,
     shutdown: CancellationToken,
 }
 
@@ -124,6 +127,21 @@ impl Platform {
     #[must_use]
     pub fn secrets(&self) -> &ProjectSecrets {
         &self.0.secrets
+    }
+
+    /// Writes jobs and event deliveries into a write transaction, so they
+    /// commit with the change that caused them.
+    #[must_use]
+    pub fn bus(&self) -> &Bus {
+        &self.0.bus
+    }
+
+    /// The background job worker. [`Worker::run`] with
+    /// [`Platform::shutdown_token`] is what the server runs;
+    /// [`Worker::run_due`] runs due jobs once, for tests.
+    #[must_use]
+    pub fn worker(&self) -> Worker {
+        Worker::new(self.clone(), Arc::clone(&self.0.handlers))
     }
 
     pub(crate) fn oidc(&self) -> Option<&Oidc> {
@@ -268,7 +286,9 @@ impl App {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|err| anyhow::anyhow!("trusted_proxies: {err}"))?;
 
-        let Registration { registry, routes, public, .. } = registration;
+        let Registration { registry, routes, public, handlers, .. } = registration;
+        let handlers = Arc::new(handlers);
+        let bus = Bus::new(Arc::clone(&handlers), Arc::clone(&options.clock));
         let infos = modules
             .iter()
             .map(|module| ModuleInfo { name: module.name(), description: module.describe() })
@@ -286,6 +306,8 @@ impl App {
             trusted_proxies,
             limits: Limits::default(),
             secrets,
+            bus,
+            handlers,
             shutdown: CancellationToken::new(),
         }));
         for module in &modules {

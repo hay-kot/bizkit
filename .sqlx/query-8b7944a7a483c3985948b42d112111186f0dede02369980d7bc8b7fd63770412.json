@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE jobs SET status = 'queued', locked_until = NULL, updated_at = ?\n         WHERE status = 'running' AND locked_until < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8b7944a7a483c3985948b42d112111186f0dede02369980d7bc8b7fd63770412"
+}

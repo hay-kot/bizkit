@@ -12,6 +12,7 @@ pub mod db;
 pub mod egress;
 pub mod error;
 pub mod ids;
+pub mod jobs;
 pub mod limit;
 mod module;
 pub mod net;

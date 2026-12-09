@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE jobs SET status = 'queued', locked_until = NULL, attempts = attempts - 1, updated_at = ?\n         WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "78d30720e98e2ca3f50bdeab0f2c06cd91111b8a8260265fb1fd027b855ff1ef"
+}

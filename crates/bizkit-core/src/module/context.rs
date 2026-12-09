@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 
 use super::{Module, PublicResolver, PublicRoutes};
 use crate::core_module::CoreModule;
+use crate::jobs::{Event, EventFanOut, Handlers, Job, JobHandler, Subscriber, check_lane_owner};
 use crate::ops::{Operation, Owner, Registry};
 
 /// Prefixes core's own routes use, so a module can't claim them.
@@ -20,6 +21,7 @@ pub(crate) struct Registration {
     pub(crate) public: Vec<PublicRoutes>,
     /// Each tenant table with the module that named it.
     pub(crate) tenant_tables: Vec<(&'static str, &'static str)>,
+    pub(crate) handlers: Handlers,
 }
 
 /// A module's authenticated raw routes and their docs.
@@ -139,6 +141,61 @@ impl<'a> ModuleContext<'a> {
             docs,
         });
         Ok(())
+    }
+
+    /// Registers the handler for job kind `J::KIND`. The kind and a
+    /// non-default `J::LANE` start with the module name.
+    ///
+    /// # Errors
+    ///
+    /// When the kind or lane isn't the module's, the kind is already
+    /// registered, or the timeout or lane concurrency is out of range.
+    pub fn job<J: Job, H: JobHandler<J>>(&mut self, handler: H) -> anyhow::Result<()> {
+        if !self.owns(J::KIND) {
+            bail!(
+                "module {} can't handle job kind {}: kinds must start with the module name",
+                self.module,
+                J::KIND
+            );
+        }
+        check_lane_owner(self.module, self.is_core(), J::LANE, J::KIND)?;
+        self.registration.handlers.add_job::<J, H>(handler)
+    }
+
+    /// Subscribes to event `E`. Each published event becomes one job per
+    /// subscriber. A non-default `S::LANE` starts with the module name.
+    ///
+    /// # Errors
+    ///
+    /// When the subscriber name is already used for the event, the lane isn't
+    /// the module's, or the timeout or lane concurrency is out of range.
+    pub fn subscribe<E: Event, S: Subscriber<E>>(&mut self, subscriber: S) -> anyhow::Result<()> {
+        check_lane_owner(self.module, self.is_core(), S::LANE, S::NAME)?;
+        self.registration.handlers.add_subscriber::<E, S>(subscriber)
+    }
+
+    /// Adds a writer that runs inside every `Bus::publish`, after the
+    /// subscriber deliveries. Only core may.
+    ///
+    /// # Errors
+    ///
+    /// When a module other than core calls it.
+    pub fn event_fan_out(&mut self, fan_out: impl EventFanOut) -> anyhow::Result<()> {
+        if !self.is_core() {
+            bail!("module {} can't add an event fan-out: only core may", self.module);
+        }
+        self.registration.handlers.fan_outs.push(std::sync::Arc::new(fan_out));
+        Ok(())
+    }
+
+    const fn is_core(&self) -> bool {
+        matches!(self.owner, Owner::Core)
+    }
+
+    fn owns(&self, name: &str) -> bool {
+        self.is_core()
+            || name == self.module
+            || name.strip_prefix(self.module).is_some_and(|rest| rest.starts_with(['.', '_', '-']))
     }
 
     /// Records the tables that hold tenant data, each with `workspace_id` and
