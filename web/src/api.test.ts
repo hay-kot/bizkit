@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { failureMessage, fillPath, queryString, sentence } from "./api";
+import { call, failureMessage, fillPath, queryString, sentence } from "./api";
 
 describe("api helpers", () => {
   test("fillPath escapes each param and refuses a missing one", () => {
@@ -31,5 +31,26 @@ describe("queryString", () => {
     expect(queryString({ kind: "forms.form", limit: 5 })).toBe("?kind=forms.form&limit=5");
     expect(queryString({ kind: "a b", limit: undefined, skip: null })).toBe("?kind=a+b");
     expect(queryString()).toBe("");
+  });
+
+  test("call passes its signal to fetch, so an aborted call rejects", async () => {
+    const real = globalThis.fetch;
+    let seen: AbortSignal | null | undefined;
+    globalThis.fetch = ((_url: string, init?: RequestInit) => {
+      seen = init?.signal;
+      return Promise.reject(new DOMException("aborted", "AbortError"));
+    }) as typeof fetch;
+    try {
+      const held = new AbortController();
+      held.abort();
+      const failed = await call("get", "/api/v1/me", { signal: held.signal }).then(
+        () => undefined,
+        (failure: unknown) => failure,
+      );
+      expect(failed instanceof DOMException).toBe(true);
+      expect(seen).toBe(held.signal);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });

@@ -33,13 +33,14 @@ export function createEventStream(at: () => { ws: string; p: string; id: string 
     () => {
       const { ws, p, id } = at();
       let alive = true;
+      const held = new AbortController();
       reset();
       setProblem(undefined);
       void follow({
         alive: () => alive,
         paused: () => position.more,
         after: () => position.after,
-        read: (after, wait) => feedsApi.events(ws, p, id, after, wait),
+        read: (after, wait) => feedsApi.events(ws, p, id, after, wait, held.signal),
         apply: (page) => {
           setItems((now) => [...(now ?? []), ...page.items]);
           take(page);
@@ -51,6 +52,7 @@ export function createEventStream(at: () => { ws: string; p: string; id: string 
       });
       return () => {
         alive = false;
+        held.abort();
       };
     },
   );

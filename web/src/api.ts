@@ -98,7 +98,11 @@ type Options = {
   path?: Record<string, string>;
   query?: Record<string, string | number | null | undefined>;
   body?: unknown;
+  signal?: AbortSignal;
 };
+
+/** What every call may add: `signal` cancels the request, as for `fetch`. */
+export type CallOptions = { signal?: AbortSignal };
 
 /** `?a=1&b=2` from the params that have a value, or an empty string. */
 export function queryString(query: Options["query"] = {}): string {
@@ -118,14 +122,15 @@ export function queryString(query: Options["query"] = {}): string {
 export async function call<P extends Path, M extends MethodsOf<P>>(
   method: M,
   path: P,
-  ...[input]: keyof Input<P, M> extends never ? [] : [Input<P, M>]
+  ...[input]: keyof Input<P, M> extends never ? [CallOptions?] : [Input<P, M> & CallOptions]
 ): Promise<Output<P, M>> {
-  const { path: params, query, body } = (input ?? {}) as Options;
+  const { path: params, query, body, signal } = (input ?? {}) as Options;
   const response = await fetch(fillPath(path, params) + queryString(query), {
     method: method.toUpperCase(),
     credentials: "same-origin",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   if (!response.ok) throw await failure(response);
   if (response.status === 202 || response.status === 204) return undefined as Output<P, M>;
