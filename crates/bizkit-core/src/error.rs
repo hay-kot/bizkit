@@ -31,6 +31,15 @@ pub enum ApiError {
     /// The input failed deserialization or validation.
     #[error("invalid input")]
     Validation(FieldErrors),
+    /// The thing existed and is gone for good, such as feed events past the
+    /// retention limit. `data` adds top-level fields to the error body.
+    #[error("{message}")]
+    Gone {
+        /// What is gone.
+        message: String,
+        /// Extra top-level fields of the body, such as a position to resume from.
+        data: BTreeMap<String, serde_json::Value>,
+    },
     /// Too many requests; retry later.
     #[error("rate limited")]
     RateLimited {
@@ -70,6 +79,8 @@ pub enum ErrorCode {
     Conflict,
     /// 422
     Validation,
+    /// 410
+    Gone,
     /// 429
     RateLimited,
     /// 500
@@ -87,6 +98,7 @@ impl ErrorCode {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Conflict => StatusCode::CONFLICT,
             Self::Validation => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Gone => StatusCode::GONE,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -98,6 +110,10 @@ impl ErrorCode {
 pub struct ErrorBody {
     /// What went wrong.
     pub error: ErrorDetail,
+    /// Extra fields some errors add beside `error`, such as `oldest_seq` on
+    /// a 410 from a feed.
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub data: BTreeMap<String, serde_json::Value>,
 }
 
 /// The details of an [`ErrorBody`].
@@ -123,6 +139,7 @@ impl ApiError {
             Self::NotFound => ErrorCode::NotFound,
             Self::Conflict(_) => ErrorCode::Conflict,
             Self::Validation(_) => ErrorCode::Validation,
+            Self::Gone { .. } => ErrorCode::Gone,
             Self::RateLimited { .. } => ErrorCode::RateLimited,
             Self::Internal(_) => ErrorCode::Internal,
         }
@@ -138,7 +155,8 @@ impl ApiError {
         };
         let fields =
             if let Self::Validation(errors) = self { Some(errors.as_map().clone()) } else { None };
-        ErrorBody { error: ErrorDetail { code: self.code(), message, fields } }
+        let data = if let Self::Gone { data, .. } = self { data.clone() } else { BTreeMap::new() };
+        ErrorBody { error: ErrorDetail { code: self.code(), message, fields }, data }
     }
 
     /// Logs the cause of an `Internal` error with the request id.
@@ -181,6 +199,19 @@ mod tests {
           }
         }
         "#);
+    }
+
+    #[test]
+    fn gone_errors_add_top_level_data() {
+        let data = BTreeMap::from([("oldest_seq".to_owned(), serde_json::json!(7))]);
+        let err = ApiError::Gone { message: "pruned".to_owned(), data };
+        assert_eq!(err.code().status(), StatusCode::GONE, "410");
+        let body = serde_json::to_value(err.body()).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({"error": {"code": "gone", "message": "pruned"}, "oldest_seq": 7}),
+            "data sits beside error"
+        );
     }
 
     #[test]

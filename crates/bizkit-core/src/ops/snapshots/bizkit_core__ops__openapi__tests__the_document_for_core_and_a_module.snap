@@ -60,6 +60,9 @@ expression: spec
         "type": "object"
       },
       "ErrorBody": {
+        "additionalProperties": {
+          "description": "Extra fields some errors add beside `error`, such as `oldest_seq` on\na 410 from a feed."
+        },
         "description": "The body of every non-2xx response.",
         "properties": {
           "error": {
@@ -81,6 +84,7 @@ expression: spec
           "not_found",
           "conflict",
           "validation",
+          "gone",
           "rate_limited",
           "internal"
         ],

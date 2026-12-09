@@ -828,12 +828,14 @@ export interface components {
         ErrorBody: {
             /** @description What went wrong. */
             error: components["schemas"]["ErrorDetail"];
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description The machine-readable error kind.
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "validation" | "rate_limited" | "internal";
+        ErrorCode: "bad_request" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "validation" | "gone" | "rate_limited" | "internal";
         /** @description The details of an [`ErrorBody`]. */
         ErrorDetail: {
             /** @description The error kind. */
