@@ -373,6 +373,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/test-verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a feed's verifier on a pasted request, storing nothing */
+        post: operations["feeds.test_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/projects/{project_id}/forms": {
         parameters: {
             query?: never;
@@ -1203,6 +1220,10 @@ export interface components {
          * @enum {string}
          */
         OnFailureName: "open" | "closed";
+        /** @description The request's headers, as pairs or as an object. */
+        PastedHeaders: string[][] | {
+            [key: string]: string;
+        };
         /**
          * @description A provider with a known signature scheme.
          * @enum {string}
@@ -1561,6 +1582,15 @@ export interface components {
          * @enum {string}
          */
         SubmissionStatus: "inbox" | "spam";
+        /** @description What the verifier made of the pasted request. */
+        TestVerifyResult: {
+            /** @description True when the verifier would accept the request. */
+            ok: boolean;
+            /** @description Why it failed. */
+            reason?: string | null;
+            /** @description What vouched for it, as `<kind>:<secret name>`. */
+            verified_by?: string | null;
+        };
         /** Format: date-time */
         Timestamp: string;
         /** @description Where the signed timestamp comes from. */
@@ -3875,6 +3905,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "feeds.test_verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: components["schemas"]["WorkspaceId"];
+                project_id: components["schemas"]["ProjectId"];
+                feed_id: components["schemas"]["FeedId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The pasted request's body as text. Leave it out when `body_base64` is
+                     *     set.
+                     */
+                    body?: string;
+                    /** @description The body as base64, for bytes that are not UTF-8. */
+                    body_base64?: string | null;
+                    /** @description The pasted request's headers. */
+                    headers: components["schemas"]["PastedHeaders"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestVerifyResult"];
                 };
             };
             /** @description Unauthorized */

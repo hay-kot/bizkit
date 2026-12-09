@@ -3,6 +3,7 @@
 
 mod events;
 mod feeds;
+mod test_verify;
 
 use bizkit_core::ModuleContext;
 use bizkit_core::ids::{ProjectId, WorkspaceId};
@@ -33,6 +34,7 @@ pub(crate) fn register(cx: &mut ModuleContext<'_>) -> anyhow::Result<()> {
     cx.op(feeds::FeedsCreate)?;
     cx.op(feeds::FeedsUpdate)?;
     cx.op(feeds::FeedsDelete)?;
+    cx.op(test_verify::FeedsTestVerify)?;
     cx.op(events::EventsList)?;
     cx.op_alias(events::EventsList::ID, "/feeds/{feed_id}/events", FeedById)
 }

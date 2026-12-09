@@ -1135,6 +1135,31 @@
         ],
         "type": "string"
       },
+      "PastedHeaders": {
+        "description": "The request's headers, as pairs or as an object.",
+        "oneOf": [
+          {
+            "description": "`[[\"name\", \"value\"], ...]`; a name may repeat.",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "`{\"name\": \"value\"}`.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        ]
+      },
       "Preset": {
         "description": "A provider with a known signature scheme.",
         "enum": [
@@ -2006,6 +2031,33 @@
           "spam"
         ],
         "type": "string"
+      },
+      "TestVerifyResult": {
+        "description": "What the verifier made of the pasted request.",
+        "properties": {
+          "ok": {
+            "description": "True when the verifier would accept the request.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_by": {
+            "description": "What vouched for it, as `<kind>:<secret name>`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
       },
       "Timestamp": {
         "format": "date-time",
@@ -5642,6 +5694,147 @@
           "feeds"
         ],
         "x-bizkit-access": "project:read",
+        "x-bizkit-module": "feeds"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/projects/{project_id}/feeds/{feed_id}/test-verify": {
+      "post": {
+        "operationId": "feeds.test_verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId",
+              "description": "The workspace."
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project."
+            }
+          },
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FeedId",
+              "description": "The feed whose verifier runs."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "description": "The pasted request's body as text. Leave it out when `body_base64` is\nset.",
+                    "type": "string"
+                  },
+                  "body_base64": {
+                    "description": "The body as base64, for bytes that are not UTF-8.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "headers": {
+                    "$ref": "#/components/schemas/PastedHeaders",
+                    "description": "The pasted request's headers."
+                  }
+                },
+                "required": [
+                  "headers"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestVerifyResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run a feed's verifier on a pasted request, storing nothing",
+        "tags": [
+          "feeds"
+        ],
+        "x-bizkit-access": "project:write",
         "x-bizkit-module": "feeds"
       }
     },
