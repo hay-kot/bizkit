@@ -1,9 +1,10 @@
 import core from "./core";
+import scripts from "./scripts";
 import { type Params, type Section, fill, match } from "./match";
 import type { NavItem, PaletteContext, PaletteRow, WebModule, WebRoute } from "./types";
 
 /** Every web module, in the order their routes register. Each feature module adds one line. */
-export const modules: WebModule[] = [core];
+export const modules: WebModule[] = [core, scripts];
 
 export type Resolved = { module: string; route: WebRoute; params: Params };
 
@@ -18,9 +19,17 @@ export function resolve(path: string, list: readonly WebModule[] = modules): Res
   return undefined;
 }
 
-/** The nav items of one section, lowest `order` first. */
-export function navFor(section: Section, list: readonly WebModule[] = modules): NavItem[] {
+const isOn = (module: WebModule, featureOn?: (name: string) => boolean) =>
+  !module.feature || !featureOn || featureOn(module.feature);
+
+/** The nav items of one section, lowest `order` first. `featureOn` hides the items of a module that is off. */
+export function navFor(
+  section: Section,
+  list: readonly WebModule[] = modules,
+  featureOn?: (name: string) => boolean,
+): NavItem[] {
   return list
+    .filter((module) => isOn(module, featureOn))
     .flatMap((module) => module.nav)
     .filter((item) => item.section === section)
     .toSorted((a, b) => a.order - b.order);
@@ -39,6 +48,7 @@ export function paletteRows(
 ): PaletteRow[] {
   const rows: PaletteRow[] = [];
   for (const module of list) {
+    if (!isOn(module, cx.featureOn)) continue;
     for (const item of module.nav) {
       const to = navHref(item, params);
       if (!to || (item.adminOnly && !cx.admin)) continue;

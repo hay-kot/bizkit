@@ -27,6 +27,14 @@ export type SessionView = Schemas["SessionView"];
 export type SecretInfo = Schemas["SecretInfo"];
 export type Feature = Schemas["Feature"];
 export type Role = Schemas["Role"];
+export type Script = Schemas["Script"];
+export type ScriptSummary = Schemas["ScriptSummary"];
+export type ScriptRun = Schemas["ScriptRun"];
+export type ScriptRunSummary = Schemas["ScriptRunSummary"];
+export type RunStatus = Schemas["RunStatus"];
+export type HookInfo = Schemas["ScriptsHookInfo"];
+export type TargetKind = Schemas["ScriptsTargetKind"];
+export type TargetOption = Schemas["ScriptsTargetOption"];
 export type TokenLevel = Schemas["TokenLevel"];
 export type TokenExpiry = Schemas["TokenExpiry"];
 
@@ -56,8 +64,18 @@ type BodyOf<O> = O extends { requestBody: infer B }
     : { body: Json<NonNullable<B>> }
   : unknown;
 
-/** What a call needs besides its method and path: the `{...}` params and the JSON body, when the operation has them. */
-export type Input<P extends Path, M extends Method> = PathParams<Op<P, M>> & BodyOf<Op<P, M>>;
+type QueryOf<O> = O extends { parameters: { query: infer Q } }
+  ? { query: Q }
+  : O extends { parameters: { query?: infer Q } }
+    ? [NonNullable<Q>] extends [never]
+      ? unknown
+      : { query?: NonNullable<Q> }
+    : unknown;
+
+/** What a call needs besides its method and path: the `{...}` params, the query and the JSON body, when the operation has them. */
+export type Input<P extends Path, M extends Method> = PathParams<Op<P, M>> &
+  QueryOf<Op<P, M>> &
+  BodyOf<Op<P, M>>;
 export type Output<P extends Path, M extends Method> = Reply<Op<P, M>>;
 
 /** The path with each `{name}` replaced by its escaped value. A missing param throws: it is a bug, not a user error. */
@@ -69,7 +87,21 @@ export function fillPath(template: string, params: Record<string, string> = {}):
   });
 }
 
-type Options = { path?: Record<string, string>; body?: unknown };
+type Options = {
+  path?: Record<string, string>;
+  query?: Record<string, string | number | null | undefined>;
+  body?: unknown;
+};
+
+/** `?a=1&b=2` from the params that have a value, or an empty string. */
+export function queryString(query: Options["query"] = {}): string {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null) params.set(name, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
 
 /**
  * Calls an operation by method and path, as written in the schema: `call("get",
@@ -81,8 +113,8 @@ export async function call<P extends Path, M extends MethodsOf<P>>(
   path: P,
   ...[input]: keyof Input<P, M> extends never ? [] : [Input<P, M>]
 ): Promise<Output<P, M>> {
-  const { path: params, body } = (input ?? {}) as Options;
-  const response = await fetch(fillPath(path, params), {
+  const { path: params, query, body } = (input ?? {}) as Options;
+  const response = await fetch(fillPath(path, params) + queryString(query), {
     method: method.toUpperCase(),
     credentials: "same-origin",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
@@ -131,6 +163,7 @@ export function sentence(text: string): string {
 
 const V1 = "/api/v1";
 const WS = `${V1}/workspaces/{workspace_id}` as const;
+const SCRIPTS = `${WS}/projects/{project_id}/scripts` as const;
 
 /** The operations the pages use, by name. Each is one typed `call`. */
 export const api = {
@@ -197,5 +230,37 @@ export const api = {
   deleteSecret: (workspace_id: string, project_id: string, name: string) =>
     call("delete", `${WS}/projects/{project_id}/secrets/{name}`, {
       path: { workspace_id, project_id, name },
+    }),
+
+  hooks: (workspace_id: string, project_id: string) =>
+    call("get", `${SCRIPTS}/hooks`, { path: { workspace_id, project_id } }),
+  targets: (workspace_id: string, project_id: string, kind: string) =>
+    call("get", `${SCRIPTS}/targets`, { path: { workspace_id, project_id }, query: { kind } }),
+  scripts: (workspace_id: string, project_id: string) =>
+    call("get", `${SCRIPTS}`, { path: { workspace_id, project_id } }),
+  script: (workspace_id: string, project_id: string, script_id: string) =>
+    call("get", `${SCRIPTS}/{script_id}`, { path: { workspace_id, project_id, script_id } }),
+  createScript: (
+    workspace_id: string,
+    project_id: string,
+    body: { hook: string; name: string; source: string; targets?: string[]; enabled?: boolean },
+  ) => call("post", `${SCRIPTS}`, { path: { workspace_id, project_id }, body }),
+  updateScript: (
+    workspace_id: string,
+    project_id: string,
+    script_id: string,
+    body: { name?: string; source?: string; targets?: string[]; enabled?: boolean },
+  ) =>
+    call("patch", `${SCRIPTS}/{script_id}`, {
+      path: { workspace_id, project_id, script_id },
+      body,
+    }),
+  deleteScript: (workspace_id: string, project_id: string, script_id: string) =>
+    call("delete", `${SCRIPTS}/{script_id}`, { path: { workspace_id, project_id, script_id } }),
+  runs: (workspace_id: string, project_id: string, script_id: string) =>
+    call("get", `${SCRIPTS}/{script_id}/runs`, { path: { workspace_id, project_id, script_id } }),
+  run: (workspace_id: string, project_id: string, script_id: string, run_id: string) =>
+    call("get", `${SCRIPTS}/{script_id}/runs/{run_id}`, {
+      path: { workspace_id, project_id, script_id, run_id },
     }),
 };

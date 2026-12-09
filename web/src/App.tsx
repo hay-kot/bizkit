@@ -1,10 +1,11 @@
-import { Loading, createEffect, onSettled } from "solid-js";
+import { Loading, createEffect, createMemo, onSettled } from "solid-js";
 import { dynamicComponent } from "solid-js";
-import { resolve } from "./modules";
+import { modules, resolve } from "./modules";
 import { safeNext, signInHref } from "./next";
+import FeatureOff from "./pages/FeatureOff";
 import NotFound from "./pages/NotFound";
 import { location, navigate } from "./router";
-import { account, loadAccount, remember } from "./session";
+import { account, featureOn, featuresKnown, loadAccount, remember } from "./session";
 import { Bar } from "./shell/Bar";
 import { Palette, isPaletteKey, setPaletteOpen } from "./shell/Palette";
 import { PageSkeleton } from "./ui/Skeleton";
@@ -13,8 +14,17 @@ import { Toaster } from "./ui/Toast";
 
 const SIGN_IN = "/sign-in";
 
+/** True when the URL names a page of a module that the workspace has turned off. */
+const moduleOff = createMemo(() => {
+  const found = resolve(location().path);
+  const feature = modules.find((module) => module.name === found?.module)?.feature;
+  const ws = found?.params["ws"];
+  return !!feature && featuresKnown(ws) && !featureOn(ws, feature);
+});
+
 /** The page the URL names: its code loads on first use, and an unknown path gets the not-found page. */
 const Page = dynamicComponent(() => {
+  if (moduleOff()) return FeatureOff;
   const found = resolve(location().path);
   return found ? found.route.component().then((loaded) => loaded.default) : NotFound;
 });

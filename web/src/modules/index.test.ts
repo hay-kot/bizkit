@@ -88,4 +88,30 @@ describe("web modules", () => {
     expect(nowhere, "nav rows need their params").toEqual([]);
     expect(items.length).toBeGreaterThan(0);
   });
+
+  test("a module's links and palette rows go while its feature is off", () => {
+    const params = { ws: "acme", p: "site" };
+    const off = (name: string) => name !== "scripts";
+    expect(navFor("project", modules, off).map((item) => item.label)).toEqual(["Secrets"]);
+    expect(navFor("project", modules, () => true).map((item) => item.label)).toEqual([
+      "Secrets",
+      "Scripts",
+    ]);
+    const rows = (featureOn: (name: string) => boolean) =>
+      paletteRows({ ws: "acme", project: "site", admin: true, featureOn }, params).map(
+        (row) => row.label,
+      );
+    expect(rows(off)).not.toContain("Scripts");
+    expect(rows(off)).not.toContain("New script");
+    expect(rows(() => true)).toContain("New script");
+  });
+
+  test("the scripts pages resolve with the script id", () => {
+    expect(resolve("/w/acme/p/site/scripts")?.module).toBe("scripts");
+    expect(resolve("/w/acme/p/site/scripts/abc")?.params).toEqual({
+      ws: "acme",
+      p: "site",
+      id: "abc",
+    });
+  });
 });

@@ -1,5 +1,13 @@
 import { createSignal } from "solid-js";
-import { ApiFailure, type Me, type MyWorkspace, type Project, type Role, api } from "./api";
+import {
+  ApiFailure,
+  type Feature,
+  type Me,
+  type MyWorkspace,
+  type Project,
+  type Role,
+  api,
+} from "./api";
 import { type Last, parseLast, remembered } from "./lastModel";
 
 /** undefined while the first GET /me is out; null when signed out. */
@@ -53,6 +61,25 @@ export async function loadProjects(ws: string): Promise<Project[]> {
 
 export function forgetWorkspace(ws: string) {
   setProjectMap(({ [ws]: _gone, ...rest }) => rest);
+}
+
+const [featureMap, setFeatureMap] = createSignal<Record<string, Feature[]>>({});
+
+/**
+ * Whether a module is on in a workspace. Unknown (before the list loads, or without a workspace) counts as off,
+ * so the bar never shows a link that then goes away.
+ */
+export const featureOn = (ws: string | undefined, name: string): boolean =>
+  !!ws && !!featureMap()[ws]?.some((feature) => feature.name === name && feature.enabled);
+
+/** Whether the features of a workspace have loaded. */
+export const featuresKnown = (ws: string | undefined): boolean =>
+  !!ws && featureMap()[ws] !== undefined;
+
+/** Loads a workspace's features for the bar, the palette and the module pages. Settings calls it after a switch. */
+export async function loadFeatures(ws: string): Promise<void> {
+  const { items } = await api.features(ws);
+  setFeatureMap((all) => ({ ...all, [ws]: items }));
 }
 
 const LAST_KEY = "bizkit.last";

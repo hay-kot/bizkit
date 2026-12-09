@@ -1,6 +1,7 @@
 import { For, createSignal } from "solid-js";
 import { api } from "../../api";
 import { createLoad } from "../../load";
+import { loadFeatures } from "../../session";
 import { EmptyState } from "../../ui/EmptyState";
 import { Skeleton } from "../../ui/Skeleton";
 import { Switch } from "../../ui/Switch";
@@ -20,6 +21,7 @@ export default function Features(props: { ws: string }) {
       run: () => api.setFeature(props.ws, name, enabled),
     });
     features.reload();
+    await loadFeatures(props.ws).catch(() => undefined);
     setSaving(undefined);
   };
 

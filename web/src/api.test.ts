@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { failureMessage, fillPath, sentence } from "./api";
+import { failureMessage, fillPath, queryString, sentence } from "./api";
 
 describe("api helpers", () => {
   test("fillPath escapes each param and refuses a missing one", () => {
@@ -23,5 +23,13 @@ describe("api helpers", () => {
       }),
     ).toBe("Name must be 1 to 120 characters.");
     expect(failureMessage({ message: "forbidden" })).toBe("Forbidden.");
+  });
+});
+
+describe("queryString", () => {
+  test("keeps the params that have a value and escapes them", () => {
+    expect(queryString({ kind: "forms.form", limit: 5 })).toBe("?kind=forms.form&limit=5");
+    expect(queryString({ kind: "a b", limit: undefined, skip: null })).toBe("?kind=a+b");
+    expect(queryString()).toBe("");
   });
 });

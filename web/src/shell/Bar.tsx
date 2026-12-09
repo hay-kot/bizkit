@@ -1,9 +1,17 @@
 import mark from "../assets/bizkit.svg";
 import { For, Show, createEffect } from "solid-js";
-import { navFor, navHref } from "../modules";
+import { modules, navFor, navHref } from "../modules";
 import type { NavItem } from "../modules/types";
 import { follow, location, navigate } from "../router";
-import { account, loadProjects, projectsOf, signOut, workspaceList } from "../session";
+import {
+  account,
+  featureOn,
+  loadFeatures,
+  loadProjects,
+  projectsOf,
+  signOut,
+  workspaceList,
+} from "../session";
 import type { MenuItem } from "../ui/Menu";
 import { act } from "../ui/submit";
 import { MenuButton } from "./MenuButton";
@@ -15,7 +23,8 @@ const SHORTCUT = isMac ? "⌘K" : "Ctrl K";
 
 /** The links a person can see, project pages first: the section order of the app. */
 function links(): NavItem[] {
-  return [...navFor("project"), ...navFor("workspace")].filter(
+  const on = (name: string) => featureOn(targets().ws, name);
+  return [...navFor("project", modules, on), ...navFor("workspace", modules, on)].filter(
     (item) => !item.adminOnly || isAdmin(),
   );
 }
@@ -81,6 +90,12 @@ function ProjectSwitcher() {
 }
 
 function NavLinks() {
+  createEffect(
+    () => targets().ws,
+    (id) => {
+      if (id) void loadFeatures(id).catch(() => undefined);
+    },
+  );
   return (
     <nav class="bar-links" aria-label="Pages">
       <For each={links()}>

@@ -392,6 +392,22 @@
   min-width: 0;
   overflow-y: auto;
   background: var(--chrome);
+  border-left: 1px solid var(--line);
+}
+
+/* On a phone a side panel stands under the page, full width, with no edge to drag. */
+@media (max-width: 720px) {
+  .with-panel {
+    flex-direction: column;
+  }
+  .side-panel {
+    width: auto !important;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .side-edge {
+    display: none;
+  }
 }
 
 /* A table on a narrow screen: the header goes and each row stacks its cells, so nothing scrolls sideways. */

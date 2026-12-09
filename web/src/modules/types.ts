@@ -30,7 +30,13 @@ export type NavItem = {
 };
 
 /** What a palette source knows about where the person is. */
-export type PaletteContext = { ws?: string; project?: string; admin: boolean };
+export type PaletteContext = {
+  ws?: string;
+  project?: string;
+  admin: boolean;
+  /** Whether a module is on in the workspace. Left out, every module counts as on. */
+  featureOn?: (name: string) => boolean;
+};
 
 /**
  * A row in the command palette. `group` is the container (`Forms`), `kind` a muted type word (`form`),
@@ -63,6 +69,8 @@ export type EntitySection = {
 
 export type WebModule = {
   name: string;
+  /** The workspace feature that turns the module on and off. Core has none. A module with one hides its links while it is off. */
+  feature?: string;
   routes: WebRoute[];
   nav: NavItem[];
   palette?: PaletteSource;
