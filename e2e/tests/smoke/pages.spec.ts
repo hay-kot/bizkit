@@ -1,4 +1,5 @@
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
+import { createForm, postSubmission } from '../../fixtures/forms'
 import { createScript } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
@@ -212,5 +213,47 @@ test.describe('scripts, as an admin', () => {
     await expect(page.getByRole('heading', { name: 'Notify' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'No runs yet' })).toBeVisible()
     await expectCleanPage(page, errors)
+  })
+})
+
+test.describe('forms, as an admin', () => {
+  test.use({ persona: 'team' })
+
+  test('the empty forms list is clean, with the create dialog open too', async ({ page, world }) => {
+    const errors = trackPageErrors(page)
+    const list = `/w/${world.workspace.id}/p/${world.project.id}/forms`
+    await page.goto(list)
+    await expect(page.getByRole('heading', { name: 'No forms yet' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Forms', exact: true })).toBeVisible()
+    await expectCleanPage(page, errors)
+    await page.goto(`${list}?new=1`)
+    await expect(page.getByRole('dialog', { name: 'New form' })).toBeVisible()
+    await expectCleanPage(page, errors)
+  })
+
+  test('the forms list and every tab of a form page are clean', async ({ page, world, baseURL }) => {
+    const errors = trackPageErrors(page)
+    const form = await createForm(page.request, world, { name: 'Contact' })
+    await postSubmission(baseURL!, form.public_key, { name: 'Ada', message: 'Hello there' })
+    const list = `/w/${world.workspace.id}/p/${world.project.id}/forms`
+    await page.goto(list)
+    await expect(page.getByRole('row', { name: /Contact.*Enabled/ })).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    await page.goto(`${list}/${form.id}`)
+    await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
+    await expect(page.getByRole('row', { name: /Hello there/ })).toBeVisible()
+    await expectCleanPage(page, errors)
+    await page.getByRole('row', { name: /Hello there/ }).getByRole('button').click()
+    await expect(page.getByRole('complementary', { name: 'Submission details' })).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    for (const tab of ['Embed', 'Settings', 'Scripts']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
+      if (tab === 'Scripts') await expect(page.getByRole('heading', { name: 'No scripts for this form' })).toBeVisible()
+      await expectCleanPage(page, errors)
+    }
   })
 })
