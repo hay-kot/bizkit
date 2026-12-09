@@ -216,6 +216,7 @@ export function Tests(props: {
       setFailure(list.error);
       return;
     }
+    const keys = props.cases.map((c) => c.key);
     setRunning(true);
     setFailure(undefined);
     try {
@@ -224,14 +225,16 @@ export function Tests(props: {
         source: props.source,
         cases: list.cases,
       });
-      setResults(new Map(done.results.map((r) => [r.name.trim().toLowerCase(), r])));
+      // Results come back one per case, in order. Keying them by the draft's key keeps a
+      // result on its case when the case is renamed after the run.
+      setResults(new Map(done.results.map((r, i) => [keys[i] ?? r.name, r])));
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
     } finally {
       setRunning(false);
     }
   };
-  const resultOf = (c: DraftCase) => results().get(c.name.trim().toLowerCase());
+  const resultOf = (c: DraftCase) => results().get(c.key);
 
   return (
     <div class="block" role="region" aria-label="Tests">

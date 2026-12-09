@@ -45,6 +45,13 @@ test('a pre_validate case passes, fails when its expectation changes, and saves 
   await expect(result.getByLabel('Output')).toContainText('"action": "accept"')
   await expectCleanPage(page, errors)
 
+  // A rename keeps the case's result until the next run.
+  await tests.getByLabel('case name').fill('renamed case')
+  await expect(list.getByRole('button', { name: 'renamed case' })).toBeVisible()
+  await expect(list.getByText('Pass')).toBeVisible()
+  await expect(result).toBeVisible()
+  await tests.getByLabel('case name').fill('accepts a plain post')
+
   await tests.getByLabel('expected output (JSON)').fill('{ "action": "spam", "reason": "x" }')
   await tests.getByRole('button', { name: 'Run tests' }).click()
   await expect(list.getByText('Fail')).toBeVisible()
