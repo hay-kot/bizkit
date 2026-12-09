@@ -1,0 +1,50 @@
+name: Tests
+
+on:
+  workflow_call:
+
+jobs:
+  check:
+    name: "Check"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install tools
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Check
+        run: mise run check
+        env:
+          # Full debug info for every test binary, built with and without
+          # test-hooks, fills the runner's disk. Line tables keep panic
+          # locations.
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
+  e2e:
+    name: "E2E"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install tools
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # scripts/test-e2e.sh installs the browser too, but without the system
+      # libraries a fresh runner image may lack.
+      - name: Install Chromium
+        run: |
+          bun install --frozen-lockfile --cwd e2e
+          e2e/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run Playwright
+        run: mise run test:e2e
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
