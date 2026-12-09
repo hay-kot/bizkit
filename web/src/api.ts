@@ -298,7 +298,7 @@ export const api = {
   testScript: (
     workspace_id: string,
     project_id: string,
-    body: { script_id: string; source: string; cases: TestCase[] },
+    body: { script_id?: string; hook?: string; source: string; cases: TestCase[] },
   ) => call("post", `${SCRIPTS}/test`, { path: { workspace_id, project_id }, body }),
 
   forms: (workspace_id: string, project_id: string) =>

@@ -1648,7 +1648,7 @@ export interface components {
             /** @description How it ended. */
             status: components["schemas"]["RunStatus"];
         };
-        /** @description A script in a list: everything but the source. */
+        /** @description A script in a list: everything but the source, plus its newest run. */
         ScriptSummary: {
             /** @description When it was created. */
             created_at: components["schemas"]["Timestamp"];
@@ -1658,6 +1658,7 @@ export interface components {
             hook: string;
             /** @description The script ID. */
             id: components["schemas"]["ScriptId"];
+            last_run?: components["schemas"]["ScriptRunSummary"] | null;
             /** @description A display name. */
             name: string;
             /**

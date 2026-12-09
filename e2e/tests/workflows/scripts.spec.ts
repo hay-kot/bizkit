@@ -175,6 +175,37 @@ test('a new script with a syntax error is refused and nothing is made', async ({
   expect(await listScripts(page.request, world, { kind: 'forms.form', id: form.id })).toEqual([])
 })
 
+test("a script card shows its newest run from the scripts list, without a runs request per script", async ({
+  page,
+  world,
+  baseURL,
+}) => {
+  const errors = trackPageErrors(page)
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const form = await createForm(page.request, world, { name: 'Counted' })
+  const owner = { kind: 'forms.form', id: form.id } as const
+  await createScript(page.request, world, { owner, hook: 'forms.submission_created', name: 'Log it' })
+
+  await postSubmission(baseURL!, form.public_key, { name: 'Ada', message: 'hi' })
+  await expect
+    .poll(async () => {
+      const scripts = await listScripts(page.request, world, owner)
+      return scripts.find((s) => s.hook === 'forms.submission_created')?.last_run?.status
+    }, { message: 'the run is recorded' })
+    .toBe('ok')
+
+  const runRequests: string[] = []
+  page.on('request', (request) => {
+    if (/\/scripts\/[^/]+\/runs/.test(new URL(request.url()).pathname)) runRequests.push(request.url())
+  })
+  await page.goto(`${base}/forms/${form.id}?tab=scripts.form`)
+  const ran = page.getByRole('article', { name: 'forms.submission_created' })
+  await expect(ran.getByText('Log it', { exact: true })).toBeVisible()
+  await expect(ran.getByText('ok', { exact: true })).toBeVisible()
+  expect(runRequests).toEqual([])
+  await expectCleanPage(page, errors)
+})
+
 test('a script can be disabled from its card and deleted from its editor', async ({ page, world }) => {
   const base = `/w/${world.workspace.id}/p/${world.project.id}`
   const feed = await createFeed(page.request, world, { name: 'Short lived' })

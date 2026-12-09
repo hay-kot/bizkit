@@ -339,3 +339,23 @@ async fn registering_again_keeps_the_stored_next_at() {
     platform.worker().register_periodic().await.unwrap();
     assert_eq!(next_at(&platform, "jobunit.tick").await.0, later.0, "kept");
 }
+
+#[tokio::test]
+async fn registering_deletes_rows_of_handlers_that_are_gone() {
+    let (platform, _clock, _dir) = app(JobUnit::default()).await;
+    let mut tx = platform.db().write().await.unwrap();
+    sqlx::query("INSERT INTO periodic_runs (name, next_at) VALUES ('jobunit.removed', 0)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    platform.worker().register_periodic().await.unwrap();
+
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM periodic_runs ORDER BY name")
+        .fetch_all(platform.db().read())
+        .await
+        .unwrap();
+    assert!(!names.iter().any(|name| name == "jobunit.removed"), "gone: {names:?}");
+    assert!(names.iter().any(|name| name == "jobunit.tick"), "kept: {names:?}");
+}

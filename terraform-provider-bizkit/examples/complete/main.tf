@@ -90,6 +90,14 @@ resource "bizkit_script" "notify" {
       ctx.log("new submission");
     }
   JS
+
+  test_cases = [
+    {
+      name         = "logs the submission"
+      input        = jsonencode({ form = { name = "Contact" }, fields = {} })
+      logs_contain = "new submission"
+    },
+  ]
 }
 
 resource "bizkit_script" "verify" {
@@ -102,6 +110,14 @@ resource "bizkit_script" "verify" {
       return { accept: true };
     }
   JS
+
+  test_cases = [
+    {
+      name          = "accepts a delivery"
+      input         = jsonencode({ request = { method = "POST", headers = {} } })
+      expect_output = jsonencode({ accept = true })
+    },
+  ]
 }
 
 output "workspace" {

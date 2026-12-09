@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -35,6 +36,7 @@ type scriptModel struct {
 	Source      types.String `tfsdk:"source"`
 	Enabled     types.Bool   `tfsdk:"enabled"`
 	CreatedAt   types.String `tfsdk:"created_at"`
+	TestCases   types.List   `tfsdk:"test_cases"`
 }
 
 // fill copies what the API returned into the model. It leaves the
@@ -90,7 +92,8 @@ func (r *scriptResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Optional: true, Computed: true, Default: booldefault.StaticBool(true),
 				MarkdownDescription: "Whether the script runs. Defaults to `true`.",
 			},
-			"created_at": schema.StringAttribute{Computed: true, MarkdownDescription: "When it was created (RFC 3339).", PlanModifiers: keep},
+			"created_at":       schema.StringAttribute{Computed: true, MarkdownDescription: "When it was created (RFC 3339).", PlanModifiers: keep},
+			testCasesAttribute: testCasesAttributeSchema(),
 		},
 	}
 }
@@ -120,7 +123,32 @@ func (r *scriptResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 	plan.WorkspaceID = types.StringValue(workspace)
 	plan.fill(s)
+	r.saveTestCases(ctx, &plan, types.ListNull(testCaseType), &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// saveTestCases puts the planned cases and puts what the server stored
+// into plan. A null plan means the provider leaves the cases alone. On
+// failure it sets plan's cases to stored, the list that is still on the
+// server, and returns false.
+func (r *scriptResource) saveTestCases(ctx context.Context, plan *scriptModel, stored types.List, diags *diag.Diagnostics) bool {
+	if plan.TestCases.IsNull() || plan.TestCases.IsUnknown() {
+		plan.TestCases = types.ListNull(testCaseType)
+		return true
+	}
+	cases := testCasesRequest(ctx, plan.TestCases, diags)
+	if diags.HasError() {
+		plan.TestCases = stored
+		return false
+	}
+	saved, err := r.client.PutTestCases(ctx, plan.WorkspaceID.ValueString(), plan.ProjectID.ValueString(), plan.ID.ValueString(), cases)
+	if err != nil {
+		testCasesError(diags, err)
+		plan.TestCases = stored
+		return false
+	}
+	plan.TestCases = testCasesFromAPI(ctx, plan.TestCases, saved, diags)
+	return !diags.HasError()
 }
 
 func (r *scriptResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -139,6 +167,14 @@ func (r *scriptResource) Read(ctx context.Context, req resource.ReadRequest, res
 		return
 	}
 	state.fill(s)
+	if !state.TestCases.IsNull() {
+		cases, err := r.client.ListTestCases(ctx, state.WorkspaceID.ValueString(), state.ProjectID.ValueString(), state.ID.ValueString())
+		if err != nil {
+			apiError(&resp.Diagnostics, "read the test cases", err)
+			return
+		}
+		state.TestCases = testCasesFromAPI(ctx, state.TestCases, cases, &resp.Diagnostics)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -160,6 +196,7 @@ func (r *scriptResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 	plan.WorkspaceID = state.WorkspaceID
 	plan.fill(s)
+	r.saveTestCases(ctx, &plan, state.TestCases, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

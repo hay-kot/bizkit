@@ -608,6 +608,32 @@ mod scripts {
     }
 
     #[tokio::test]
+    async fn the_scripts_list_carries_each_scripts_newest_run() {
+        let f = fixture().await;
+        f.add_thing("thing-1");
+        let source = "export default (input) => ({ entity: input.entity })";
+        let happened = f.create(Fixture::thing_script("stest.happened", "thing-1", source)).await;
+        f.create(Fixture::thing_script("stest.check", "thing-1", OK_SCRIPT)).await;
+        let path = list_path(&f, "stest.thing", "thing-1");
+        let before = f.member.client.get(&path).await;
+        before.expect(StatusCode::OK);
+        assert!(before["items"].as_array().unwrap().iter().all(|s| s["last_run"].is_null()));
+
+        for _ in 0..2 {
+            f.publish_thing("thing-1").await;
+            f.app.run_jobs().await;
+            f.app.clock.advance(Duration::from_secs(1));
+        }
+        let runs = f.runs(&happened).await;
+        assert_eq!(runs.len(), 2);
+        let listed = f.member.client.get(&path).await;
+        let items = listed["items"].as_array().unwrap();
+        let by_hook = |hook: &str| items.iter().find(|s| s["hook"] == hook).unwrap();
+        assert_eq!(by_hook("stest.happened")["last_run"], runs[0], "the newest run");
+        assert!(by_hook("stest.check")["last_run"].is_null(), "no runs yet");
+    }
+
+    #[tokio::test]
     async fn deleting_the_owner_deletes_its_scripts_and_runs() {
         let f = fixture().await;
         f.add_thing("thing-1");

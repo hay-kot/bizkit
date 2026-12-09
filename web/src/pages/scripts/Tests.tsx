@@ -176,13 +176,14 @@ function CaseForm(props: {
 }
 
 /**
- * The test cases of a saved script: add, edit and delete them, and run them against the source as it stands in
+ * The test cases of a script, saved or not: add, edit and delete them, and run them against the source as it stands in
  * the editor. The cases save with the script. A run sends nothing and records nothing.
  */
 export function Tests(props: {
   ws: string;
   p: string;
-  scriptId: string;
+  /** Undefined before the script's first save: a run then sends the hook point instead. */
+  scriptId: string | undefined;
   hook: HookInfo;
   source: string;
   cases: DraftCase[];
@@ -215,22 +216,25 @@ export function Tests(props: {
       setFailure(list.error);
       return;
     }
+    const keys = props.cases.map((c) => c.key);
     setRunning(true);
     setFailure(undefined);
     try {
       const done = await api.testScript(props.ws, props.p, {
-        script_id: props.scriptId,
+        ...(props.scriptId ? { script_id: props.scriptId } : { hook: props.hook.id }),
         source: props.source,
         cases: list.cases,
       });
-      setResults(new Map(done.results.map((r) => [r.name.trim().toLowerCase(), r])));
+      // Results come back one per case, in order. Keying them by the draft's key keeps a
+      // result on its case when the case is renamed after the run.
+      setResults(new Map(done.results.map((r, i) => [keys[i] ?? r.name, r])));
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
     } finally {
       setRunning(false);
     }
   };
-  const resultOf = (c: DraftCase) => results().get(c.name.trim().toLowerCase());
+  const resultOf = (c: DraftCase) => results().get(c.key);
 
   return (
     <div class="block" role="region" aria-label="Tests">
@@ -252,7 +256,7 @@ export function Tests(props: {
       <p class="field-hint">
         Cases run on the source above, saved or not. Nothing is sent and no run is recorded.
         ctx.fetch is answered from the case, and secrets read as {"<NAME>"}. Cases save with the
-        script.
+        script, on its first save too.
       </p>
       <Show when={failure()}>
         <p class="error" role="alert">

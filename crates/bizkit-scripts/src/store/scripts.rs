@@ -5,6 +5,7 @@ use bizkit_core::time::UnixMillis;
 use sqlx::{SqliteConnection, SqliteExecutor};
 
 use super::SaveError;
+use super::runs::newest_runs;
 use crate::domain::{Script, ScriptId, ScriptSummary};
 
 /// The item that owns scripts, and the hook point of one of them.
@@ -39,16 +40,15 @@ pub(crate) struct Runnable {
     pub source: String,
 }
 
-/// The scripts of one item, by hook point.
+/// The scripts of one item, by hook point, each with its newest run.
 pub(crate) async fn list_scripts(
     db: &Db,
     scope: &ProjectScope,
     owner: Owner<'_>,
-) -> sqlx::Result<Vec<ScriptSummary>> {
+) -> anyhow::Result<Vec<ScriptSummary>> {
     let workspace_id = scope.workspace_id();
     let project_id = scope.project_id();
-    sqlx::query_as!(
-        ScriptSummary,
+    let rows = sqlx::query!(
         r#"SELECT id AS "id: ScriptId", target_kind, target_id, hook, name,
                   enabled AS "enabled: bool",
                   created_at AS "created_at: UnixMillis", updated_at AS "updated_at: UnixMillis"
@@ -61,7 +61,22 @@ pub(crate) async fn list_scripts(
         owner.id
     )
     .fetch_all(db.read())
-    .await
+    .await?;
+    let mut last_runs = newest_runs(db, scope, owner).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ScriptSummary {
+            last_run: last_runs.remove(&row.id),
+            id: row.id,
+            target_kind: row.target_kind,
+            target_id: row.target_id,
+            hook: row.hook,
+            name: row.name,
+            enabled: row.enabled,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        })
+        .collect())
 }
 
 pub(crate) async fn get_script(

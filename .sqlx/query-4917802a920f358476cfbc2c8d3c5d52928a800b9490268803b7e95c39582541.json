@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: RunId\", script_id AS \"script_id!: ScriptId\", cause AS \"cause!\",\n                  status AS \"status!\", attempt, duration_ms AS \"duration_ms!\", error,\n                  created_at AS \"created_at!: UnixMillis\"\n           FROM (\n               SELECT r.id, r.script_id, r.cause, r.status, r.attempt, r.duration_ms, r.error,\n                      r.created_at,\n                      ROW_NUMBER() OVER (\n                          PARTITION BY r.script_id ORDER BY r.created_at DESC, r.id DESC\n                      ) AS newest\n               FROM script_runs r JOIN scripts s ON s.id = r.script_id\n               WHERE r.workspace_id = ? AND r.project_id = ?\n                 AND s.target_kind = ? AND s.target_id = ?\n           )\n           WHERE newest = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: RunId",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "script_id!: ScriptId",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "script_id"
+          }
+        }
+      },
+      {
+        "name": "cause!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "cause"
+          }
+        }
+      },
+      {
+        "name": "status!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "attempt",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "attempt"
+          }
+        }
+      },
+      {
+        "name": "duration_ms!",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "error",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "name": "created_at!: UnixMillis",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "script_runs",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "4917802a920f358476cfbc2c8d3c5d52928a800b9490268803b7e95c39582541"
+}
