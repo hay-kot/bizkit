@@ -36,6 +36,8 @@ curl -i "<ingest URL>" -H 'content-type: application/json' -H "x-hub-signature-2
   -H "x-github-delivery: $(uuidgen)" -H 'x-github-event: ping' -d "$body"
 ```
 
+The Setup tab edits preset verifiers only. A feed with a custom verifier config (a full `config` rather than a preset) is managed through the API or Terraform only, so its "Change verifier" button stays disabled.
+
 Create a read token in the workspace settings, then poll the feed: `curl -H "Authorization: Bearer <token>" "http://localhost:8080/api/v1/feeds/<feed id>/events?after=0"`. The Consume tab shows the same command.
 
 The data lives in `dev/data`, and the secrets key in `dev/secrets.key`. Both are ignored by git. To start over, stop the server and delete `dev/data`.

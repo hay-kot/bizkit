@@ -77,7 +77,7 @@ output "github_ingest_url" {
 
 Optional:
 
-- `config` (String) A full verifier config as a JSON object, such as `jsonencode({ kind = "hmac_body", ... })`. Keys the server fills in with defaults need not be written.
+- `config` (String) A full verifier config as a JSON object, such as `jsonencode({ kind = "hmac_body", ... })`. Keys the server fills in with defaults need not be written. The web UI can't edit a custom config, so manage it here or through the API.
 - `preset` (String) A provider with a known signature scheme: `github`, `shopify`, `linear`, `sentry`, `stripe`, `slack`, `standard_webhooks`, `gitlab_token`, `gitlab_signing` or `discord`. A preset also sets `event_id_from`.
 - `secrets` (Set of String) Names of project secrets that hold the key (for `discord`, the application's public key). A delivery passes when any matches, so rotate by adding the new name first and removing the old one later.
 

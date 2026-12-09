@@ -70,7 +70,7 @@ func (r *feedResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"config": schema.StringAttribute{
 						Optional:            true,
 						Validators:          []validator.String{jsonObject()},
-						MarkdownDescription: "A full verifier config as a JSON object, such as `jsonencode({ kind = \"hmac_body\", ... })`. Keys the server fills in with defaults need not be written.",
+						MarkdownDescription: "A full verifier config as a JSON object, such as `jsonencode({ kind = \"hmac_body\", ... })`. Keys the server fills in with defaults need not be written. The web UI can't edit a custom config, so manage it here or through the API.",
 					},
 				},
 			},
