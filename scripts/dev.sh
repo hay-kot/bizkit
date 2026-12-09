@@ -35,6 +35,9 @@ BIZKIT_SECRETS_KEY="$(cat "$keyfile")"
 export BIZKIT_SECRETS_KEY
 # The fake issuer ignores the client secret, but the config needs one to load.
 export GOOGLE_CLIENT_SECRET=dev-not-a-secret
+# Lets script fetches reach this server, so a script can post to the
+# /__test/sink capture route instead of a real Discord webhook.
+export BIZKIT_TEST_LOOPBACK_EGRESS=1
 
 # Seeding a namespace twice fails, so the manifest marks it as done.
 manifest="$data/seed.json"
