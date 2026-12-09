@@ -216,6 +216,10 @@ test.describe('script editors, as an admin', () => {
     await expect(page.getByRole('heading', { name: 'Repo events', level: 1 })).toBeVisible()
     await sourceBox(page)
     await expectCleanPage(page, errors)
+
+    await page.getByRole('button', { name: 'API reference' }).click()
+    await expect(page.getByRole('complementary', { name: 'API reference' })).toBeVisible()
+    await expectCleanPage(page, errors)
   })
 })
 

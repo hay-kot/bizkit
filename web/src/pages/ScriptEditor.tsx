@@ -19,6 +19,7 @@ import {
   templatesFor,
 } from "./scripts/model";
 import { CodeEditor } from "./scripts/CodeEditor";
+import { ApiReference } from "./scripts/ApiReference";
 import { Runs } from "./scripts/Runs";
 
 async function itemName(at: EditorAt): Promise<string> {
@@ -115,6 +116,7 @@ function Editor(props: {
   );
   const [source, setSource] = createSignal(props.script?.source ?? start?.source ?? "");
   const [enabled, setEnabled] = createSignal(props.script?.enabled ?? true);
+  const [showReference, setShowReference] = createSignal(false);
 
   const useTemplate = (id: string) => {
     const template = templates.find((t) => t.id === id);
@@ -179,6 +181,13 @@ function Editor(props: {
       lede={`${props.hook.summary} ${kindWords(props.hook)}.`}
       actions={
         <>
+          <button
+            type="button"
+            aria-expanded={showReference() ? "true" : "false"}
+            onClick={() => setShowReference(!showReference())}
+          >
+            API reference
+          </button>
           <Show when={props.script}>
             <button type="button" class="danger" onClick={() => void remove()}>
               Delete script
@@ -200,49 +209,56 @@ function Editor(props: {
           Back to {props.itemName} scripts
         </a>
       </nav>
-      <div class="block">
-        <h2>{props.hook.id}</h2>
-        <div class="stack">
-          <Show when={!props.script && templates.length > 1}>
-            <label class="field">
-              <span>template</span>
-              <Select
-                label="Template"
-                value={templateId()}
-                options={templates.map((t) => ({ value: t.id, label: t.label }))}
-                onChange={useTemplate}
-              />
-            </label>
-          </Show>
-          <label class="field">
-            <span>name</span>
-            <input
-              maxlength="120"
-              autocomplete="off"
-              value={name()}
-              onInput={(e) => setName(e.currentTarget.value)}
-            />
-          </label>
-          <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
-          <label class="field">
-            <span>source</span>
-            <CodeEditor label="Source" value={source()} onInput={setSource} />
-          </label>
-          <Show when={save.error()}>
-            <p class="error" role="alert">
-              {save.error()}
-            </p>
-          </Show>
-          <Show when={!props.script}>
-            <p class="field-hint">
-              The script belongs to this {noun()}. Deleting the {noun()} deletes it.
-            </p>
+      <div class="with-panel">
+        <div class="panel-main">
+          <div class="block">
+            <h2>{props.hook.id}</h2>
+            <div class="stack">
+              <Show when={!props.script && templates.length > 1}>
+                <label class="field">
+                  <span>template</span>
+                  <Select
+                    label="Template"
+                    value={templateId()}
+                    options={templates.map((t) => ({ value: t.id, label: t.label }))}
+                    onChange={useTemplate}
+                  />
+                </label>
+              </Show>
+              <label class="field">
+                <span>name</span>
+                <input
+                  maxlength="120"
+                  autocomplete="off"
+                  value={name()}
+                  onInput={(e) => setName(e.currentTarget.value)}
+                />
+              </label>
+              <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
+              <label class="field">
+                <span>source</span>
+                <CodeEditor label="Source" value={source()} onInput={setSource} />
+              </label>
+              <Show when={save.error()}>
+                <p class="error" role="alert">
+                  {save.error()}
+                </p>
+              </Show>
+              <Show when={!props.script}>
+                <p class="field-hint">
+                  The script belongs to this {noun()}. Deleting the {noun()} deletes it.
+                </p>
+              </Show>
+            </div>
+          </div>
+          <Show when={props.script}>
+            {(script) => <Runs ws={props.at.ws} p={props.at.p} id={script().id} />}
           </Show>
         </div>
+        <Show when={showReference()}>
+          <ApiReference hook={props.hook} onClose={() => setShowReference(false)} />
+        </Show>
       </div>
-      <Show when={props.script}>
-        {(script) => <Runs ws={props.at.ws} p={props.at.p} id={script().id} />}
-      </Show>
     </Page>
   );
 }

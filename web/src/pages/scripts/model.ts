@@ -65,6 +65,13 @@ export function kindWords(hook: HookInfo): string {
   return hook.budget_ms ? `In the request, ${hook.budget_ms} ms` : "In the request";
 }
 
+/** What a failed run means on a point, in words. */
+export function failureWords(hook: HookInfo): string {
+  if (hook.kind === "async") return "A failed run is retried.";
+  if (hook.on_failure === "closed") return "A failed run refuses the request.";
+  return "A failed run lets the request go on as if no script ran.";
+}
+
 export type Template = { id: string; label: string; source: string };
 
 /** The hook point that runs after a form takes a submission. */

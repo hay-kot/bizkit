@@ -188,3 +188,34 @@
   max-height: 320px;
   overflow: auto;
 }
+
+.ref-panel {
+  padding: 16px;
+}
+.ref-panel h4 {
+  margin: 18px 0 6px;
+  font: var(--text-sm) var(--mono);
+  color: var(--muted);
+  text-transform: lowercase;
+}
+.ref-panel .facts dt {
+  color: var(--muted);
+}
+.ref-list {
+  margin: 0;
+}
+.ref-list dt {
+  margin-top: 10px;
+}
+.ref-list dt code {
+  font: var(--text-base) / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.ref-list dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ref-panel .field-hint {
+  color: var(--muted);
+}

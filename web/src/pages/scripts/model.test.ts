@@ -7,6 +7,7 @@ import {
   editorPath,
   formatDuration,
   hookCards,
+  failureWords,
   kindWords,
   lastRunWords,
   outputText,
@@ -107,6 +108,11 @@ describe("labels", () => {
   test("point kinds, durations and attempts", () => {
     expect(kindWords(hook({ id: "x", kind: "sync", budget_ms: 50 }))).toBe("In the request, 50 ms");
     expect(kindWords(hook({ id: "x" }))).toBe("In the background");
+    expect(failureWords(hook({ id: "x" }))).toBe("A failed run is retried.");
+    expect(failureWords(hook({ id: "x", kind: "sync", on_failure: "closed" }))).toBe(
+      "A failed run refuses the request.",
+    );
+    expect(failureWords(hook({ id: "x", kind: "sync", on_failure: "open" }))).toContain("go on");
     expect(formatDuration(12)).toBe("12 ms");
     expect(formatDuration(1400)).toBe("1.4 s");
     expect(formatDuration(15_000)).toBe("15 s");
