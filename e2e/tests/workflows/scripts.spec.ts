@@ -1,10 +1,23 @@
+import { createHmac, randomUUID } from 'node:crypto'
+
 import { expectCleanPage, trackPageErrors } from '../../fixtures/clean-page'
-import { fireTestEvent, sinkRequests } from '../../fixtures/scripts'
+import { createFeed } from '../../fixtures/feeds'
+import { createForm, postJson, postSubmission } from '../../fixtures/forms'
+import { createScript, listScripts, putSecret, sinkRequests } from '../../fixtures/scripts'
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
 
-test('a Discord script posts a fired event to the sink and its run hides the secret', async ({
+const refreshUntilRun = async (page: import('@playwright/test').Page, cause: RegExp) => {
+  const runs = page.getByRole('table', { name: 'Runs' })
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Refresh runs' }).click()
+    await expect(runs.getByRole('row', { name: cause }).first()).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return runs
+}
+
+test('a Discord script on a form posts a submission to the sink and its run hides the secret', async ({
   page,
   world,
   namespace,
@@ -12,24 +25,21 @@ test('a Discord script posts a fired event to the sink and its run hides the sec
 }) => {
   const errors = trackPageErrors(page)
   const url = `${baseURL}/__test/sink/${namespace}`
-  const list = `/w/${world.workspace.id}/p/${world.project.id}/scripts`
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  await putSecret(page.request, world, 'DISCORD_WEBHOOK_URL', url)
+  const form = await createForm(page.request, world, { name: 'Contact' })
 
-  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
-  await page.getByRole('button', { name: 'Set secret' }).first().click()
-  await page.getByRole('dialog').getByLabel('name').fill('DISCORD_WEBHOOK_URL')
-  await page.getByRole('dialog').getByLabel('value').fill(url)
-  await page.getByRole('button', { name: 'Save secret' }).click()
-  await expect(page.getByRole('row', { name: /DISCORD_WEBHOOK_URL/ })).toBeVisible()
-
-  await page.getByRole('link', { name: 'Scripts', exact: true }).click()
-  await expect(page).toHaveURL(list)
-  await page.getByRole('button', { name: 'New script' }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'New script' })
-  await dialog.getByLabel('name', { exact: true }).fill('Notify Discord')
-  await dialog.getByLabel('Template').selectOption({ label: 'Post to a Discord webhook' })
-  await expect(dialog.getByLabel('Source')).toHaveValue(/ctx\.secrets\.DISCORD_WEBHOOK_URL/)
-  await dialog.getByRole('button', { name: 'Create script' }).click()
-  await expect(page.getByRole('heading', { name: 'Notify Discord' })).toBeVisible()
+  await page.goto(`${base}/forms/${form.id}`)
+  await page.getByRole('tab', { name: 'Scripts' }).click()
+  const card = page.getByRole('article', { name: 'forms.submission_created' })
+  await expect(card.getByText('No script')).toBeVisible()
+  await card.getByRole('link', { name: 'Add script' }).click()
+  await expect(page).toHaveURL(`${base}/forms/${form.id}/scripts/forms.submission_created`)
+  await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
+  await page.getByLabel('Template').selectOption({ label: 'Notify on Discord' })
+  await expect(page.getByLabel('Source')).toHaveValue(/ctx\.secrets\.DISCORD_WEBHOOK_URL/)
+  await page.getByRole('button', { name: 'Create script' }).click()
+  await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
 
   // Log the secret too, so the run shows that the server hides it.
   const source = page.getByLabel('Source')
@@ -39,7 +49,7 @@ test('a Discord script posts a fired event to the sink and its run hides the sec
   await save.click()
   await expect(save).toBeDisabled()
 
-  await fireTestEvent(baseURL!, world, { message: `hello ${namespace}` })
+  await postSubmission(baseURL!, form.public_key, { name: 'Ada', message: `hello ${namespace}` })
   await expect
     .poll(async () => (await sinkRequests(baseURL!, namespace)).length, { message: 'the sink gets a post' })
     .toBe(1)
@@ -47,15 +57,10 @@ test('a Discord script posts a fired event to the sink and its run hides the sec
   expect(received?.method).toBe('POST')
   const body = JSON.parse(received!.body) as { content: string }
   expect(body.content).toContain(`hello ${namespace}`)
-  expect(body.content).toContain('[test.event]')
+  expect(body.content).toContain('New submission on Contact')
 
-  const runs = page.getByRole('table', { name: 'Runs' })
-  await expect(async () => {
-    await page.getByRole('button', { name: 'Refresh runs' }).click()
-    await expect(runs.getByRole('row', { name: /Event.*ok/ })).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  const runs = await refreshUntilRun(page, /Event.*ok/)
   await runs.getByRole('row', { name: /Event.*ok/ }).getByRole('button').click()
-
   const panel = page.getByRole('complementary', { name: 'Run details' })
   await expect(panel.getByText('ok', { exact: true })).toBeVisible()
   await expect(panel.getByLabel('Logs')).toContainText('[secret:DISCORD_WEBHOOK_URL]')
@@ -64,12 +69,93 @@ test('a Discord script posts a fired event to the sink and its run hides the sec
   await expectCleanPage(page, errors)
 })
 
+test("a feed's event_received script posts to the sink after a signed delivery", async ({
+  page,
+  world,
+  namespace,
+  baseURL,
+}) => {
+  const errors = trackPageErrors(page)
+  const url = `${baseURL}/__test/sink/${namespace}`
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const secret = 'whsec-feed-script-e2e'
+  await putSecret(page.request, world, 'DISCORD_WEBHOOK_URL', url)
+  await putSecret(page.request, world, 'GITHUB_WEBHOOK_SECRET', secret)
+  const feed = await createFeed(page.request, world, { name: 'Repo events', githubSecret: 'GITHUB_WEBHOOK_SECRET' })
+
+  await page.goto(`${base}/feeds/${feed.id}`)
+  await page.getByRole('tab', { name: 'Scripts' }).click()
+  await expect(page.getByRole('article', { name: 'feeds.verify' })).toBeVisible()
+  await page.getByRole('article', { name: 'feeds.event_received' }).getByRole('link', { name: 'Add script' }).click()
+  await expect(page).toHaveURL(`${base}/feeds/${feed.id}/scripts/feeds.event_received`)
+  await page.getByLabel('Template').selectOption({ label: 'Notify on Discord' })
+  await expect(page.getByLabel('Source')).toHaveValue(/event\.body/)
+  await page.getByRole('button', { name: 'Create script' }).click()
+  await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
+
+  const ingest = `${baseURL}/in/${feed.ingest_url.split('/in/')[1]}`
+  const body = JSON.stringify({ ref: 'refs/heads/main', note: namespace })
+  const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`
+  const delivery = await fetch(ingest, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-github-event': 'push',
+      'x-github-delivery': randomUUID(),
+      'x-hub-signature-256': signature,
+    },
+    body,
+  })
+  expect(delivery.status).toBe(200)
+
+  await expect
+    .poll(async () => (await sinkRequests(baseURL!, namespace)).length, { message: 'the sink gets a post' })
+    .toBe(1)
+  const [received] = await sinkRequests(baseURL!, namespace)
+  const posted = JSON.parse(received!.body) as { content: string }
+  expect(posted.content).toContain('New event on Repo events')
+  expect(posted.content).toContain(namespace)
+
+  await refreshUntilRun(page, /Event.*ok/)
+  await expectCleanPage(page, errors)
+})
+
+test('a pre_validate script from the template rejects a submission and the run shows', async ({
+  page,
+  world,
+  baseURL,
+}) => {
+  const errors = trackPageErrors(page)
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const form = await createForm(page.request, world, { name: 'Guarded' })
+
+  await page.goto(`${base}/forms/${form.id}`)
+  await page.getByRole('tab', { name: 'Scripts' }).click()
+  await page.getByRole('article', { name: 'forms.pre_validate' }).getByRole('link', { name: 'Add script' }).click()
+  await page.getByLabel('Template').selectOption({ label: 'Block words and links' })
+  await page.getByRole('button', { name: 'Create script' }).click()
+  await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
+
+  const rejected = await postJson(baseURL!, form.public_key, { message: 'Win at the casino today' })
+  expect(rejected.status).toBe(422)
+  expect(JSON.stringify(rejected.body)).toContain('casino')
+  const accepted = await postJson(baseURL!, form.public_key, { message: 'Please call me back' })
+  expect(accepted.status).toBeLessThan(300)
+
+  const runs = await refreshUntilRun(page, /Request.*ok/)
+  await expect(runs.getByRole('row', { name: /Request.*ok/ })).toHaveCount(2)
+  await runs.getByRole('row', { name: /Request.*ok/ }).first().getByRole('button').click()
+  const panel = page.getByRole('complementary', { name: 'Run details' })
+  await expect(panel.getByLabel('Output')).toContainText('"action"')
+  await expectCleanPage(page, errors)
+})
+
 test('saving a script with a syntax error shows the error and keeps the source', async ({ page, world }) => {
-  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/scripts?new=1`)
-  const dialog = page.getByRole('dialog', { name: 'New script' })
-  await dialog.getByLabel('name', { exact: true }).fill('Broken later')
-  await dialog.getByRole('button', { name: 'Create script' }).click()
-  await expect(page.getByRole('heading', { name: 'Broken later' })).toBeVisible()
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const form = await createForm(page.request, world, { name: 'Broken later' })
+  await page.goto(`${base}/forms/${form.id}/scripts/forms.submission_created`)
+  await page.getByRole('button', { name: 'Create script' }).click()
+  await expect(page.getByRole('button', { name: 'Delete script' })).toBeVisible()
 
   await page.getByLabel('Source').fill('export default (')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -79,32 +165,73 @@ test('saving a script with a syntax error shows the error and keeps the source',
   await expect(page.getByLabel('Source')).toHaveValue(/export default async function/)
 })
 
-test('a script can be disabled and deleted', async ({ page, world }) => {
-  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/scripts?new=1`)
-  await page.getByRole('dialog').getByLabel('name', { exact: true }).fill('Short lived')
+test('a new script with a syntax error is refused and nothing is made', async ({ page, world }) => {
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const form = await createForm(page.request, world, { name: 'Never made' })
+  await page.goto(`${base}/forms/${form.id}/scripts/forms.pre_validate`)
+  await page.getByLabel('Source').fill('export default (')
   await page.getByRole('button', { name: 'Create script' }).click()
-  await expect(page.getByRole('heading', { name: 'Short lived' })).toBeVisible()
-
-  await page.getByRole('switch', { name: 'Enabled' }).click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
-  await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/scripts`)
-  await expect(page.getByRole('row', { name: /Short lived.*Disabled/ })).toBeVisible()
-
-  await page.getByRole('link', { name: 'Short lived' }).click()
-  await page.getByRole('button', { name: 'Delete script' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete script' }).click()
-  await expect(page.getByRole('heading', { name: 'No scripts yet' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: /^Source / })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete script' })).toHaveCount(0)
+  expect(await listScripts(page.request, world, { kind: 'forms.form', id: form.id })).toEqual([])
 })
 
-test('the scripts link goes away while the module is off', async ({ page, world }) => {
-  const list = `/w/${world.workspace.id}/p/${world.project.id}/scripts`
-  await page.goto(list)
-  await expect(page.getByRole('link', { name: 'Scripts', exact: true })).toBeVisible()
+test('a script can be disabled from its card and deleted from its editor', async ({ page, world }) => {
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const feed = await createFeed(page.request, world, { name: 'Short lived' })
+  await createScript(page.request, world, {
+    owner: { kind: 'feeds.feed', id: feed.id },
+    hook: 'feeds.event_received',
+    name: 'Forward',
+  })
+
+  await page.goto(`${base}/feeds/${feed.id}?tab=scripts.feed`)
+  const card = page.getByRole('article', { name: 'feeds.event_received' })
+  await expect(card.getByText('Forward', { exact: true })).toBeVisible()
+  await expect(card.getByText('No runs yet')).toBeVisible()
+  const enabled = card.getByRole('switch', { name: 'Enabled' })
+  await expect(enabled).toHaveAttribute('aria-checked', 'true')
+  await enabled.click()
+  await expect(enabled).toHaveAttribute('aria-checked', 'false')
+  await page.reload()
+  await expect(card.getByRole('switch', { name: 'Enabled' })).toHaveAttribute('aria-checked', 'false')
+
+  await card.getByRole('link', { name: 'Edit' }).click()
+  await expect(page).toHaveURL(`${base}/feeds/${feed.id}/scripts/feeds.event_received`)
+  await expect(page.getByRole('heading', { name: 'Short lived', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Delete script' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete script' }).click()
+  await expect(page).toHaveURL(`${base}/feeds/${feed.id}?tab=scripts.feed`)
+  await expect(page.getByRole('article', { name: 'feeds.event_received' }).getByText('No script')).toBeVisible()
+})
+
+test('deleting a form deletes its scripts', async ({ page, world }) => {
+  const base = `/w/${world.workspace.id}/p/${world.project.id}`
+  const form = await createForm(page.request, world, { name: 'Doomed' })
+  const owner = { kind: 'forms.form', id: form.id } as const
+  await createScript(page.request, world, { owner, hook: 'forms.pre_validate', name: 'Check' })
+  await createScript(page.request, world, { owner, hook: 'forms.submission_created', name: 'Notify' })
+  expect(await listScripts(page.request, world, owner)).toHaveLength(2)
+
+  await page.goto(`${base}/forms/${form.id}`)
+  await page.getByRole('tab', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Delete form' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete form' }).click()
+  await expect(page).toHaveURL(`${base}/forms`)
+  expect(await listScripts(page.request, world, owner)).toEqual([])
+})
+
+test('the Scripts tab goes away while the module is off', async ({ page, world }) => {
+  const form = await createForm(page.request, world, { name: 'Contact' })
+  const formPage = `/w/${world.workspace.id}/p/${world.project.id}/forms/${form.id}`
+  await page.goto(formPage)
+  await expect(page.getByRole('tab', { name: 'Scripts' })).toBeVisible()
   await page.goto(`/w/${world.workspace.id}/settings?tab=features`)
   await page.getByRole('switch', { name: 'scripts' }).click()
   await expect(page.getByRole('switch', { name: 'scripts' })).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('link', { name: 'Scripts', exact: true })).toHaveCount(0)
-  await page.goto(list)
+  await page.goto(formPage)
+  await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Scripts' })).toHaveCount(0)
+  await page.goto(`${formPage}/scripts/forms.pre_validate`)
   await expect(page.getByRole('heading', { name: 'This module is turned off in this workspace' })).toBeVisible()
 })

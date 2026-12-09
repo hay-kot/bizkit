@@ -186,33 +186,32 @@ test.describe('as a member', () => {
   })
 })
 
-test.describe('scripts, as an admin', () => {
+test.describe('script editors, as an admin', () => {
   test.use({ persona: 'team' })
 
-  test('the empty scripts list is clean, with the create dialog open too', async ({ page, world }) => {
+  test('the form and feed editors are clean, new and saved', async ({ page, world }) => {
     const errors = trackPageErrors(page)
-    const list = `/w/${world.workspace.id}/p/${world.project.id}/scripts`
-    await page.goto(list)
-    await expect(page.getByRole('heading', { name: 'No scripts yet' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Scripts', exact: true })).toBeVisible()
-    await expectCleanPage(page, errors)
-    await page.goto(`${list}?new=1`)
-    await expect(page.getByRole('dialog', { name: 'New script' })).toBeVisible()
-    await expectCleanPage(page, errors)
-  })
+    const base = `/w/${world.workspace.id}/p/${world.project.id}`
+    const form = await createForm(page.request, world, { name: 'Contact' })
+    const feed = await createFeed(page.request, world, { name: 'Repo events' })
 
-  test('the scripts list and a script page are clean', async ({ page, world }) => {
-    const errors = trackPageErrors(page)
-    const script = await createScript(page.request, world, { name: 'Notify' })
-    const list = `/w/${world.workspace.id}/p/${world.project.id}/scripts`
-    await page.goto(list)
-    await expect(page.getByRole('heading', { name: 'test.event' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Notify' })).toBeVisible()
+    await page.goto(`${base}/forms/${form.id}/scripts/forms.pre_validate`)
+    await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
+    await expect(page.getByLabel('Template')).toBeVisible()
     await expectCleanPage(page, errors)
 
-    await page.goto(`${list}/${script.id}`)
-    await expect(page.getByRole('heading', { name: 'Notify' })).toBeVisible()
+    await createScript(page.request, world, {
+      owner: { kind: 'forms.form', id: form.id },
+      hook: 'forms.submission_created',
+      name: 'Notify',
+    })
+    await page.goto(`${base}/forms/${form.id}/scripts/forms.submission_created`)
+    await expect(page.getByRole('heading', { name: 'Contact', level: 1 })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'No runs yet' })).toBeVisible()
+    await expectCleanPage(page, errors)
+
+    await page.goto(`${base}/feeds/${feed.id}/scripts/feeds.verify`)
+    await expect(page.getByRole('heading', { name: 'Repo events', level: 1 })).toBeVisible()
     await expectCleanPage(page, errors)
   })
 })
@@ -253,7 +252,7 @@ test.describe('forms, as an admin', () => {
       await page.getByRole('tab', { name: tab }).click()
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
-      if (tab === 'Scripts') await expect(page.getByRole('heading', { name: 'No scripts for this form' })).toBeVisible()
+      if (tab === 'Scripts') await expect(page.getByRole('article', { name: 'forms.pre_validate' })).toBeVisible()
       await expectCleanPage(page, errors)
     }
   })
@@ -323,9 +322,10 @@ test.describe('feeds, as an admin', () => {
     await expect(page.getByRole('heading', { name: 'Repo events' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'No events yet' })).toBeVisible()
     await expectCleanPage(page, errors)
-    for (const tab of ['Setup', 'Consume', 'Settings']) {
+    for (const tab of ['Setup', 'Consume', 'Settings', 'Scripts']) {
       await page.getByRole('tab', { name: tab }).click()
       await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
+      if (tab === 'Scripts') await expect(page.getByRole('article', { name: 'feeds.verify' })).toBeVisible()
       await expectCleanPage(page, errors)
     }
   })
