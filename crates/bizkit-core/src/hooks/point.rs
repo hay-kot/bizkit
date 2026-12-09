@@ -71,6 +71,11 @@ pub struct HookPoint {
     pub caps: Caps,
     /// What a failed sync run means. Ignored for async points.
     pub on_failure: OnFailure,
+    /// JSON pointers into the input, each to an object whose string values
+    /// can carry tokens, such as raw request headers. The runner scrubs
+    /// those values from the logs, output and error of a stored run, and
+    /// keeps the names. A pointer that finds no object is ignored.
+    pub redact_input: &'static [&'static str],
 }
 
 impl HookPoint {

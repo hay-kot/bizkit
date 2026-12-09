@@ -44,6 +44,7 @@ pub(crate) const POINT: HookPoint = HookPoint {
     target: None,
     caps: Caps { secrets: true, fetch: true },
     on_failure: OnFailure::Open,
+    redact_input: &[],
 };
 
 #[derive(Debug, Clone, Copy)]

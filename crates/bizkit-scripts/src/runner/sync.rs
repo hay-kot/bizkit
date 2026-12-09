@@ -80,7 +80,7 @@ impl ScriptsRunner {
             PendingRun { scope, run: new_run(script.id, (ScriptRunCause::Sync, None), &report) };
         // The verdict keeps its output; the error also reaches the caller, so
         // it is scrubbed there too.
-        if let Some(redactor) = sensitive::redactor(point.id, input) {
+        if let Some(redactor) = sensitive::redactor(point, input) {
             sensitive::scrub(&redactor, &mut pending);
             report.error.clone_from(&pending.run.error);
         }

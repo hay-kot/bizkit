@@ -68,6 +68,7 @@ pub(crate) const VERIFY: HookPoint = HookPoint {
     target: Some(&FEED),
     caps: Caps { secrets: true, fetch: false },
     on_failure: OnFailure::Closed,
+    redact_input: &["/request/headers"],
 };
 
 /// Runs as a job after each stored event.
@@ -79,6 +80,7 @@ pub(crate) const EVENT_RECEIVED: HookPoint = HookPoint {
     target: Some(&FEED),
     caps: Caps { secrets: true, fetch: true },
     on_failure: OnFailure::Open,
+    redact_input: &[],
 };
 
 /// Finds feeds for the target picker and for binding checks.

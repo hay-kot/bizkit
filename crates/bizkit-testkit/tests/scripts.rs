@@ -96,6 +96,7 @@ mod scripts {
         target: Some(&THING),
         caps: Caps { secrets: true, fetch: false },
         on_failure: OnFailure::Closed,
+        redact_input: &[],
     };
 
     const HAPPENED: HookPoint = HookPoint {
@@ -106,6 +107,7 @@ mod scripts {
         target: Some(&THING),
         caps: Caps { secrets: false, fetch: true },
         on_failure: OnFailure::Open,
+        redact_input: &[],
     };
 
     struct HappenedSource;

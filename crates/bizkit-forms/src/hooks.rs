@@ -45,6 +45,7 @@ pub(crate) const PRE_VALIDATE: HookPoint = HookPoint {
     target: Some(&FORM),
     caps: Caps { secrets: false, fetch: false },
     on_failure: OnFailure::Open,
+    redact_input: &[],
 };
 
 fn pre_validate_sample() -> Value {
@@ -85,6 +86,7 @@ pub(crate) const SUBMISSION_CREATED: HookPoint = HookPoint {
     target: Some(&FORM),
     caps: Caps { secrets: true, fetch: true },
     on_failure: OnFailure::Open,
+    redact_input: &[],
 };
 
 /// Finds forms for the target picker and for binding checks.
