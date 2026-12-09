@@ -117,7 +117,10 @@ impl<'a> ModuleContext<'a> {
 
     /// Adds authenticated raw routes, nested at `/m/<module>`, such as a CSV
     /// download. `docs` describes them with paths relative to the nest.
-    /// Handlers must run the same access check operations do.
+    /// Handlers get the [`Platform`](crate::Platform) as `Extension<Platform>`
+    /// and the caller as `Option<Extension<Principal>>`, and must run the same
+    /// access check operations do: see
+    /// [`authorize_project_route`](crate::ops::authorize_project_route).
     ///
     /// # Errors
     ///

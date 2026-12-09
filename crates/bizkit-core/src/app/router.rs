@@ -67,7 +67,8 @@ pub(super) fn build(
 
     let mut protected = api.merge(mcp).merge(auth_routes::router(platform.clone()));
     for module_routes in authenticated {
-        protected = protected.nest(&module_routes.nest(), module_routes.router.clone());
+        let router = module_routes.router.clone().layer(axum::Extension(platform.clone()));
+        protected = protected.nest(&module_routes.nest(), router);
     }
     let protected = protected
         .layer(middleware::from_fn_with_state(platform.clone(), authenticate))
