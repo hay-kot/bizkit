@@ -431,7 +431,7 @@
   .td-end {
     justify-self: start;
   }
-  .tr:not(.th) .td:not(:first-child, .td-end)::before {
+  .tr:not(.th) .td:not(:first-child, .td-actions)::before {
     content: attr(data-label) ": ";
     color: var(--muted);
   }

@@ -72,6 +72,13 @@ button:disabled {
   color: var(--amber-ink);
   border: 1px solid var(--amber-deep);
 }
+/* A link that does a page's main action looks like the button it stands for. */
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  font: 600 var(--text-md) var(--sans);
+  text-decoration: none;
+}
 .primary.with-mark {
   display: inline-flex;
   align-items: center;

@@ -190,7 +190,7 @@ function FieldRow(props: {
           <input
             maxlength="120"
             autocomplete="off"
-            placeholder="Email address"
+            placeholder={props.draft.name || "Shown to visitors"}
             value={props.draft.label}
             onInput={(e) => props.onChange({ label: e.currentTarget.value })}
           />

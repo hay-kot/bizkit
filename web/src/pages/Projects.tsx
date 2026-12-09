@@ -89,6 +89,7 @@ export default function Projects() {
           {
             key: "actions",
             label: "Actions",
+            actions: true,
             width: "170px",
             end: true,
             cell: (p) => (

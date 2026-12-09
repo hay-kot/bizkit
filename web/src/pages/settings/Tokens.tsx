@@ -104,6 +104,7 @@ export default function Tokens(props: { ws: string }) {
           {
             key: "actions",
             label: "Actions",
+            actions: true,
             width: "90px",
             end: true,
             cell: (t) => (

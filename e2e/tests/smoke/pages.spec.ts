@@ -278,9 +278,10 @@ test.describe('forms fields, settings and spam, as an admin', () => {
 
     await page.goto(`${at}?tab=settings`)
     await expect(page.getByRole('radio', { name: /Honeypot/ })).toBeChecked()
+    await expect(page.getByLabel('minimum fill time (seconds)')).toBeDisabled()
     await expectCleanPage(page, errors)
     await page.getByRole('radio', { name: /Challenge/ }).check()
-    await expect(page.getByLabel('minimum fill time (seconds)')).toBeVisible()
+    await expect(page.getByLabel('minimum fill time (seconds)')).toBeEnabled()
     await expectCleanPage(page, errors)
 
     await page.goto(at)
@@ -291,6 +292,37 @@ test.describe('forms fields, settings and spam, as an admin', () => {
     await row.getByRole('button').click()
     await expect(page.getByRole('button', { name: 'Not spam' })).toBeVisible()
     await expectCleanPage(page, errors)
+  })
+})
+
+test.describe('forms list on a phone, as an admin', () => {
+  test.use({ persona: 'team', viewport: { width: 390, height: 844 } })
+
+  test('a stacked row names every value and leaves the action buttons bare', async ({ page, world, baseURL }) => {
+    const form = await createForm(page.request, world, { name: 'Contact' })
+    await postSubmission(baseURL!, form.public_key, { name: 'Ada', message: 'Hello there' })
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/forms`)
+    const row = page.getByRole('row', { name: /Contact/ })
+    await expect(row).toBeVisible()
+    const prefixes = await row
+      .getByRole('cell')
+      .evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell, '::before').content))
+    expect(prefixes).toEqual(['none', '"State: "', '"Inbox: "', '"Spam: "', '"Last submission: "', '"Created: "'])
+
+
+    await page.goto(`/w/${world.workspace.id}/projects`)
+    const project = page.getByRole('row', { name: new RegExp(world.project.name) })
+    await expect(project).toBeVisible()
+    const actions = await project.getByRole('cell').last().evaluate((cell) => getComputedStyle(cell, '::before').content)
+    expect(actions).toBe('none')
+  })
+
+  test('a form opened on its last tab shows that tab in the scrolled tab row', async ({ page, world }) => {
+    const form = await createForm(page.request, world, { name: 'Contact' })
+    await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/forms/${form.id}?tab=scripts.form`)
+    const tab = page.getByRole('tab', { name: 'Scripts' })
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(tab).toBeInViewport({ ratio: 1 })
   })
 })
 

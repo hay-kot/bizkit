@@ -87,6 +87,7 @@ export default function Secrets() {
           {
             key: "actions",
             label: "Actions",
+            actions: true,
             width: "170px",
             end: true,
             cell: (s) => (

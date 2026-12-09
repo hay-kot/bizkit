@@ -10,6 +10,8 @@ export type Column<R> = {
   width?: string;
   /** Right-align the cell: actions and numbers. */
   end?: boolean;
+  /** Buttons rather than a value: a stacked row on a narrow screen shows them without the column's label. */
+  actions?: boolean;
   cell: (row: R) => JSX.Element;
 };
 
@@ -58,7 +60,7 @@ export function Table<R>(props: {
                   <For each={props.columns}>
                     {(column) => (
                       <span
-                        class={{ td: true, "td-end": !!column.end }}
+                        class={{ td: true, "td-end": !!column.end, "td-actions": !!column.actions }}
                         role="cell"
                         data-label={column.label}
                       >

@@ -101,6 +101,7 @@ export default function Members(props: { ws: string }) {
           {
             key: "actions",
             label: "Actions",
+            actions: true,
             width: "110px",
             end: true,
             cell: (m) =>

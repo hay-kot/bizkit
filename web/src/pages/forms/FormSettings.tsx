@@ -57,97 +57,108 @@ export function FormSettings(props: {
   };
 
   return (
-    <div class="block">
-      <div class="stack">
-        <label class="field">
-          <span>name</span>
-          <input
-            maxlength="120"
-            autocomplete="off"
-            value={name()}
-            onInput={(e) => setName(e.currentTarget.value)}
-          />
-        </label>
-        <label class="field">
-          <span>redirect URL</span>
-          <input
-            type="url"
-            autocomplete="off"
-            placeholder="https://example.com/thanks"
-            value={redirect()}
-            onInput={(e) => setRedirect(e.currentTarget.value)}
-          />
-          <p class="field-hint">Where a browser goes after a post. Empty shows a thank-you page.</p>
-        </label>
-        <fieldset class="settings-choice">
-          <legend>bot check</legend>
-          <label class="radio-row">
-            <input
-              type="radio"
-              name="bot-check"
-              value="honeypot"
-              checked={botCheck() === "honeypot"}
-              onChange={() => setBotCheck("honeypot")}
-            />
-            <div>
-              <span class="setting-name">Honeypot</span>
-              <p class="field-hint">
-                A hidden field only bots fill. No script runs on your page. It stops simple bots.
-              </p>
-            </div>
-          </label>
-          <label class="radio-row">
-            <input
-              type="radio"
-              name="bot-check"
-              value="challenge"
-              checked={botCheck() === "challenge"}
-              onChange={() => setBotCheck("challenge")}
-            />
-            <div>
-              <span class="setting-name">Challenge</span>
-              <p class="field-hint">
-                The honeypot plus an ALTCHA proof of work the visitor's browser solves. It needs the
-                widget script on your page and stops more bots.
-              </p>
-            </div>
-          </label>
-        </fieldset>
-        <Show when={challenge()}>
+    <>
+      <div class="block">
+        <h2>Settings</h2>
+        <div class="stack form-column">
           <label class="field">
+            <span>name</span>
+            <input
+              maxlength="120"
+              autocomplete="off"
+              value={name()}
+              onInput={(e) => setName(e.currentTarget.value)}
+            />
+          </label>
+          <label class="field">
+            <span>redirect URL</span>
+            <input
+              type="url"
+              autocomplete="off"
+              placeholder="https://example.com/thanks"
+              value={redirect()}
+              onInput={(e) => setRedirect(e.currentTarget.value)}
+            />
+            <p class="field-hint">
+              Where a browser goes after a post. Empty shows a thank-you page.
+            </p>
+          </label>
+          <fieldset class="settings-choice">
+            <legend>bot check</legend>
+            <label class="radio-row">
+              <input
+                type="radio"
+                name="bot-check"
+                value="honeypot"
+                checked={botCheck() === "honeypot"}
+                onChange={() => setBotCheck("honeypot")}
+              />
+              <div>
+                <span class="setting-name">Honeypot</span>
+                <p class="field-hint">
+                  A hidden field only bots fill. No script runs on your page. It stops simple bots.
+                </p>
+              </div>
+            </label>
+            <label class="radio-row">
+              <input
+                type="radio"
+                name="bot-check"
+                value="challenge"
+                checked={botCheck() === "challenge"}
+                onChange={() => setBotCheck("challenge")}
+              />
+              <div>
+                <span class="setting-name">Challenge</span>
+                <p class="field-hint">
+                  The honeypot plus an ALTCHA proof of work the visitor's browser solves. It needs
+                  the widget script on your page and stops more bots.
+                </p>
+              </div>
+            </label>
+          </fieldset>
+          <label
+            class="field"
+            title={challenge() ? undefined : "Only challenge mode checks the fill time"}
+          >
             <span>minimum fill time (seconds)</span>
             <input
               inputmode="decimal"
               autocomplete="off"
+              disabled={!challenge()}
               value={fill()}
               onInput={(e) => setFill(e.currentTarget.value)}
             />
             <p class="field-hint">
-              A post that comes sooner than this after the challenge loaded is stored as spam. Use 0
-              to turn it off, up to 600.
+              Challenge mode only. A post that comes sooner than this after the challenge loaded is
+              stored as spam. Use 0 to turn it off, up to 600.
             </p>
           </label>
-        </Show>
-        <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
-        <Show when={save.error()}>
-          <p class="error" role="alert">
-            {save.error()}
-          </p>
-        </Show>
-        <div class="row">
-          <button
-            type="button"
-            class="primary"
-            disabled={!dirty() || !valid() || !!save.working()}
-            onClick={() => void save.run()}
-          >
-            {save.working() ?? "Save"}
-          </button>
-          <button type="button" class="danger" onClick={() => void remove()}>
-            Delete form
-          </button>
+          <Switch label="Enabled" checked={enabled()} onChange={setEnabled} />
+          <Show when={save.error()}>
+            <p class="error" role="alert">
+              {save.error()}
+            </p>
+          </Show>
+          <div class="row">
+            <button
+              type="button"
+              class="primary"
+              disabled={!dirty() || !valid() || !!save.working()}
+              onClick={() => void save.run()}
+            >
+              {save.working() ?? "Save"}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+      <div class="block">
+        <h2>Delete form</h2>
+        <p class="fine">Removes the form with its submissions and scripts.</p>
+        <button type="button" class="danger" onClick={() => void remove()}>
+          Delete form
+        </button>
+      </div>
+    </>
   );
 }

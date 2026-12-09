@@ -52,11 +52,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The description sits under the hook's id whatever its length, so every card has the same shape. */
 .hook-head {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  flex-direction: column;
+  gap: 4px;
   margin-bottom: 12px;
 }
 .hook-head h2,

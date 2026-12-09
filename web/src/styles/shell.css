@@ -195,6 +195,10 @@ p {
   border-top: 1px solid var(--line);
   padding-top: 28px;
 }
+/* A settings form: inputs as wide as a reader takes in, not as wide as the page column. */
+.form-column {
+  max-width: 40rem;
+}
 .stack {
   display: flex;
   flex-direction: column;

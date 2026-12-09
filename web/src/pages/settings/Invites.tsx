@@ -93,6 +93,7 @@ export default function Invites(props: { ws: string }) {
           {
             key: "actions",
             label: "Actions",
+            actions: true,
             width: "100px",
             end: true,
             cell: (i) => (

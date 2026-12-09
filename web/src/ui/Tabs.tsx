@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { For, createEffect } from "solid-js";
 
 export type TabItem<T extends string> = { id: T; label: string };
 
@@ -31,8 +31,22 @@ export function Tabs<T extends string>(props: {
         ?.focus(),
     );
   };
+  let list!: HTMLDivElement;
+  // On a phone the row scrolls sideways; a page opened on a later tab must still show that tab. Only the
+  // row scrolls, so the page itself never jumps.
+  createEffect(
+    () => props.value,
+    (id) => {
+      const tab = list.querySelector<HTMLElement>(`[data-tab="${id}"]`);
+      if (!tab) return;
+      const room = list.getBoundingClientRect();
+      const box = tab.getBoundingClientRect();
+      if (box.left < room.left) list.scrollLeft -= room.left - box.left;
+      else if (box.right > room.right) list.scrollLeft += box.right - room.right;
+    },
+  );
   return (
-    <div class="tabs" role="tablist" aria-label={props.label}>
+    <div class="tabs" role="tablist" aria-label={props.label} ref={(el) => (list = el)}>
       <For each={props.items.map((item, at) => ({ item, at }))}>
         {(entry) => (
           <button

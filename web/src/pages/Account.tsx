@@ -101,6 +101,7 @@ function Sessions() {
           {
             key: "actions",
             label: "Actions",
+            actions: true,
             width: "110px",
             end: true,
             cell: (s) => (
