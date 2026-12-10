@@ -92,7 +92,7 @@ export default function Feeds() {
             width: "110px",
             end: true,
             cell: (f) => (
-              <span class={{ chip: true, "chip-amber": f.enabled }}>
+              <span class={{ chip: true, "chip-accent": f.enabled }}>
                 {f.enabled ? "Enabled" : "Disabled"}
               </span>
             ),

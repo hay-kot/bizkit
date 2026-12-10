@@ -85,7 +85,7 @@ export default function Invites(props: { ws: string }) {
             label: "Status",
             width: "100px",
             cell: (i) => (
-              <span class={i.status === "active" ? "chip chip-amber" : "chip"}>
+              <span class={i.status === "active" ? "chip chip-accent" : "chip"}>
                 {STATUS[i.status]}
               </span>
             ),

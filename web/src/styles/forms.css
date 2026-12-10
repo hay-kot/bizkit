@@ -1,4 +1,4 @@
-/* Fields and buttons: square boxes on the chrome colour, a mono label above, amber for the one action that
+/* Fields and buttons: square boxes on the chrome colour, a mono label above, the accent for the one action that
    matters. */
 
 .form {
@@ -52,7 +52,7 @@ select:focus-visible,
 button:focus-visible,
 a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -68,9 +68,9 @@ button:disabled {
 .primary {
   height: var(--control-h);
   padding: 0 18px;
-  background: var(--amber);
-  color: var(--amber-ink);
-  border: 1px solid var(--amber-deep);
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent-deep);
 }
 /* A link that does a page's main action looks like the button it stands for. */
 a.primary {
@@ -137,14 +137,14 @@ a.primary {
   border: 1px solid var(--line-strong);
   padding: 1px 7px;
 }
-.chip-amber {
-  color: var(--amber);
-  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
-  background: var(--amber-tint);
+.chip-accent {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-tint);
 }
 @media (prefers-color-scheme: light) {
-  .chip-amber {
-    color: var(--amber-deep);
+  .chip-accent {
+    color: var(--accent-deep);
   }
 }
 

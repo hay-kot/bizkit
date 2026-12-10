@@ -89,7 +89,7 @@ function Sessions() {
               <span class="name-cell">
                 {describeAgent(s.user_agent)}
                 <Show when={s.current}>
-                  <span class="chip chip-amber">This device</span>
+                  <span class="chip chip-accent">This device</span>
                 </Show>
               </span>
             ),

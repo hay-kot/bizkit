@@ -18,7 +18,7 @@
   tab-size: 2;
 }
 .code-input:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .code-input.is-short {
@@ -48,7 +48,7 @@
   border: 1px solid var(--line-strong);
 }
 .code-editor .cm-editor.cm-focused {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .code-editor .cm-editor .cm-scroller {
@@ -79,12 +79,12 @@
 }
 .code-editor .cm-editor .cm-selectionBackground,
 .code-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
-  background: var(--amber-tint);
+  background: var(--accent-tint);
 }
 .code-editor .cm-editor .cm-matchingBracket {
   color: inherit;
-  background: var(--amber-tint);
-  outline: 1px solid var(--amber-deep);
+  background: var(--accent-tint);
+  outline: 1px solid var(--accent-deep);
 }
 .code-editor .cm-editor .cm-nonmatchingBracket {
   color: var(--danger);
@@ -110,7 +110,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  accent-color: var(--amber);
+  accent-color: var(--accent);
 }
 .check span {
   min-width: 0;
