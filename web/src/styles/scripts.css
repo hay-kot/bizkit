@@ -215,6 +215,7 @@
 .hook-action {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   height: var(--control-sm-h);
   padding: 0 12px;
   font: 600 var(--text-base) var(--sans);
@@ -222,6 +223,11 @@
   text-decoration: none;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
+}
+.hook-empty-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 .hook-action:hover {
   border-color: var(--accent);

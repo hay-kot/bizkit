@@ -6,7 +6,7 @@ import { here } from "../shell/where";
 import { Dialog } from "../ui/Dialog";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
-import { SecretsIcon } from "../ui/icons";
+import { AddIcon, DeleteIcon, ReplaceIcon, SecretsIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { act, createSubmit } from "../ui/submit";
 import { Table } from "../ui/Table";
@@ -52,7 +52,8 @@ export default function Secrets() {
   };
 
   const addButton = (
-    <button type="button" class="primary" onClick={() => setEditing({})}>
+    <button type="button" class="primary with-icon" onClick={() => setEditing({})}>
+      <AddIcon aria-hidden="true" />
       Set secret
     </button>
   );
@@ -96,19 +97,21 @@ export default function Secrets() {
               <span class="row row-end">
                 <button
                   type="button"
-                  class="quiet"
+                  class="quiet icon-button"
                   aria-label={`Replace ${s.name}`}
+                  title={`Replace ${s.name}`}
                   onClick={() => setEditing({ name: s.name })}
                 >
-                  Replace
+                  <ReplaceIcon aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  class="danger"
+                  class="danger icon-button"
                   aria-label={`Delete ${s.name}`}
+                  title={`Delete ${s.name}`}
                   onClick={() => void remove(s)}
                 >
-                  Delete
+                  <DeleteIcon aria-hidden="true" />
                 </button>
               </span>
             ),

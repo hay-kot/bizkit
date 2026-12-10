@@ -4,6 +4,7 @@ import type { EntitySectionProps } from "../../modules/types";
 import { createLoad } from "../../load";
 import { follow } from "../../router";
 import { EmptyState } from "../../ui/EmptyState";
+import { AddIcon, EditIcon, EmptySlotIcon, OkIcon } from "../../ui/icons";
 import { Skeleton } from "../../ui/Skeleton";
 import { Switch } from "../../ui/Switch";
 import { act } from "../../ui/submit";
@@ -124,13 +125,17 @@ function HookCardView(props: {
         when={props.card.script}
         fallback={
           <div class="hook-empty">
-            <span>No script</span>
+            <span class="hook-empty-text">
+              <EmptySlotIcon aria-hidden="true" />
+              No script
+            </span>
             <a
               class="hook-action"
               href={props.openPath}
               onClick={(e) => follow(e, props.openPath)}
               aria-label={`Add script on ${hook().id}`}
             >
+              <AddIcon aria-hidden="true" />
               Add script
             </a>
           </div>
@@ -159,6 +164,9 @@ function HookCardView(props: {
                     "chip-bad": runFailed(),
                   }}
                 >
+                  <Show when={props.card.lastRun?.status === "ok"}>
+                    <OkIcon size={12} aria-hidden="true" />
+                  </Show>
                   {lastRunWords(props.card)}
                 </span>
                 <Show when={lastRunWhen(props.card)}>{(when) => <span>{when()}</span>}</Show>
@@ -175,6 +183,7 @@ function HookCardView(props: {
                 href={props.openPath}
                 onClick={(e) => follow(e, props.openPath)}
               >
+                <EditIcon aria-hidden="true" />
                 Edit
               </a>
             </div>

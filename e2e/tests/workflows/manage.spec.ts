@@ -1,3 +1,5 @@
+import AxeBuilder from '@axe-core/playwright'
+
 import { expect, test } from '../../fixtures/test'
 
 test.use({ persona: 'team' })
@@ -67,7 +69,14 @@ test('putting a secret lists its name and never its value', async ({ page, world
   await expect(page.getByText('STRIPE_KEY')).toBeVisible()
   await expect(page.getByText('sk_live_hunter2')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Delete STRIPE_KEY' }).click()
+  // The row actions are icons alone: each keeps its name for a screen reader and shows it on hover.
+  const remove = page.getByRole('button', { name: 'Delete STRIPE_KEY' })
+  await expect(remove).toHaveAttribute('title', 'Delete STRIPE_KEY')
+  await expect(page.getByRole('button', { name: 'Replace STRIPE_KEY' })).toHaveAttribute('title', 'Replace STRIPE_KEY')
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+
+  await remove.click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete secret' }).click()
   await expect(page.getByRole('row', { name: /STRIPE_KEY/ })).toHaveCount(0)
 })

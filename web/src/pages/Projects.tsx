@@ -9,7 +9,7 @@ import { here } from "../shell/where";
 import { Dialog } from "../ui/Dialog";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
-import { ProjectsIcon } from "../ui/icons";
+import { AddIcon, DeleteIcon, ProjectsIcon, ReplaceIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { act, createSubmit } from "../ui/submit";
 import { Table } from "../ui/Table";
@@ -46,7 +46,8 @@ export default function Projects() {
     });
 
   const newButton = (
-    <button type="button" class="primary" onClick={() => setCreating(true)}>
+    <button type="button" class="primary with-icon" onClick={() => setCreating(true)}>
+      <AddIcon aria-hidden="true" />
       New project
     </button>
   );
@@ -100,20 +101,22 @@ export default function Projects() {
               <span class="row row-end">
                 <button
                   type="button"
-                  class="quiet"
+                  class="quiet icon-button"
                   aria-label={`Rename ${p.name}`}
+                  title={`Rename ${p.name}`}
                   onClick={() => setRenaming(p)}
                 >
-                  Rename
+                  <ReplaceIcon aria-hidden="true" />
                 </button>
                 <Show when={admin()}>
                   <button
                     type="button"
-                    class="danger"
+                    class="danger icon-button"
                     aria-label={`Delete ${p.name}`}
+                    title={`Delete ${p.name}`}
                     onClick={() => void remove(p)}
                   >
-                    Delete
+                    <DeleteIcon aria-hidden="true" />
                   </button>
                 </Show>
               </span>
