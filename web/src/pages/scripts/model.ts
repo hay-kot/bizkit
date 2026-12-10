@@ -1,4 +1,5 @@
 import type { HookInfo, RunStatus, ScriptRunSummary, ScriptSummary } from "../../api";
+import { formatAgo } from "../../format";
 
 /** One hook point of an item's kind, with the item's script on it, if any, and that script's latest run. */
 export type HookCard = {
@@ -19,6 +20,11 @@ export function hookCards(hooks: HookInfo[], scripts: ScriptSummary[]): HookCard
 export function lastRunWords(card: HookCard): string {
   if (!card.script) return "";
   return card.lastRun ? STATUS_WORDS[card.lastRun.status] : "No runs yet";
+}
+
+/** When the latest run was, such as "5 minutes ago". Empty when the script has not run. */
+export function lastRunWhen(card: HookCard, now: number = Date.now()): string {
+  return card.lastRun ? formatAgo(card.lastRun.created_at, now) : "";
 }
 
 /** What an item kind looks like in the UI: its URL segment and the key of its Scripts tab. */

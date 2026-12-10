@@ -15,6 +15,7 @@ import {
   hookCards,
   isOwnerKind,
   kindWords,
+  lastRunWhen,
   lastRunWords,
 } from "./model";
 
@@ -80,15 +81,17 @@ export default function EntityScripts(props: EntitySectionProps) {
                 <EmptyState title="No hook points">Nothing here can run a script.</EmptyState>
               }
             >
-              <For each={cards()}>
-                {(card) => (
-                  <HookCardView
-                    card={card}
-                    openPath={open(card.hook.id)}
-                    onToggle={(script, enabled) => void toggle(script, enabled)}
-                  />
-                )}
-              </For>
+              <div class="hook-slots">
+                <For each={cards()}>
+                  {(card) => (
+                    <HookCardView
+                      card={card}
+                      openPath={open(card.hook.id)}
+                      onToggle={(script, enabled) => void toggle(script, enabled)}
+                    />
+                  )}
+                </For>
+              </div>
             </Show>
           )}
         </Show>
@@ -97,27 +100,33 @@ export default function EntityScripts(props: EntitySectionProps) {
   );
 }
 
+/**
+ * One hook point, laid out like GitHub's repository webhooks list: an attached script is a bordered row with
+ * its name, state, last delivery and actions, and an empty point is a dashed placeholder with a secondary add
+ * action, so the attached script is the heaviest thing on the tab.
+ */
 function HookCardView(props: {
   card: HookCard;
   openPath: string;
   onToggle: (script: ScriptSummary, enabled: boolean) => void;
 }) {
   const hook = () => props.card.hook;
+  const runFailed = () => !!props.card.lastRun && props.card.lastRun.status !== "ok";
   return (
-    <article class="block hook-card" aria-label={hook().id}>
+    <article class="hook-slot" aria-label={hook().id}>
       <div class="hook-head">
         <h3>{hook().id}</h3>
         <p>
-          {hook().summary} {kindWords(hook())}.
+          {hook().summary} <span class="hook-kind">{kindWords(hook())}.</span>
         </p>
       </div>
       <Show
         when={props.card.script}
         fallback={
-          <div class="row">
+          <div class="hook-empty">
             <span>No script</span>
             <a
-              class="primary"
+              class="hook-action"
               href={props.openPath}
               onClick={(e) => follow(e, props.openPath)}
               aria-label={`Add script on ${hook().id}`}
@@ -128,25 +137,47 @@ function HookCardView(props: {
         }
       >
         {(script) => (
-          <div class="row">
-            <strong>{script().name}</strong>
-            <Switch
-              label="Enabled"
-              checked={script().enabled}
-              onChange={(on) => props.onToggle(script(), on)}
-            />
+          <div class={{ "hook-script": true, "is-off": !script().enabled }}>
             <span
+              aria-hidden="true"
               class={{
-                chip: true,
-                "chip-ok": props.card.lastRun?.status === "ok",
-                "chip-bad": !!props.card.lastRun && props.card.lastRun.status !== "ok",
+                "run-dot": true,
+                "is-ok": props.card.lastRun?.status === "ok",
+                "is-bad": runFailed(),
               }}
-            >
-              {lastRunWords(props.card)}
-            </span>
-            <a href={props.openPath} onClick={(e) => follow(e, props.openPath)}>
-              Edit
-            </a>
+            />
+            <div class="hook-script-text">
+              <strong>{script().name}</strong>
+              <span class="hook-script-meta">
+                <Show when={!script().enabled}>
+                  <span class="chip">Disabled</span>
+                </Show>
+                <span
+                  class={{
+                    chip: true,
+                    "chip-ok": props.card.lastRun?.status === "ok",
+                    "chip-bad": runFailed(),
+                  }}
+                >
+                  {lastRunWords(props.card)}
+                </span>
+                <Show when={lastRunWhen(props.card)}>{(when) => <span>{when()}</span>}</Show>
+              </span>
+            </div>
+            <div class="hook-script-actions">
+              <Switch
+                label="Enabled"
+                checked={script().enabled}
+                onChange={(on) => props.onToggle(script(), on)}
+              />
+              <a
+                class="hook-action"
+                href={props.openPath}
+                onClick={(e) => follow(e, props.openPath)}
+              >
+                Edit
+              </a>
+            </div>
           </div>
         )}
       </Show>

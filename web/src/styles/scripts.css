@@ -117,12 +117,18 @@
   overflow-wrap: anywhere;
 }
 
-/* The description sits under the hook's id whatever its length, so every card has the same shape. */
+/* The Scripts tab's hook points. The hook's description is secondary, so the attached script, a bordered
+   row with an accent edge while it runs, is the heaviest thing on the tab and an empty point stays quiet. */
+.hook-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
 .hook-head {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .hook-head h2,
 .hook-head h3 {
@@ -131,7 +137,94 @@
 }
 .hook-head p {
   margin: 0;
-  font-size: var(--text-base);
+  max-width: 64ch;
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+.hook-kind {
+  white-space: nowrap;
+}
+
+.hook-script {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  background: var(--chrome);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+}
+.hook-script.is-off {
+  border-left-color: var(--line-strong);
+}
+.hook-script.is-off strong {
+  color: var(--muted);
+}
+.hook-script-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.hook-script-text strong {
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.hook-script-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.hook-script-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.run-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.run-dot.is-ok {
+  background: var(--ok);
+}
+.run-dot.is-bad {
+  background: var(--danger);
+}
+
+.hook-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: var(--text-md);
+  color: var(--dim);
+  border: 1px dashed var(--line-strong);
+}
+
+/* A secondary action: outlined, never the teal fill of a page's main action. */
+.hook-action {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm-h);
+  padding: 0 12px;
+  font: 600 var(--text-base) var(--sans);
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--line-strong);
+}
+.hook-action:hover {
+  border-color: var(--accent);
 }
 
 .chip-ok {
