@@ -153,9 +153,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.side-group-more {
+.quiet.side-group-more {
   flex: none;
-  padding: 2px 8px;
+  display: grid;
+  place-items: center;
+  width: var(--row-h);
+  height: var(--row-h);
+  padding: 0;
   opacity: 0;
 }
 .side-group-row:hover .side-group-more,

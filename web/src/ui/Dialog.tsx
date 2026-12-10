@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Show, onSettled } from "solid-js";
+import { CloseIcon } from "./icons";
 
 /**
  * A dialog: a header with the title and an X, the body, an error band, and the footer
@@ -55,7 +56,7 @@ export function Dialog(props: {
             aria-label="Close"
             onClick={() => props.onCancel()}
           >
-            ×
+            <CloseIcon aria-hidden="true" />
           </button>
         </header>
         <div class="dialog-body">{props.children}</div>

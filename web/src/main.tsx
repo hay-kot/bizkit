@@ -1,4 +1,5 @@
 import { render } from "@solidjs/web";
+import { LucideProvider } from "@lucide/solid";
 import { App } from "./App";
 import "./styles/tokens.css";
 import "./styles/shell.css";
@@ -10,4 +11,11 @@ import "./styles/formsModule.css";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("index.html has no #app element");
-render(() => <App />, root);
+render(
+  () => (
+    <LucideProvider size={16} strokeWidth={1.5}>
+      <App />
+    </LucideProvider>
+  ),
+  root,
+);
