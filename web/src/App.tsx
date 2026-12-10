@@ -5,9 +5,9 @@ import { safeNext, signInHref } from "./next";
 import FeatureOff from "./pages/FeatureOff";
 import NotFound from "./pages/NotFound";
 import { location, navigate } from "./router";
-import { account, featureOn, featuresKnown, loadAccount, remember } from "./session";
+import { account, featureOn, featuresKnown, last, loadAccount, remember } from "./session";
 import { Palette, isPaletteKey, setPaletteOpen } from "./shell/Palette";
-import { Sidebar } from "./shell/Sidebar";
+import { Sidebar, SidebarFrame } from "./shell/Sidebar";
 import { TopRow } from "./shell/TopRow";
 import { Brand } from "./shell/parts";
 import { PageSkeleton } from "./ui/Skeleton";
@@ -32,7 +32,7 @@ const Page = dynamicComponent(() => {
 });
 
 export function App() {
-  void loadAccount();
+  void loadAccount(resolve(location().path)?.params["ws"] ?? last().ws);
 
   // Signed-out people land on the sign-in page, with the page they asked for kept; signed-in people never see it.
   createEffect(
@@ -74,6 +74,9 @@ export function App() {
     <div class="shell">
       <Show when={account()}>
         <Sidebar />
+      </Show>
+      <Show when={account() === undefined}>
+        <SidebarFrame />
       </Show>
       <div class="stage">
         <Show when={account()}>

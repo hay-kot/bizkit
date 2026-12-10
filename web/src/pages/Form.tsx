@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo } from "solid-js";
 import { api } from "../api";
 import { createLoad } from "../load";
 import { sectionsFor } from "../modules/sections";
@@ -7,7 +7,7 @@ import { featureOn, roleIn } from "../session";
 import { EmptyState } from "../ui/EmptyState";
 import { Page } from "../ui/Page";
 import { SectionHost } from "../ui/SectionHost";
-import { Skeleton } from "../ui/Skeleton";
+import { PageSkeleton } from "../ui/Skeleton";
 import { Tabs } from "../ui/Tabs";
 import { Embed } from "./forms/Embed";
 import { Fields } from "./forms/FieldsEditor";
@@ -58,6 +58,14 @@ export default function FormPage() {
       location().query.get("tab"),
       tabs().map((t) => t.id),
     );
+  // Submissions arrive while the page is open, so coming back to the list reads the counts on its tabs again.
+  createEffect(
+    createMemo(tab),
+    (id) => {
+      if (id === "submissions") loaded.reload();
+    },
+    { defer: true },
+  );
   const showTab = (id: string) => navigate(`${location().path}?tab=${enc(id)}`, { replace: true });
 
   return (
@@ -78,14 +86,7 @@ export default function FormPage() {
         </Page>
       }
     >
-      <Show
-        when={loaded.data()}
-        fallback={
-          <Page title="Form">
-            <Skeleton lines={6} />
-          </Page>
-        }
-      >
+      <Show when={loaded.data()} fallback={<PageSkeleton />}>
         {(form) => (
           <Page
             title={form().name}

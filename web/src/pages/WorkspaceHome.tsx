@@ -1,7 +1,7 @@
 import { createEffect } from "solid-js";
 import { navFor, navHref } from "../modules";
 import { projectToOpen } from "../lastModel";
-import { last, loadProjects, roleIn } from "../session";
+import { last, loadProjects, projectsOf, roleIn } from "../session";
 import { navigate } from "../router";
 import { here } from "../shell/where";
 import { PageSkeleton } from "../ui/Skeleton";
@@ -16,7 +16,8 @@ export default function WorkspaceHome() {
     () => ws(),
     (id) => {
       if (!id || !roleIn(id)) return;
-      void loadProjects(id).then(
+      const known = projectsOf(id);
+      void (known ? Promise.resolve(known) : loadProjects(id)).then(
         (items) => {
           const project = projectToOpen(last(), id, items);
           const first = navFor("project")[0];

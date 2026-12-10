@@ -1,4 +1,4 @@
-import { createEffect } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 import { navFor, navHref } from "../modules";
 import { navigate } from "../router";
 import { loadProjects, projectsOf, workspaceList } from "../session";
@@ -36,14 +36,18 @@ export function WorkspaceSwitcher() {
 }
 
 export function ProjectSwitcher() {
-  const ws = () => targets().ws;
+  const ws = createMemo(() => targets().ws);
   createEffect(ws, (id) => {
-    if (id) void loadProjects(id).catch(() => undefined);
+    if (id && projectsOf(id) === undefined) void loadProjects(id).catch(() => undefined);
   });
+  // Until the workspace's projects load, the URL's project has an id but no name: a placeholder, not the id.
   const current = () => {
     const id = here().p;
     const w = ws();
-    return (w ? projectsOf(w)?.find((p) => p.id === id)?.name : undefined) ?? id ?? "Project";
+    if (!id || !w) return "Project";
+    const list = projectsOf(w);
+    if (!list) return <span class="skeleton switch-skeleton" />;
+    return list.find((p) => p.id === id)?.name ?? id;
   };
   const items = (): MenuItem[] => {
     const w = ws();

@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { createSubmit } from "../../ui/submit";
 import { type EventPage, type FeedEvent, feedsApi } from "./api";
 import { follow } from "./live";
@@ -28,8 +28,9 @@ export function createEventStream(at: () => { ws: string; p: string; id: string 
     setItems(undefined);
   };
 
+  // A memo, so a location change that keeps the feed (a ?tab= move) does not restart the stream.
   createEffect(
-    () => `${at().ws}/${at().p}/${at().id}`,
+    createMemo(() => `${at().ws}/${at().p}/${at().id}`),
     () => {
       const { ws, p, id } = at();
       let alive = true;

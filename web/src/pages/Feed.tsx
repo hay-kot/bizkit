@@ -6,7 +6,7 @@ import { featureOn, roleIn } from "../session";
 import { EmptyState } from "../ui/EmptyState";
 import { Page } from "../ui/Page";
 import { SectionHost } from "../ui/SectionHost";
-import { Skeleton } from "../ui/Skeleton";
+import { PageSkeleton } from "../ui/Skeleton";
 import { Tabs } from "../ui/Tabs";
 import { feedsApi } from "./feeds/api";
 import { Consume } from "./feeds/Consume";
@@ -85,14 +85,7 @@ export default function FeedPage() {
         </Page>
       }
     >
-      <Show
-        when={loaded.data()}
-        fallback={
-          <Page title="Feed">
-            <Skeleton lines={6} />
-          </Page>
-        }
-      >
+      <Show when={loaded.data()} fallback={<PageSkeleton />}>
         {(feed) => (
           <Page
             title={feed().name}
