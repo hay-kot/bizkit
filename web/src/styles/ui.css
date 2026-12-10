@@ -355,9 +355,21 @@
     background-position: -200% 0;
   }
 }
+/* Block-level, so it centres on its row's flex axis instead of sitting on the text baseline. */
+.chevron {
+  display: block;
+  flex: none;
+  transition: transform 120ms ease;
+}
+.chevron.is-closed {
+  transform: rotate(-90deg);
+}
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
+  }
+  .chevron {
+    transition: none;
   }
 }
 .page-skeleton-title {

@@ -4,6 +4,7 @@ import { modules, navFor, navHref } from "../modules";
 import type { NavItem } from "../modules/types";
 import { follow, location, navigate } from "../router";
 import { featureOn, featuresKnown, loadFeatures, loadProjects, projectsOf } from "../session";
+import { Chevron } from "../ui/Chevron";
 import type { MenuItem } from "../ui/Menu";
 import { Skeleton } from "../ui/Skeleton";
 import { MenuButton } from "./MenuButton";
@@ -164,9 +165,7 @@ function ProjectGroup(props: { ws: string; project: Project; onRename: () => voi
           aria-controls={listId()}
           onClick={toggle}
         >
-          <span class="side-twisty" aria-hidden="true">
-            {open() ? "▾" : "▸"}
-          </span>
+          <Chevron class="side-twisty" closed={!open()} />
           <span class="side-group-name">{props.project.name}</span>
         </button>
         <MenuButton
