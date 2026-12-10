@@ -207,6 +207,27 @@ p {
   gap: 16px;
   flex-wrap: wrap;
 }
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.page-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-radius: var(--radius-sm);
+}
+@media (prefers-color-scheme: light) {
+  .page-icon {
+    color: var(--accent-deep);
+  }
+}
 .page-actions {
   display: flex;
   gap: 10px;

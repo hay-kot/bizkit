@@ -4,7 +4,8 @@ import { modules, navFor, navHref } from "../modules";
 import type { NavItem } from "../modules/types";
 import { follow, location, navigate } from "../router";
 import { featureOn, featuresKnown, loadFeatures, loadProjects, projectsOf } from "../session";
-import { DisclosureIcon, MoreIcon } from "../ui/icons";
+import { Dynamic } from "@solidjs/web";
+import { AddIcon, DisclosureIcon, MoreIcon, moduleIcons, type Icon } from "../ui/icons";
 import type { MenuItem } from "../ui/Menu";
 import { Skeleton } from "../ui/Skeleton";
 import { MenuButton } from "./MenuButton";
@@ -27,7 +28,7 @@ const current = (to: string) => {
   return path === to || path.startsWith(`${to}/`) ? "page" : undefined;
 };
 
-function SideLink(props: { to: string; label: string; sub?: boolean }) {
+function SideLink(props: { to: string; label: string; icon: Icon; sub?: boolean }) {
   return (
     <a
       class={{ "side-link": true, "side-sub": !!props.sub }}
@@ -35,7 +36,8 @@ function SideLink(props: { to: string; label: string; sub?: boolean }) {
       aria-current={current(props.to)}
       onClick={(e) => follow(e, props.to)}
     >
-      {props.label}
+      <Dynamic component={props.icon} aria-hidden="true" />
+      <span class="side-link-text">{props.label}</span>
     </a>
   );
 }
@@ -79,7 +81,9 @@ export function SideNav() {
               <For each={itemsOf("workspace", id())}>
                 {(item) => (
                   <Show when={navHref(item, { ws: id() })}>
-                    {(to) => <SideLink to={to()} label={item.label} />}
+                    {(to) => (
+                      <SideLink to={to()} label={item.label} icon={moduleIcons[item.icon]} />
+                    )}
                   </Show>
                 )}
               </For>
@@ -112,7 +116,11 @@ function Projects(props: { ws: string }) {
               )}
             </For>
             <Show when={list().length === 0}>
-              <SideLink to={`/w/${enc(props.ws)}/projects?new=1`} label="New project" />
+              <SideLink
+                to={`/w/${enc(props.ws)}/projects?new=1`}
+                label="New project"
+                icon={AddIcon}
+              />
             </Show>
           </>
         )}
@@ -139,7 +147,7 @@ function ProjectGroup(props: { ws: string; project: Project; onRename: () => voi
   const links = () =>
     itemsOf("project", props.ws).flatMap((item) => {
       const to = navHref(item, { ws: props.ws, p: props.project.id });
-      return to ? [{ to, label: item.label }] : [];
+      return to ? [{ to, label: item.label, icon: moduleIcons[item.icon] }] : [];
     });
   const first = () => links()[0]?.to;
   const toggle = () => {
@@ -183,7 +191,9 @@ function ProjectGroup(props: { ws: string; project: Project; onRename: () => voi
       </div>
       <Show when={open()}>
         <div id={listId()}>
-          <For each={links()}>{(link) => <SideLink to={link.to} label={link.label} sub />}</For>
+          <For each={links()}>
+            {(link) => <SideLink to={link.to} label={link.label} icon={link.icon} sub />}
+          </For>
         </div>
       </Show>
     </div>

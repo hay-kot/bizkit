@@ -6,6 +6,7 @@ import { here } from "../shell/where";
 import { Dialog } from "../ui/Dialog";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
+import { SecretsIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { act, createSubmit } from "../ui/submit";
 import { Table } from "../ui/Table";
@@ -58,6 +59,7 @@ export default function Secrets() {
 
   return (
     <Page
+      icon={SecretsIcon}
       title="Secrets"
       lede="Secrets are sealed when they are stored. The list shows names only: a value can be replaced, never read."
       actions={addButton}

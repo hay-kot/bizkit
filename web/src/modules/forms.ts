@@ -30,5 +30,7 @@ export default defineWebModule({
     },
   ],
   palette: paletteRows,
-  nav: [{ label: "Forms", path: "/w/:ws/p/:p/forms", section: "project", order: 110 }],
+  nav: [
+    { label: "Forms", icon: "forms", path: "/w/:ws/p/:p/forms", section: "project", order: 110 },
+  ],
 });

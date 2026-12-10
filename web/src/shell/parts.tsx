@@ -1,5 +1,6 @@
 import mark from "../assets/bizkit.svg";
 import { follow } from "../router";
+import { SearchIcon } from "../ui/icons";
 import { closeDrawer } from "./drawer";
 import { setPaletteOpen } from "./Palette";
 
@@ -26,7 +27,10 @@ export function SearchButton(props: { class: string }) {
         setPaletteOpen(true);
       }}
     >
-      <span>Search</span>
+      <span class="search-label">
+        <SearchIcon aria-hidden="true" />
+        Search
+      </span>
       <span class="kbd">{SHORTCUT}</span>
     </button>
   );

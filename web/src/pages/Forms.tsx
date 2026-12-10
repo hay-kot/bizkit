@@ -5,6 +5,7 @@ import { createLoad } from "../load";
 import { follow, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
+import { FormsIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { Table } from "../ui/Table";
 import { CreateForm } from "./forms/CreateForm";
@@ -39,6 +40,7 @@ export default function Forms() {
 
   return (
     <Page
+      icon={FormsIcon}
       title="Forms"
       lede="A form is a public address your pages post to. Each post is stored as a submission you can read here."
       actions={newButton}

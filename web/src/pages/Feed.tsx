@@ -4,6 +4,15 @@ import { sectionsFor } from "../modules/sections";
 import { follow, location, navigate } from "../router";
 import { featureOn, roleIn } from "../session";
 import { EmptyState } from "../ui/EmptyState";
+import {
+  ConsumeIcon,
+  EventsIcon,
+  FeedsIcon,
+  RejectionsIcon,
+  SettingsIcon,
+  SetupIcon,
+  moduleIcons,
+} from "../ui/icons";
 import { Page } from "../ui/Page";
 import { SectionHost } from "../ui/SectionHost";
 import { PageSkeleton } from "../ui/Skeleton";
@@ -21,11 +30,11 @@ import "../styles/feeds.css";
 const enc = encodeURIComponent;
 
 const TABS = [
-  { id: "events", label: "Events" },
-  { id: "setup", label: "Setup" },
-  { id: "rejections", label: "Rejections" },
-  { id: "consume", label: "Consume" },
-  { id: "settings", label: "Settings" },
+  { id: "events", label: "Events", icon: EventsIcon },
+  { id: "setup", label: "Setup", icon: SetupIcon },
+  { id: "rejections", label: "Rejections", icon: RejectionsIcon },
+  { id: "consume", label: "Consume", icon: ConsumeIcon },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
 ] as const;
 const FEED_KIND = "feeds.feed";
 
@@ -58,7 +67,11 @@ export default function FeedPage() {
   };
   const tabs = () => [
     ...TABS,
-    ...sections().map((section) => ({ id: section.key, label: section.label })),
+    ...sections().map((section) => ({
+      id: section.key,
+      label: section.label,
+      icon: moduleIcons[section.icon],
+    })),
   ];
   const tab = () =>
     pickTab(
@@ -88,6 +101,7 @@ export default function FeedPage() {
       <Show when={loaded.data()} fallback={<PageSkeleton />}>
         {(feed) => (
           <Page
+            icon={FeedsIcon}
             title={feed().name}
             lede={feed().enabled ? undefined : "This feed is disabled. Its URL answers 404."}
           >

@@ -18,9 +18,23 @@ export type WebRoute = {
   public?: boolean;
 };
 
+/**
+ * The icon a registry entry asks for, by name. The registry holds no component code, so the shell maps the
+ * name to a Lucide icon (`ui/icons.ts`, `moduleIcons`).
+ */
+export type ModuleIcon =
+  | "projects"
+  | "settings"
+  | "secrets"
+  | "forms"
+  | "feeds"
+  | "scripts"
+  | "feed";
+
 /** A link in the sidebar. `path` names one of the module's routes and has no params but the section's own. */
 export type NavItem = {
   label: string;
+  icon: ModuleIcon;
   path: string;
   section: Section;
   /** Lower comes first within its section. Core uses 0-99; feature modules start at 100. */
@@ -65,6 +79,7 @@ export type EntitySection = {
   key: string;
   /** The tab's name on the entity page. */
   label: string;
+  icon: ModuleIcon;
   /** The entity kind it fits, such as `forms.form`. */
   kind: string;
   component: () => Promise<{ default: Component<EntitySectionProps> }>;

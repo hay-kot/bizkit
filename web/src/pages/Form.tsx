@@ -5,6 +5,14 @@ import { sectionsFor } from "../modules/sections";
 import { follow, location, navigate } from "../router";
 import { featureOn, roleIn } from "../session";
 import { EmptyState } from "../ui/EmptyState";
+import {
+  EmbedIcon,
+  FieldsIcon,
+  FormsIcon,
+  InboxIcon,
+  SettingsIcon,
+  moduleIcons,
+} from "../ui/icons";
 import { Page } from "../ui/Page";
 import { SectionHost } from "../ui/SectionHost";
 import { PageSkeleton } from "../ui/Skeleton";
@@ -47,11 +55,15 @@ export default function FormPage() {
     });
   };
   const tabs = () => [
-    { id: "submissions", label: "Submissions" },
-    { id: "fields", label: "Fields" },
-    { id: "settings", label: "Settings" },
-    { id: "embed", label: "Embed" },
-    ...sections().map((section) => ({ id: section.key, label: section.label })),
+    { id: "submissions", label: "Submissions", icon: InboxIcon },
+    { id: "fields", label: "Fields", icon: FieldsIcon },
+    { id: "settings", label: "Settings", icon: SettingsIcon },
+    { id: "embed", label: "Embed", icon: EmbedIcon },
+    ...sections().map((section) => ({
+      id: section.key,
+      label: section.label,
+      icon: moduleIcons[section.icon],
+    })),
   ];
   const tab = () =>
     pickTab(
@@ -89,6 +101,7 @@ export default function FormPage() {
       <Show when={loaded.data()} fallback={<PageSkeleton />}>
         {(form) => (
           <Page
+            icon={FormsIcon}
             title={form().name}
             lede={
               form().enabled
