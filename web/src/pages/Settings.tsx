@@ -4,6 +4,7 @@ import { SETTINGS_TABS, type SettingsTab, settingsTab } from "./settings/tabsMod
 import { roleIn } from "../session";
 import { here } from "../shell/where";
 import { EmptyState } from "../ui/EmptyState";
+import { SettingsIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { Tabs } from "../ui/Tabs";
 import { location } from "../router";
@@ -27,7 +28,11 @@ export default function Settings() {
         </Page>
       }
     >
-      <Page title="Settings" lede="Manage this workspace's name, people, access and features.">
+      <Page
+        icon={SettingsIcon}
+        title="Settings"
+        lede="Manage this workspace's name, people, access and features."
+      >
         <Tabs<SettingsTab>
           label="Settings sections"
           items={SETTINGS_TABS}

@@ -1,6 +1,6 @@
 import { navigate } from "../router";
 import { roleIn, workspaceList } from "../session";
-import { DisclosureIcon } from "../ui/icons";
+import { SwitcherIcon } from "../ui/icons";
 import type { MenuItem } from "../ui/Menu";
 import { MenuButton } from "./MenuButton";
 import { targets } from "./where";
@@ -41,7 +41,7 @@ export function WorkspaceMenu() {
         {(name() ?? "W").charAt(0).toUpperCase()}
       </span>
       <span class="side-ws-name">{name() ?? "Workspaces"}</span>
-      <DisclosureIcon size={14} aria-hidden="true" class="chevron caret" />
+      <SwitcherIcon size={14} aria-hidden="true" class="caret" />
     </MenuButton>
   );
 }

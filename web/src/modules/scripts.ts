@@ -19,12 +19,14 @@ export default defineWebModule({
     {
       key: "scripts.form",
       label: "Scripts",
+      icon: "scripts",
       kind: "forms.form",
       component: () => import("../pages/scripts/EntityScripts"),
     },
     {
       key: "scripts.feed",
       label: "Scripts",
+      icon: "scripts",
       kind: "feeds.feed",
       component: () => import("../pages/scripts/EntityScripts"),
     },

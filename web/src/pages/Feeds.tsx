@@ -4,6 +4,7 @@ import { createLoad } from "../load";
 import { follow, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
+import { FeedsIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { Table } from "../ui/Table";
 import { type Feed, feedsApi } from "./feeds/api";
@@ -55,6 +56,7 @@ export default function Feeds() {
 
   return (
     <Page
+      icon={FeedsIcon}
       title="Feeds"
       lede="A feed is a URL that takes webhooks, checks their signature and keeps each one as an event you can read later."
       actions={newButton}

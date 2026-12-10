@@ -37,10 +37,13 @@ export default defineWebModule({
     {
       key: "feeds.form",
       label: "Feed",
+      icon: "feed",
       kind: "forms.form",
       component: () => import("../pages/feeds/FormMirror"),
     },
   ],
   palette: paletteRows,
-  nav: [{ label: "Feeds", path: "/w/:ws/p/:p/feeds", section: "project", order: 120 }],
+  nav: [
+    { label: "Feeds", icon: "feeds", path: "/w/:ws/p/:p/feeds", section: "project", order: 120 },
+  ],
 });

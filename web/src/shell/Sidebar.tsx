@@ -1,6 +1,7 @@
 import { Show, createEffect, onSettled } from "solid-js";
 import { location, navigate } from "../router";
 import { account, signOut } from "../session";
+import { AccountIcon } from "../ui/icons";
 import { createSideWidth } from "../ui/SideEdge";
 import { act } from "../ui/submit";
 import { MenuButton } from "./MenuButton";
@@ -79,6 +80,7 @@ export function Sidebar() {
                     },
                   ]}
                 >
+                  <AccountIcon aria-hidden="true" />
                   <span>{who().name || who().email}</span>
                 </MenuButton>
               )}

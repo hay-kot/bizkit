@@ -102,10 +102,23 @@ export default defineWebModule({
   ],
   palette: paletteRows,
   nav: [
-    { label: "Secrets", path: "/w/:ws/p/:p/secrets", section: "project", order: 90 },
-    { label: "Projects", path: "/w/:ws/projects", section: "workspace", order: 10 },
+    {
+      label: "Secrets",
+      icon: "secrets",
+      path: "/w/:ws/p/:p/secrets",
+      section: "project",
+      order: 90,
+    },
+    {
+      label: "Projects",
+      icon: "projects",
+      path: "/w/:ws/projects",
+      section: "workspace",
+      order: 10,
+    },
     {
       label: "Settings",
+      icon: "settings",
       path: "/w/:ws/settings",
       section: "workspace",
       order: 99,

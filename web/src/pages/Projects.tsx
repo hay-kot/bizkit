@@ -9,6 +9,7 @@ import { here } from "../shell/where";
 import { Dialog } from "../ui/Dialog";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
+import { ProjectsIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { act, createSubmit } from "../ui/submit";
 import { Table } from "../ui/Table";
@@ -52,6 +53,7 @@ export default function Projects() {
 
   return (
     <Page
+      icon={ProjectsIcon}
       title="Projects"
       lede="A project holds the secrets, and later the forms and feeds, of one product or site."
       actions={newButton}

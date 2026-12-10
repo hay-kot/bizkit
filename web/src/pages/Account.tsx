@@ -3,6 +3,7 @@ import { type SessionView, api } from "../api";
 import { describeAgent, formatAgo, formatDate } from "../format";
 import { createLoad } from "../load";
 import { account, signOut } from "../session";
+import { AccountIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { act } from "../ui/submit";
 import { Table } from "../ui/Table";
@@ -10,6 +11,7 @@ import { Table } from "../ui/Table";
 export default function Account() {
   return (
     <Page
+      icon={AccountIcon}
       title="Account"
       actions={
         <button

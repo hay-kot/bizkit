@@ -273,6 +273,9 @@
   margin-bottom: 24px;
 }
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 36px;
   flex: none;
   white-space: nowrap;
@@ -285,8 +288,14 @@
   font: var(--text-md) var(--sans);
   font-weight: 500;
 }
+.tab > svg {
+  color: var(--dim);
+}
 .tab:hover {
   color: var(--text);
+}
+.tab[aria-selected="true"] > svg {
+  color: var(--accent);
 }
 .tab[aria-selected="true"] {
   color: var(--text);

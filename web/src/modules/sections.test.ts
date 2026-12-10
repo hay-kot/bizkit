@@ -14,9 +14,16 @@ const adds = defineWebModule({
   routes: [],
   nav: [],
   entitySections: [
-    { key: "adds.notes", label: "Notes", kind: "owner.thing", component: load },
-    { key: "adds.secret", label: "Secret", kind: "owner.thing", component: load, adminOnly: true },
-    { key: "adds.other", label: "Other", kind: "owner.other", component: load },
+    { key: "adds.notes", label: "Notes", icon: "scripts", kind: "owner.thing", component: load },
+    {
+      key: "adds.secret",
+      label: "Secret",
+      icon: "secrets",
+      kind: "owner.thing",
+      component: load,
+      adminOnly: true,
+    },
+    { key: "adds.other", label: "Other", icon: "feed", kind: "owner.other", component: load },
   ],
 });
 

@@ -1,6 +1,8 @@
+import { Dynamic } from "@solidjs/web";
 import { For, createEffect } from "solid-js";
+import type { Icon } from "./icons";
 
-export type TabItem<T extends string> = { id: T; label: string };
+export type TabItem<T extends string> = { id: T; label: string; icon?: Icon };
 
 /** Tabs between a page's views. Left and Right move through them, Home and End jump to the first and last. */
 export function Tabs<T extends string>(props: {
@@ -60,6 +62,7 @@ export function Tabs<T extends string>(props: {
             onClick={() => props.onChange(entry.item.id)}
             onKeyDown={(e) => move(e, entry.at)}
           >
+            <Dynamic component={entry.item.icon} aria-hidden="true" />
             {entry.item.label}
           </button>
         )}
