@@ -18,8 +18,8 @@ publish = false
 # Versions name a release at least 7 days old when they were added. Cargo has
 # no release-age gate, so the exact pins (`=`) hold back releases that are
 # newer than that. The pins come from bizkit main, where they passed the gate.
-# Security fixes skip the wait, as in renovate.json: lettre 0.11.24
-# (RUSTSEC-2026-0560 to -0565).
+# Security fixes skip the wait, as in renovate.json: lettre 0.11.26
+# (RUSTSEC-2026-0665 to -0669; before that, 0.11.24 for -0560 to -0565).
 [workspace.dependencies]
 bizkit-core = { path = "crates/bizkit-core" }
 
@@ -43,7 +43,7 @@ hmac = "0.13.0"
 http = "1.5.0"
 insta = { version = "1.49.0", features = ["filters", "json", "redactions"] }
 jsonschema = { version = "=0.61.2", default-features = false }
-lettre = { version = "=0.11.24", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
+lettre = { version = "=0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
 predicates = "3"
 openidconnect = { version = "=4.1.0", default-features = false }
 proptest = "1.12.0"
