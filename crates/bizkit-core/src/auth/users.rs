@@ -114,7 +114,6 @@ async fn refresh(
 }
 
 /// The user with this normalized email, if any.
-#[expect(dead_code, reason = "the email sign-in verify step is the caller")]
 pub(crate) async fn find_by_email(
     conn: &mut SqliteConnection,
     email: &str,
@@ -126,7 +125,6 @@ pub(crate) async fn find_by_email(
 
 /// Creates a user who has only an email: the name is the address and there is
 /// no Google account or `hd`.
-#[expect(dead_code, reason = "the email sign-in verify step is the caller")]
 pub(crate) async fn create_for_email(
     conn: &mut SqliteConnection,
     email: &str,
@@ -148,7 +146,6 @@ pub(crate) async fn create_for_email(
 }
 
 /// Records a sign-in that changes nothing else about the user.
-#[expect(dead_code, reason = "the email sign-in verify step is the caller")]
 pub(crate) async fn touch_sign_in(
     conn: &mut SqliteConnection,
     id: UserId,

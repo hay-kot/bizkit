@@ -5,8 +5,10 @@
 
 use bizkit_core::auth::{cookie, hash_secret, random_secret};
 use bizkit_core::ids::{SessionId, UserId};
+use bizkit_core::mail::AuthMail;
 use bizkit_core::time::UnixMillis;
 use http::StatusCode;
+use serde_json::json;
 
 use crate::spec_client::{ApiResponse, SpecClient};
 use crate::test_app::TestApp;
@@ -121,6 +123,125 @@ impl TestApp {
         let cookie_name = cookie::name(secure).to_owned();
         let client = self.client().with_session(&cookie_name, &secret);
         SignedIn { client, cookie_name, cookie_value: secret, location: String::new() }
+    }
+}
+
+/// The answer to `POST /auth/email/start` and the cookie it set.
+#[derive(Debug, Clone)]
+pub struct EmailStarted {
+    /// The response.
+    pub response: ApiResponse,
+    /// The name and value of the start cookie, when the response set one.
+    pub cookie: Option<(String, String)>,
+}
+
+/// The link token and the code a sign-in mail carries.
+///
+/// # Panics
+///
+/// When the mail has no link or no code.
+#[must_use]
+pub fn mail_key(mail: &AuthMail) -> (String, String) {
+    let token = mail
+        .text
+        .split("token=")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("no link in {:?}", mail.text));
+    let code = mail
+        .text
+        .split_whitespace()
+        .find(|word| {
+            word.len() == 9
+                && word.split_once('-').is_some_and(|(a, b)| a.len() == 4 && b.len() == 4)
+        })
+        .unwrap_or_else(|| panic!("no code in {:?}", mail.text));
+    (token.to_owned(), code.to_owned())
+}
+
+impl TestApp {
+    /// `POST /auth/email/start` for `email`.
+    ///
+    /// # Panics
+    ///
+    /// Never for a set cookie; a missing cookie shows as `None`.
+    pub async fn email_start(&self, email: &str, next: Option<&str>) -> EmailStarted {
+        let body = next.map_or_else(
+            || json!({ "email": email }),
+            |next| json!({ "email": email, "next": next }),
+        );
+        let response = self
+            .client()
+            .send_unchecked(http::Method::POST, "/auth/email/start", Some(&body))
+            .await;
+        let cookie = response
+            .headers
+            .get_all(http::header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .filter_map(|cookie| cookie.split(';').next())
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(name, value)| name.ends_with("bizkit_email_sign_in") && !value.is_empty())
+            .map(|(name, value)| (name.to_owned(), value.to_owned()));
+        EmailStarted { response, cookie }
+    }
+
+    /// The newest mail for `to`, after waiting for the sign-in work.
+    ///
+    /// # Panics
+    ///
+    /// When no mail arrived.
+    pub async fn newest_mail(&self, to: &str) -> AuthMail {
+        self.sign_in_work_done().await;
+        self.mails(to).pop().unwrap_or_else(|| panic!("no mail for {to}"))
+    }
+
+    /// `POST /auth/email/verify` with a link token, sending `cookie` as the
+    /// start cookie when given.
+    pub async fn email_verify_link(
+        &self,
+        token: &str,
+        cookie: Option<&(String, String)>,
+    ) -> ApiResponse {
+        let client = cookie
+            .map_or_else(|| self.client(), |(name, value)| self.client().with_session(name, value));
+        client
+            .send_unchecked(
+                http::Method::POST,
+                "/auth/email/verify",
+                Some(&json!({ "token": token })),
+            )
+            .await
+    }
+
+    /// `POST /auth/email/verify` with an address and a typed code.
+    pub async fn email_verify_code(&self, email: &str, code: &str) -> ApiResponse {
+        self.client()
+            .send_unchecked(
+                http::Method::POST,
+                "/auth/email/verify",
+                Some(&json!({ "email": email, "code": code })),
+            )
+            .await
+    }
+
+    /// Signs in as `email` by link: start, read the mail, verify with the
+    /// start cookie.
+    ///
+    /// # Panics
+    ///
+    /// When any step is refused.
+    pub async fn email_sign_in(&self, email: &str, next: Option<&str>) -> SignedIn {
+        let started = self.email_start(email, next).await;
+        assert_eq!(started.response.status, StatusCode::ACCEPTED, "{}", started.response.text);
+        let (token, _) = mail_key(&self.newest_mail(email).await);
+        let response = self.email_verify_link(&token, started.cookie.as_ref()).await;
+        assert_eq!(response.status, StatusCode::OK, "verify: {}", response.text);
+        let (cookie_name, cookie_value) = session_cookie(&response)
+            .unwrap_or_else(|| panic!("verify set no session cookie: {:?}", response.headers));
+        let client = self.client().with_session(&cookie_name, &cookie_value);
+        let location = response["next"].as_str().unwrap_or_default().to_owned();
+        SignedIn { client, cookie_name, cookie_value, location }
     }
 }
 

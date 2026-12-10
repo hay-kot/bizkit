@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use axum_test::TestServer;
 use bizkit_core::auth::fake_issuer::{FakeIssuer, MOUNT_PATH};
-use bizkit_core::config::GoogleConfig;
+use bizkit_core::config::{EmailConfig, GoogleConfig, MailTransport, PolicyConfig};
 use bizkit_core::egress::HttpClient;
 use bizkit_core::jobs::RunStats;
+use bizkit_core::mail::AuthMail;
 use bizkit_core::secrets::SecretKey;
 use bizkit_core::time::{Clock, FakeClock, UnixMillis};
 use bizkit_core::{App, AppOptions, Config, Module, Platform};
@@ -60,6 +61,20 @@ impl TestAppBuilder {
     pub fn module(mut self, module: impl Module) -> Self {
         self.modules.push(Box::new(module));
         self
+    }
+
+    /// Turns on email sign-in with the in-memory mailbox as transport and
+    /// these policies.
+    #[must_use]
+    pub fn email_sign_in(self, policies: Vec<PolicyConfig>) -> Self {
+        self.config(|config| {
+            config.auth.email = Some(EmailConfig {
+                from: "bizkit <signin@bizkit.test>".to_owned(),
+                transport: MailTransport::TestSink {},
+                key_ttl_minutes: 15,
+                policies,
+            });
+        })
     }
 
     /// Sets the client scripts fetch through, such as a `RecordingHttp`.
@@ -169,6 +184,26 @@ impl TestApp {
             .run_due()
             .await
             .unwrap_or_else(|err| panic!("running jobs: {err:#}"))
+    }
+
+    /// Waits for the email sign-in work started so far. Call it before any
+    /// assertion about the mailbox, including "no mail came".
+    pub async fn sign_in_work_done(&self) {
+        self.app.platform.sign_in_work_done().await;
+    }
+
+    /// The mail the test mailbox holds for `to`, oldest first.
+    ///
+    /// # Panics
+    ///
+    /// When the app has no `test_sink` email transport.
+    #[must_use]
+    pub fn mails(&self, to: &str) -> Vec<AuthMail> {
+        self.app
+            .platform
+            .test_mailbox()
+            .unwrap_or_else(|| panic!("the app has no test_sink email transport"))
+            .mails(to)
     }
 
     /// The fake Google issuer the app signs in against.

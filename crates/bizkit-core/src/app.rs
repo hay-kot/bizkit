@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, bail};
 use http::HeaderMap;
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use crate::auth::cookie;
-use crate::auth::{Oidc, OidcHttp, ReqwestOidc};
+use crate::auth::{EmailAuth, Oidc, OidcHttp, ReqwestOidc};
 use crate::config::Config;
 use crate::db::{Db, Owned};
 use crate::egress::{HttpClient, ReqwestHttp};
@@ -33,6 +35,12 @@ pub struct ModuleInfo {
     pub description: &'static str,
 }
 
+/// How long shutdown waits for email sign-in work.
+/// Email sign-in tasks that run at once.
+const SIGN_IN_CONCURRENCY: usize = 4;
+
+const SIGN_IN_DRAIN: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Shared platform state. Cheap to clone; operations and resolvers reach it
 /// through [`crate::ops::OpCtx::platform`].
 #[derive(Debug, Clone)]
@@ -48,6 +56,9 @@ struct PlatformInner {
     access: Arc<dyn AccessLookup>,
     modules: Vec<ModuleInfo>,
     oidc: Option<Oidc>,
+    email: Option<EmailAuth>,
+    sign_in_work: TaskTracker,
+    sign_in_permits: Arc<Semaphore>,
     trusted_proxies: Vec<Prefix>,
     limits: Limits,
     secrets: ProjectSecrets,
@@ -152,6 +163,47 @@ impl Platform {
 
     pub(crate) fn oidc(&self) -> Option<&Oidc> {
         self.0.oidc.as_ref()
+    }
+
+    pub(crate) fn email(&self) -> Option<&EmailAuth> {
+        self.0.email.as_ref()
+    }
+
+    /// Runs email sign-in work off the request path. The tracker lets
+    /// shutdown and tests wait for it, and the semaphore bounds how many
+    /// run at once.
+    pub(crate) fn spawn_sign_in_work(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let permits = Arc::clone(&self.0.sign_in_permits);
+        self.0.sign_in_work.spawn(async move {
+            if let Ok(_permit) = permits.acquire_owned().await {
+                work.await;
+            }
+        });
+    }
+
+    /// Stops accepting email sign-in work and waits up to ten seconds for
+    /// what runs. Call it at shutdown, before closing the database.
+    pub async fn drain_sign_in_work(&self) {
+        self.0.sign_in_work.close();
+        if tokio::time::timeout(SIGN_IN_DRAIN, self.0.sign_in_work.wait()).await.is_err() {
+            tracing::warn!("email sign-in work did not finish before shutdown");
+        }
+    }
+
+    /// Waits for the email sign-in work started so far, then accepts more.
+    /// Tests call it before they read the mailbox.
+    #[cfg(feature = "test-hooks")]
+    pub async fn sign_in_work_done(&self) {
+        self.0.sign_in_work.close();
+        self.0.sign_in_work.wait().await;
+        self.0.sign_in_work.reopen();
+    }
+
+    /// The mailbox `auth.email.transport: test_sink` writes to.
+    #[cfg(feature = "test-hooks")]
+    #[must_use]
+    pub fn test_mailbox(&self) -> Option<&crate::mail::TestMailbox> {
+        self.0.email.as_ref().and_then(|email| email.mailbox.as_ref())
     }
 
     /// The compiled-in modules, core excluded, in registration order.
@@ -284,7 +336,8 @@ impl App {
         let secrets = build_secrets(&config, &mut options, &db)?;
         let oidc = build_oidc(&config, &options)?;
         let http = build_http(&options)?;
-        let extra = extra_public(&config, &mut options);
+        let email = EmailAuth::build(&config)?;
+        let extra = extra_public(&config, &mut options, email.as_ref());
         let trusted_proxies = config
             .trusted_proxies
             .iter()
@@ -313,6 +366,9 @@ impl App {
             access,
             modules: infos,
             oidc,
+            email,
+            sign_in_work: TaskTracker::new(),
+            sign_in_permits: Arc::new(Semaphore::new(SIGN_IN_CONCURRENCY)),
             trusted_proxies,
             limits: Limits::default(),
             secrets,
@@ -394,14 +450,26 @@ fn build_http(options: &AppOptions) -> anyhow::Result<Arc<dyn HttpClient>> {
 
 /// Routes that sit outside authentication and the CSRF guard.
 #[cfg(feature = "test-hooks")]
-fn extra_public(config: &Config, options: &mut AppOptions) -> axum::Router {
+fn extra_public(
+    config: &Config,
+    options: &mut AppOptions,
+    email: Option<&EmailAuth>,
+) -> axum::Router {
+    let mail = email
+        .and_then(|email| email.mailbox.as_ref())
+        .map_or_else(axum::Router::new, crate::mail::TestMailbox::router);
     crate::auth::fake_issuer::mount(config, options.fake_issuer.take())
         .merge(crate::test_sink::router())
+        .merge(mail)
 }
 
 /// Routes that sit outside authentication and the CSRF guard.
 #[cfg(not(feature = "test-hooks"))]
-fn extra_public(_config: &Config, _options: &mut AppOptions) -> axum::Router {
+fn extra_public(
+    _config: &Config,
+    _options: &mut AppOptions,
+    _email: Option<&EmailAuth>,
+) -> axum::Router {
     axum::Router::new()
 }
 

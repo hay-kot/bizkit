@@ -58,6 +58,16 @@ impl EmailKey {
     }
 }
 
+impl EmailKey {
+    /// The code as the mail shows it: `XXXX-XXXX`.
+    #[must_use]
+    pub fn display_code(&self) -> String {
+        let head: String = self.code.chars().take(CODE_LEN / 2).collect();
+        let tail: String = self.code.chars().skip(CODE_LEN / 2).collect();
+        format!("{head}-{tail}")
+    }
+}
+
 /// The form of a typed code that matches the stored one: uppercase, no
 /// spaces or dashes, and `I` and `L` read as `1`, `O` as `0`.
 #[must_use]

@@ -1,8 +1,8 @@
-//! Deletes expired sessions and sign-in attempts.
+//! Deletes expired sessions, sign-in attempts and email keys.
 
 use anyhow::Context as _;
 
-use super::{flows, session};
+use super::{email_keys, flows, session};
 use crate::jobs::{PeriodicCtx, PeriodicHandler};
 
 /// `core.auth_sweep`. Expired rows are already refused on use, so the sweep
@@ -16,6 +16,7 @@ impl PeriodicHandler for AuthSweep {
         let mut tx = cx.platform.db().write().await?;
         session::sweep(&mut tx, now).await.context("deleting expired sessions")?;
         flows::sweep(&mut tx, now).await.context("deleting expired sign-in attempts")?;
+        email_keys::sweep(&mut tx, now).await.context("deleting expired email sign-in keys")?;
         tx.commit().await
     }
 }

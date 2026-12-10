@@ -1392,6 +1392,10 @@
             },
             "type": "array"
           },
+          "sign_in": {
+            "$ref": "#/components/schemas/SignInMethods",
+            "description": "The sign-in methods this server offers."
+          },
           "version": {
             "description": "The server version.",
             "type": "string"
@@ -1399,7 +1403,8 @@
         },
         "required": [
           "version",
-          "modules"
+          "modules",
+          "sign_in"
         ],
         "type": "object"
       },
@@ -2209,6 +2214,24 @@
           "expires_at",
           "last_seen_at",
           "current"
+        ],
+        "type": "object"
+      },
+      "SignInMethods": {
+        "description": "Which sign-in methods are configured.",
+        "properties": {
+          "email": {
+            "description": "Sign in with a key sent by email.",
+            "type": "boolean"
+          },
+          "google": {
+            "description": "Sign in with Google.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "google",
+          "email"
         ],
         "type": "object"
       },

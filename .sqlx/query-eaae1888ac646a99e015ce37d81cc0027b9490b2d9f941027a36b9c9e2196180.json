@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE email_sign_ins SET attempts = attempts + 1 WHERE email = ? AND expires_at > ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "eaae1888ac646a99e015ce37d81cc0027b9490b2d9f941027a36b9c9e2196180"
+}

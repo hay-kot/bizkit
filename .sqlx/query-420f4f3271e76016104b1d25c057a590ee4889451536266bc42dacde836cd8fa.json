@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM email_sign_ins WHERE email = ? AND attempts >= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "420f4f3271e76016104b1d25c057a590ee4889451536266bc42dacde836cd8fa"
+}

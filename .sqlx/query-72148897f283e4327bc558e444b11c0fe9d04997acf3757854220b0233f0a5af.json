@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM email_sign_ins\n         WHERE email = ? AND code_hash = ? AND expires_at > ?\n         RETURNING email, next",
+  "describe": {
+    "columns": [
+      {
+        "name": "email",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email_sign_ins",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "name": "next",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email_sign_ins",
+            "name": "next"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "72148897f283e4327bc558e444b11c0fe9d04997acf3757854220b0233f0a5af"
+}

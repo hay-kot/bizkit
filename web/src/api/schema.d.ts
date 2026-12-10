@@ -1467,6 +1467,8 @@ export interface components {
         Meta: {
             /** @description The compiled-in modules, in registration order. */
             modules: string[];
+            /** @description The sign-in methods this server offers. */
+            sign_in: components["schemas"]["SignInMethods"];
             /** @description The server version. */
             version: string;
         };
@@ -1812,6 +1814,13 @@ export interface components {
             last_seen_at: components["schemas"]["Timestamp"];
             /** @description The browser that signed in. */
             user_agent?: string | null;
+        };
+        /** @description Which sign-in methods are configured. */
+        SignInMethods: {
+            /** @description Sign in with a key sent by email. */
+            email: boolean;
+            /** @description Sign in with Google. */
+            google: boolean;
         };
         /**
          * @description How a header spells the signature bytes.

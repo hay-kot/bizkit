@@ -33,7 +33,11 @@ async fn meta_is_public_and_lists_the_modules() {
     let world = World::new().await;
     let response = world.server.get("/api/v1/meta").await;
     response.assert_status_ok();
-    response.assert_json(&json!({"version": crate::build_info::VERSION, "modules": ["widgets"]}));
+    response.assert_json(&json!({
+        "version": crate::build_info::VERSION,
+        "modules": ["widgets"],
+        "sign_in": {"google": false, "email": false},
+    }));
 }
 
 #[tokio::test]

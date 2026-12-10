@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO email_sign_ins\n             (token_hash, code_hash, browser_hash, email, next, attempts, created_at, expires_at)\n         VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "8de54f64319377ff0caeed91710f7978f869d3991c6dfc0671f931af6ebff28d"
+}
