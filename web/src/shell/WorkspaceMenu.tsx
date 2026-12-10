@@ -1,5 +1,6 @@
 import { navigate } from "../router";
 import { roleIn, workspaceList } from "../session";
+import { Chevron } from "../ui/Chevron";
 import type { MenuItem } from "../ui/Menu";
 import { MenuButton } from "./MenuButton";
 import { targets } from "./where";
@@ -40,9 +41,7 @@ export function WorkspaceMenu() {
         {(name() ?? "W").charAt(0).toUpperCase()}
       </span>
       <span class="side-ws-name">{name() ?? "Workspaces"}</span>
-      <span class="caret" aria-hidden="true">
-        ▾
-      </span>
+      <Chevron class="caret" />
     </MenuButton>
   );
 }

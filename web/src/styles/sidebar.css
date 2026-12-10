@@ -67,8 +67,7 @@
 }
 .side-ws .caret {
   margin-left: auto;
-  color: var(--dim);
-  font-size: var(--text-xs);
+  color: var(--muted);
 }
 
 .side-search {
@@ -143,10 +142,7 @@
   background: var(--raised);
 }
 .side-twisty {
-  flex: none;
-  width: 10px;
-  color: var(--dim);
-  font-size: var(--text-xs);
+  color: var(--muted);
 }
 .side-group-name {
   min-width: 0;
