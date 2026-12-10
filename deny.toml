@@ -20,6 +20,10 @@ ignore = [
   { crate = "serde@1.0.229", reason = "yanked; replacement younger than 7 days; see comment" },
   { crate = "serde_core@1.0.229", reason = "yanked; replacement younger than 7 days; see comment" },
   { crate = "serde_derive@1.0.229", reason = "yanked; replacement younger than 7 days; see comment" },
+  # Temporary, until 2026-12-16. ecdsa 0.17.0 (from openidconnect through
+  # p256) was yanked on 2026-12-09, and the replacement, 0.17.1 (released
+  # 2026-12-09), is younger than the 7-day rule.
+  { crate = "ecdsa@0.17.0", reason = "yanked; replacement younger than 7 days; see comment" },
 ]
 
 [licenses]
