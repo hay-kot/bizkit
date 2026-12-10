@@ -28,14 +28,14 @@ test('a cold load shows the whole shell with the first page, even on a slow API'
       if (!document.querySelector('main h1')) return undefined
       return {
         links: [...document.querySelectorAll('.side-nav a.side-link')].map((a) => a.textContent),
-        switchers: [...document.querySelectorAll('.side-switch')].map((s) => s.textContent),
+        switchers: [...document.querySelectorAll('.side-ws, .side-group-toggle')].map((s) => s.textContent),
       }
     },
     undefined,
     { polling: 'raf' },
   )
   const shell = await first.jsonValue()
-  expect(shell?.links).toEqual(['Secrets', 'Forms', 'Feeds', 'Projects', 'Settings'])
+  expect(shell?.links).toEqual(['Projects', 'Settings', 'Secrets', 'Forms', 'Feeds'])
   expect(shell?.switchers.join(' ')).toContain(world.project.name)
   expect(shell?.switchers.join(' ')).not.toContain(world.project.id)
 })

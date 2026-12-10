@@ -5,7 +5,7 @@ import { createSideWidth } from "../ui/SideEdge";
 import { act } from "../ui/submit";
 import { MenuButton } from "./MenuButton";
 import { SideNav } from "./SideNav";
-import { ProjectSwitcher, WorkspaceSwitcher } from "./Switchers";
+import { WorkspaceMenu } from "./WorkspaceMenu";
 import { Brand, SearchButton } from "./parts";
 import { DRAWER_QUERY, closeDrawer, drawerOpen } from "./drawer";
 import { Skeleton } from "../ui/Skeleton";
@@ -61,10 +61,7 @@ export function Sidebar() {
       >
         <div class="sidebar">
           <Brand />
-          <div class="side-switchers">
-            <WorkspaceSwitcher />
-            <ProjectSwitcher />
-          </div>
+          <WorkspaceMenu />
           <SearchButton class="quiet side-search" />
           <SideNav />
           <div class="side-foot">

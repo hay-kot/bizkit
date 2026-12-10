@@ -13,14 +13,13 @@ export function here(): { ws?: string; p?: string } {
 }
 
 /**
- * The params the sidebar's links and the palette fill: the URL's workspace and project, else the last ones opened.
- * A project from another workspace is never mixed in.
+ * The params the sidebar and the palette fill: the URL's workspace, else the last one opened, and the URL's project
+ * only. A project page link always names its project, so there is no fallback to the last project.
  */
 export function targets(): Partial<Params> {
   const now = here();
   const ws = now.ws ?? last().ws;
-  const p = now.p ?? (ws ? last().projects[ws] : undefined);
-  return { ...(ws ? { ws } : {}), ...(p ? { p } : {}) };
+  return { ...(ws ? { ws } : {}), ...(now.p ? { p: now.p } : {}) };
 }
 
 /** Whether the person is an admin of the workspace the sidebar and palette point at. */

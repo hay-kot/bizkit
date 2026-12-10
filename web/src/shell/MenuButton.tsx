@@ -13,6 +13,8 @@ export function MenuButton(props: {
   items: () => MenuItem[];
   children: JSX.Element;
   disabled?: string;
+  /** The button's accessible name, when its content is a symbol. */
+  name?: string;
 }) {
   const [place, setPlace] = createSignal<MenuPlace | undefined>(undefined);
   let wasOpen = false;
@@ -22,6 +24,7 @@ export function MenuButton(props: {
         type="button"
         class={props.class}
         aria-haspopup="menu"
+        aria-label={props.name}
         aria-expanded={place() ? "true" : "false"}
         aria-disabled={props.disabled ? "true" : undefined}
         title={props.disabled}

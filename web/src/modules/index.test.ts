@@ -90,6 +90,21 @@ describe("web modules", () => {
     expect(items.length).toBeGreaterThan(0);
   });
 
+  test("with the projects known, a project page gets one palette row per project", () => {
+    const projects = [
+      { id: "site", name: "Site" },
+      { id: "app", name: "App" },
+    ];
+    const rows = paletteRows({ ws: "acme", admin: false, projects }, { ws: "acme" });
+    const forms = rows.filter((row) => row.label.endsWith("> Forms"));
+    expect(forms.map((row) => [row.label, row.to])).toEqual([
+      ["Site > Forms", "/w/acme/p/site/forms"],
+      ["App > Forms", "/w/acme/p/app/forms"],
+    ]);
+    expect(rows.map((row) => row.label)).not.toContain("Forms");
+    expect(rows.map((row) => row.label)).toContain("Projects");
+  });
+
   test("a module's links and palette rows go while its feature is off", () => {
     const params = { ws: "acme", p: "site" };
     const off = (name: string) => name !== "forms";

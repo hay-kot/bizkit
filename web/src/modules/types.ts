@@ -36,6 +36,8 @@ export type PaletteContext = {
   admin: boolean;
   /** Whether a module is on in the workspace. Left out, every module counts as on. */
   featureOn?: (name: string) => boolean;
+  /** The workspace's projects. Given, project pages get a row per project. */
+  projects?: readonly { id: string; name: string }[];
 };
 
 /**
