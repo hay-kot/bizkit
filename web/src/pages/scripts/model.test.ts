@@ -9,6 +9,7 @@ import {
   hookCards,
   failureWords,
   kindWords,
+  lastRunWhen,
   lastRunWords,
   outputText,
   ownerKindOf,
@@ -74,6 +75,15 @@ describe("hook cards", () => {
     expect(lastRunWords(withScript!)).toBe("timeout");
     const [, quiet] = hookCards(hooks, [script("s1", "b.two")]);
     expect(lastRunWords(quiet!)).toBe("No runs yet");
+  });
+
+  test("the card says when the last run was, and nothing before the first run", () => {
+    const now = Date.parse("2026-12-08T10:05:00Z");
+    const [none, ran] = hookCards(hooks, [script("s1", "b.two", run("ok"))]);
+    expect(lastRunWhen(ran!, now)).toBe("5 minutes ago");
+    expect(lastRunWhen(none!, now)).toBe("");
+    const [, quiet] = hookCards(hooks, [script("s1", "b.two")]);
+    expect(lastRunWhen(quiet!, now)).toBe("");
   });
 });
 
