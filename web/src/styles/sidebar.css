@@ -114,7 +114,6 @@
 }
 .side-link[aria-current="page"] {
   background: var(--amber-tint);
-  box-shadow: inset 2px 0 0 var(--amber);
 }
 /* A link with no target yet stays where it is, faded, and says why in its tooltip. */
 .side-link[aria-disabled="true"] {
