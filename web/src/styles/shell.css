@@ -28,6 +28,7 @@ code {
   font-variant-ligatures: none;
   background: var(--raised);
   padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
 }
 
 h1 {
@@ -49,16 +50,10 @@ p {
 }
 
 .label {
-  font-family: var(--mono);
   font-size: var(--text-sm);
-  letter-spacing: 0.04em;
+  font-weight: 500;
   color: var(--dim);
-  margin: 0 0 16px;
-  text-transform: lowercase;
-}
-.label::before {
-  content: "// ";
-  color: var(--faint);
+  margin: 0 0 var(--space-4);
 }
 
 .fine {
@@ -153,7 +148,7 @@ p {
   align-items: center;
   gap: 12px;
   margin: 20px 0;
-  font: var(--text-sm) var(--mono);
+  font-size: var(--text-sm);
   color: var(--dim);
 }
 .or-divider::before,
@@ -187,14 +182,14 @@ p {
   width: 100%;
   max-width: calc(var(--content-max) + 2 * var(--pad));
   margin-inline: auto;
-  padding: 40px var(--pad) 64px;
+  padding: 48px var(--pad) 64px;
 }
 .page-head {
-  margin-bottom: 32px;
+  margin-bottom: 36px;
 }
 .section {
   border-top: 1px solid var(--line);
-  padding: 28px 0 32px;
+  padding: var(--space-6) 0;
 }
 .section-head {
   margin-bottom: 20px;
@@ -264,4 +259,20 @@ p {
 }
 .row-between p {
   margin: 0;
+}
+
+/* Labels and heads read in sentence case. Many are written lowercase in the markup, from the terminal look,
+   so the first letter is raised here. */
+.label::first-letter,
+.field > span::first-letter,
+.th > *::first-letter,
+.facts dt::first-letter,
+.settings-choice legend::first-letter,
+.run-panel h4::first-letter,
+.ref-panel h4::first-letter,
+.test-result h4::first-letter,
+.detail-panel h4::first-letter,
+.event-panel h4::first-letter,
+.field-card-head h3::first-letter {
+  text-transform: uppercase;
 }

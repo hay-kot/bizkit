@@ -9,6 +9,7 @@
   padding: 4px;
   background: var(--app);
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--page) 70%, transparent);
 }
 .menu:focus {
@@ -24,6 +25,7 @@
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
+  border-radius: 6px;
 }
 .menu-item.is-active {
   background: var(--raised);
@@ -37,7 +39,7 @@
 }
 .menu-hint {
   margin-left: auto;
-  font: var(--text-xs) var(--mono);
+  font: var(--text-xs) var(--sans);
   color: var(--dim);
 }
 .menu-divider {
@@ -51,6 +53,7 @@
   width: min(520px, calc(100vw - 32px));
   padding: 0;
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
   background: var(--app);
   color: var(--text);
 }
@@ -126,6 +129,7 @@
   height: calc(var(--row-h) * 8);
   overflow-y: auto;
   border: 1px solid var(--line);
+  border-radius: var(--radius-md);
 }
 .palette-row {
   display: flex;
@@ -140,13 +144,13 @@
   background: var(--raised);
 }
 .palette-group {
-  font: var(--text-xs) var(--mono);
+  font: var(--text-xs) var(--sans);
   color: var(--muted);
   min-width: 10ch;
 }
 .palette-kind {
   margin-left: auto;
-  font: var(--text-xs) var(--mono);
+  font: var(--text-xs) var(--sans);
   color: var(--muted);
 }
 .palette-none {
@@ -172,16 +176,16 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 10px 12px;
+  padding: var(--space-3) 14px;
   background: var(--raised);
   border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
 }
 .toast.is-error {
-  border-left-color: var(--danger);
+  border-color: var(--danger);
 }
 .toast.is-ok {
-  border-left-color: var(--ok);
+  border-color: var(--ok);
 }
 .toast-text {
   flex: 1;
@@ -219,6 +223,7 @@
   height: 20px;
   background: var(--raised);
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
   flex: none;
 }
 .switch-knob {
@@ -228,6 +233,7 @@
   width: 14px;
   height: 14px;
   background: var(--dim);
+  border-radius: var(--radius-pill);
   transition: transform 120ms ease;
 }
 .switch[aria-checked="true"] .switch-track {
@@ -254,9 +260,11 @@
   height: 36px;
   flex: none;
   white-space: nowrap;
-  padding: 0 12px;
+  padding: 0 14px;
   background: none;
   border: 0;
+  /* A rounded tab would bend the underline. */
+  border-radius: 0;
   color: var(--muted);
   font: var(--text-md) var(--sans);
   font-weight: 500;
@@ -275,6 +283,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
   background: var(--chrome);
 }
 .copy-field code {
@@ -292,6 +302,7 @@
   color: var(--accent-ink);
   border: 0;
   border-left: 1px solid var(--accent-deep);
+  border-radius: 0;
   font: 600 var(--text-base) var(--sans);
   min-width: 80px;
 }
@@ -303,6 +314,9 @@
 }
 .table {
   border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--app);
   font-size: var(--text-md);
 }
 @media (min-width: 641px) {
@@ -314,20 +328,19 @@
   display: grid;
   gap: 12px;
   align-items: center;
-  padding: 10px 14px;
+  padding: 14px 18px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  min-height: 44px;
+  min-height: 52px;
 }
 .tr:first-child {
   border-top: 0;
 }
 .th {
-  font: var(--text-sm) var(--mono);
+  font: 500 var(--text-sm) var(--sans);
   color: var(--muted);
-  text-transform: lowercase;
   background: var(--chrome);
-  min-height: 36px;
+  min-height: 42px;
 }
 .td {
   min-width: 0;
@@ -349,6 +362,7 @@
   height: 1em;
   background: linear-gradient(90deg, var(--raised), var(--shimmer), var(--raised)) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
+  border-radius: 6px;
 }
 @keyframes shimmer {
   to {
@@ -385,7 +399,8 @@
 /* An empty list or page says what is missing and what to do. */
 .empty {
   border: 1px dashed var(--line-strong);
-  padding: 32px 24px;
+  border-radius: var(--radius-md);
+  padding: var(--space-6) var(--space-5);
 }
 .empty h2 {
   font-size: var(--text-lg);

@@ -36,9 +36,8 @@
 }
 .detail-panel h4 {
   margin: 18px 0 0;
-  font: var(--text-sm) var(--mono);
+  font: 600 var(--text-sm) var(--sans);
   color: var(--muted);
-  text-transform: lowercase;
 }
 .detail-panel .facts dt {
   color: var(--muted);
@@ -64,8 +63,9 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 14px;
-  padding: 14px 16px;
+  padding: var(--space-4) 18px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-md);
 }
 .field-card > .field {
   align-self: stretch;
@@ -80,9 +80,8 @@
 }
 .field-card-head h3 {
   margin: 0;
-  font: var(--text-sm) var(--mono);
+  font: 600 var(--text-sm) var(--sans);
   color: var(--muted);
-  text-transform: lowercase;
 }
 .field-grid {
   align-self: stretch;
@@ -97,7 +96,7 @@
   color: var(--text);
   background: var(--chrome);
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   resize: vertical;
 }
 .field-options:focus-visible {
@@ -134,9 +133,8 @@
   margin: 0;
 }
 .settings-choice legend {
-  font: var(--text-sm) var(--mono);
+  font: 500 var(--text-sm) var(--sans);
   color: var(--dim);
-  text-transform: lowercase;
   padding: 0;
   margin-bottom: 6px;
 }

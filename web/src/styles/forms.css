@@ -1,4 +1,4 @@
-/* Fields and buttons: square boxes on the chrome colour, a mono label above, the accent for the one action that
+/* Fields and buttons: rounded boxes on the chrome colour, a label above, the accent for the one action that
    matters. */
 
 .form {
@@ -19,10 +19,8 @@
   gap: 6px;
 }
 .field > span {
-  font: var(--text-sm) var(--mono);
-  letter-spacing: 0.04em;
+  font: 500 var(--text-sm) var(--sans);
   color: var(--dim);
-  text-transform: lowercase;
 }
 
 input:not([type="checkbox"], [type="radio"]),
@@ -31,7 +29,7 @@ select {
   color: var(--text);
   background: var(--chrome);
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   padding: 0 12px;
   height: var(--control-h);
   width: 100%;
@@ -59,7 +57,7 @@ a:focus-visible,
 button {
   font: 600 var(--text-md) var(--sans);
   cursor: pointer;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 button:disabled {
   cursor: default;
@@ -67,7 +65,7 @@ button:disabled {
 }
 .primary {
   height: var(--control-h);
-  padding: 0 18px;
+  padding: 0 20px;
   background: var(--accent);
   color: var(--accent-ink);
   border: 1px solid var(--accent-deep);
@@ -86,7 +84,7 @@ a.primary {
   text-decoration: none;
 }
 .quiet {
-  font: var(--text-base) var(--mono);
+  font: var(--text-base) var(--sans);
   height: var(--control-sm-h);
   padding: 0 10px;
   background: none;
@@ -98,12 +96,15 @@ a.primary {
   border-color: var(--line-strong);
 }
 .danger {
-  font: var(--text-base) var(--mono);
+  font: var(--text-base) var(--sans);
   height: var(--control-sm-h);
   padding: 0 10px;
   background: none;
   color: var(--danger);
-  border: 1px solid var(--danger);
+  border: 1px solid transparent;
+}
+.danger:hover {
+  border-color: var(--danger);
 }
 .link {
   font: inherit;
@@ -131,11 +132,12 @@ a.primary {
 }
 
 .chip {
-  font: var(--text-xs) var(--mono);
+  font: 500 var(--text-xs) var(--sans);
   color: var(--muted);
   background: var(--raised);
   border: 1px solid var(--line-strong);
-  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
 }
 .chip-accent {
   color: var(--accent);
@@ -182,9 +184,8 @@ a.primary {
   font-size: var(--text-md);
 }
 .facts dt {
-  font: var(--text-sm) var(--mono);
+  font: 500 var(--text-sm) var(--sans);
   color: var(--dim);
-  text-transform: lowercase;
   align-self: center;
 }
 .facts dd {
@@ -199,13 +200,14 @@ a.primary {
   margin: 0;
   padding: 0;
   border: 1px solid var(--line);
+  border-radius: var(--radius-md);
 }
 .setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 16px;
+  padding: 14px 18px;
 }
 .setting-row + .setting-row {
   border-top: 1px solid var(--line);

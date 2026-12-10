@@ -38,9 +38,8 @@
 }
 .event-panel h4 {
   margin: 18px 0 6px;
-  font: var(--text-sm) var(--mono);
+  font: 600 var(--text-sm) var(--sans);
   color: var(--muted);
-  text-transform: lowercase;
 }
 .event-panel .facts dt {
   color: var(--muted);
@@ -52,6 +51,7 @@
   color: var(--text);
   background: var(--app);
   border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 360px;
@@ -60,12 +60,13 @@
 
 .verify-answer {
   margin: 0;
-  padding-left: 12px;
-  border-left: 3px solid var(--danger);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
 }
 .verify-answer.is-ok {
-  border-left-color: var(--ok);
+  border-color: var(--ok);
 }
 
 .outlined {

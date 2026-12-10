@@ -13,8 +13,8 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 12px;
+  gap: 14px;
+  padding: 20px 14px;
 }
 
 .brand {
@@ -44,6 +44,7 @@
   color: var(--text);
   font: 600 var(--text-md) var(--sans);
   text-align: left;
+  border-radius: var(--radius-sm);
 }
 .side-ws:hover,
 .side-ws[aria-expanded="true"] {
@@ -57,7 +58,8 @@
   height: 20px;
   background: var(--accent-tint);
   color: var(--accent);
-  font: 600 var(--text-xs) var(--mono);
+  font: 600 var(--text-xs) var(--sans);
+  border-radius: 6px;
 }
 .side-ws-name {
   min-width: 0;
@@ -82,6 +84,7 @@
   font: var(--text-xs) var(--mono);
   color: var(--dim);
   border: 1px solid var(--line-strong);
+  border-radius: 5px;
   padding: 0 5px;
 }
 
@@ -92,19 +95,18 @@
   margin-top: 4px;
 }
 .side-title {
-  font: var(--text-xs) var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 4px;
-  padding: 0 10px;
+  font: 600 var(--text-sm) var(--sans);
+  color: var(--dim);
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-3);
 }
 .side-link {
   display: block;
-  font: var(--text-base) var(--mono);
+  font: var(--text-base) var(--sans);
   color: var(--muted);
   text-decoration: none;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -117,7 +119,7 @@
   background: var(--accent-tint);
 }
 .side-sub {
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 /* A project in the sidebar: a row that opens and closes its pages, and its menu, shown on hover or focus. */
@@ -131,11 +133,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   background: none;
   border: 0;
+  border-radius: var(--radius-sm);
   color: var(--text);
-  font: 500 var(--text-base) var(--sans);
+  font: 600 var(--text-base) var(--sans);
   text-align: left;
 }
 .side-group-toggle:hover {
