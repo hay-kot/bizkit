@@ -1291,8 +1291,11 @@
             "type": "string"
           },
           "hd": {
-            "description": "The Google Workspace domain.",
-            "type": "string"
+            "description": "The Google Workspace domain. Absent for people who never signed in with Google.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/UserId",
@@ -1318,7 +1321,6 @@
           "id",
           "email",
           "name",
-          "hd",
           "created_at",
           "last_sign_in_at"
         ],

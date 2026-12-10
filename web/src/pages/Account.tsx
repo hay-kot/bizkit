@@ -31,8 +31,14 @@ export default function Account() {
               <dd>{who().name}</dd>
               <dt>Email</dt>
               <dd>{who().email}</dd>
-              <dt>Domain</dt>
-              <dd>{who().hd}</dd>
+              <Show when={who().hd}>
+                {(hd) => (
+                  <>
+                    <dt>Domain</dt>
+                    <dd>{hd()}</dd>
+                  </>
+                )}
+              </Show>
               <dt>Joined</dt>
               <dd>{formatDate(who().created_at)}</dd>
             </dl>

@@ -1432,8 +1432,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             /** @description The email address Google reported at the last sign-in. */
             email: string;
-            /** @description The Google Workspace domain. */
-            hd: string;
+            /** @description The Google Workspace domain. Absent for people who never signed in with Google. */
+            hd?: string | null;
             /** @description The user. */
             id: components["schemas"]["UserId"];
             /** @description When the user last signed in. */

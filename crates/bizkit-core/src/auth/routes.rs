@@ -128,8 +128,19 @@ async fn callback(
     let hd = identity.hd.as_deref().unwrap_or_default().to_lowercase();
     match open_session(&platform, &identity, &hd, user_agent.as_deref()).await {
         Ok(session) => signed_in(&platform, &parts, &session, &flow.next),
+        Err(err) if err.downcast_ref::<users::LinkError>().is_some_and(is_email_taken) => {
+            tracing::warn!(
+                error = format!("{err:#}"),
+                "sign-in refused: email belongs to another account"
+            );
+            sign_in_error(SignInFailure::Failed)
+        }
         Err(err) => failed("creating the session", &err),
     }
+}
+
+const fn is_email_taken(err: &users::LinkError) -> bool {
+    matches!(err, users::LinkError::EmailTaken { .. })
 }
 
 /// Deletes the attempt in its own transaction, so a callback replayed after a
@@ -151,7 +162,7 @@ async fn open_session(
     let mut person = identity.clone();
     person.email = person.email.trim().to_lowercase();
     let mut tx = platform.db().write().await?;
-    let user_id = users::upsert(&mut tx, &person, hd, now).await?;
+    let user_id = users::upsert_google(&mut tx, &person, hd, now).await?;
     let opened = session::create(&mut tx, user_id, user_agent, now).await?;
     tx.commit().await?;
     Ok(opened)

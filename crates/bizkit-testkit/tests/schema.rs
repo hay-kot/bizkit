@@ -3,9 +3,11 @@
 
 #[cfg(test)]
 mod schema {
+    use bizkit_core::db::{Db, Owned};
     use bizkit_core::ops::{Role, TokenLevel};
     use bizkit_testkit::TestApp;
     use sqlx::AssertSqlSafe;
+    use sqlx::migrate::Migrator;
 
     async fn count(app: &TestApp, table: &str) -> i64 {
         sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
@@ -159,5 +161,66 @@ mod schema {
         assert!(!access.feature_enabled(ws, "forms").await.unwrap(), "forms off");
         assert!(access.feature_enabled(ws, "feeds").await.unwrap(), "feeds on");
         assert!(access.feature_enabled(other, "forms").await.unwrap(), "forms on elsewhere");
+    }
+
+    #[tokio::test]
+    async fn the_email_sign_in_migration_keeps_every_row() {
+        const NEW: &str = "20261210000000";
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../bizkit-core/migrations");
+        let old_dir = tempfile::tempdir().unwrap();
+        for entry in std::fs::read_dir(&source).unwrap() {
+            let name = entry.unwrap().file_name();
+            if name.to_string_lossy().as_ref() < NEW {
+                std::fs::copy(source.join(&name), old_dir.path().join(&name)).unwrap();
+            }
+        }
+        let old = Migrator::new(old_dir.path()).await.unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let db = Db::open(&data.path().join("bizkit.db")).await.unwrap();
+        db.migrate(vec![Owned::new("core", old)]).await.unwrap();
+
+        let mut tx = db.write().await.unwrap();
+        for sql in [
+            "INSERT INTO users (id, google_sub, email, name, hd, created_at, last_sign_in_at)
+             VALUES ('u1', 'sub-1', ' Ada@Example.COM ', 'Ada', 'example.com', 1, 1)",
+            "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, last_seen_at)
+             VALUES ('s1', 'u1', 'th', 1, 2, 1)",
+            "INSERT INTO workspaces (id, slug, name, created_at) VALUES ('w1', 'w', 'W', 1)",
+            "INSERT INTO memberships (workspace_id, user_id, role, created_at)
+             VALUES ('w1', 'u1', 'admin', 1)",
+            "INSERT INTO api_tokens (id, workspace_id, name, display_prefix, secret_hash, level, created_by, created_at)
+             VALUES ('t1', 'w1', 'n', 'bk_', 'h', 'read', 'u1', 1)",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+
+        db.migrate(bizkit_core::migrators(&[])).await.unwrap();
+
+        for table in ["users", "sessions", "workspaces", "memberships", "api_tokens"] {
+            let rows: i64 =
+                sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+                    .fetch_one(db.read())
+                    .await
+                    .unwrap();
+            assert_eq!(rows, 1, "{table} row survives the rebuild");
+        }
+        let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(db.read()).await.unwrap();
+        assert!(broken.is_empty(), "no dangling foreign keys");
+        let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = 'u1'")
+            .fetch_one(db.read())
+            .await
+            .unwrap();
+        assert_eq!(email, "ada@example.com", "email is trimmed and lowercase");
+        let mut insert = db.write().await.unwrap();
+        sqlx::query(
+            "INSERT INTO users (id, google_sub, email, name, hd, created_at, last_sign_in_at)
+             VALUES ('u2', NULL, 'bob@example.com', 'bob', NULL, 1, 1)",
+        )
+        .execute(&mut *insert)
+        .await
+        .unwrap();
+        insert.commit().await.unwrap();
     }
 }
