@@ -42,7 +42,10 @@ export function navHref(item: NavItem, params: Partial<Params>): string | undefi
   return fill(item.path, params);
 }
 
-/** What the palette lists: every module's own rows, plus a row for each nav item the context can reach. */
+/**
+ * What the palette lists: every module's own rows, plus a row for each nav item the context can reach. With
+ * `cx.projects`, a project page gets one row per project ("Site > Forms"), as the sidebar lists it under each.
+ */
 export function paletteRows(
   cx: PaletteContext,
   params: Partial<Params>,
@@ -52,9 +55,22 @@ export function paletteRows(
   for (const module of list) {
     if (!isOn(module, cx.featureOn)) continue;
     for (const item of module.nav) {
+      if (item.adminOnly && !cx.admin) continue;
+      if (item.section === "project" && cx.projects && params.ws) {
+        for (const project of cx.projects) {
+          const to = navHref(item, { ws: params.ws, p: project.id });
+          if (!to) continue;
+          rows.push({
+            id: `nav:${item.path}:${project.id}`,
+            label: `${project.name} > ${item.label}`,
+            group: "Go to",
+            to,
+          });
+        }
+        continue;
+      }
       const to = navHref(item, params);
-      if (!to || (item.adminOnly && !cx.admin)) continue;
-      rows.push({ id: `nav:${item.path}`, label: item.label, group: "Go to", to });
+      if (to) rows.push({ id: `nav:${item.path}`, label: item.label, group: "Go to", to });
     }
     rows.push(...(module.palette?.(cx) ?? []));
   }

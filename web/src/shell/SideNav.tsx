@@ -1,93 +1,188 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import type { Project } from "../api";
 import { modules, navFor, navHref } from "../modules";
-import type { NavItem, Section } from "../modules/types";
-import { follow, location } from "../router";
-import { featureOn, featuresKnown, loadFeatures } from "../session";
+import type { NavItem } from "../modules/types";
+import { follow, location, navigate } from "../router";
+import { featureOn, featuresKnown, loadFeatures, loadProjects, projectsOf } from "../session";
+import type { MenuItem } from "../ui/Menu";
 import { Skeleton } from "../ui/Skeleton";
-import { isAdmin, targets } from "./where";
+import { MenuButton } from "./MenuButton";
+import { RenameProject } from "./RenameProject";
+import { setGroup, tree } from "./tree";
+import { isOpen } from "./treeModel";
+import { here, isAdmin, targets } from "./where";
 
-const GROUPS: { section: Section; title: string }[] = [
-  { section: "project", title: "Project" },
-  { section: "workspace", title: "Workspace" },
-];
+const enc = encodeURIComponent;
 
-/** The items a person can see in one section: the feature and admin filters the palette applies too. */
-function itemsOf(section: Section): NavItem[] {
-  const on = (name: string) => featureOn(targets().ws, name);
+/** The links a person can see in one section: the feature and admin filters the palette applies too. */
+function itemsOf(section: "workspace" | "project", ws: string): NavItem[] {
+  const on = (name: string) => featureOn(ws, name);
   return navFor(section, modules, on).filter((item) => !item.adminOnly || isAdmin());
 }
 
-function SideLink(props: { item: NavItem }) {
-  const href = () => navHref(props.item, targets());
+/** Marks the link of the page shown, and of a page under it such as a form's own page. */
+const current = (to: string) => {
+  const path = location().path;
+  return path === to || path.startsWith(`${to}/`) ? "page" : undefined;
+};
+
+function SideLink(props: { to: string; label: string; sub?: boolean }) {
   return (
-    <Show
-      when={href()}
-      fallback={
-        <span
-          class="side-link"
-          aria-disabled="true"
-          title={
-            props.item.section === "project" ? "Pick a project first" : "Pick a workspace first"
-          }
-        >
-          {props.item.label}
-        </span>
-      }
+    <a
+      class={{ "side-link": true, "side-sub": !!props.sub }}
+      href={props.to}
+      aria-current={current(props.to)}
+      onClick={(e) => follow(e, props.to)}
     >
-      {(to) => (
-        <a
-          class="side-link"
-          href={to()}
-          aria-current={location().path === to() ? "page" : undefined}
-          onClick={(e) => follow(e, to())}
-        >
-          {props.item.label}
-        </a>
-      )}
-    </Show>
+      {props.label}
+    </a>
   );
 }
 
-/** The module nav in two titled groups, project pages first: the section order of the app. */
+/**
+ * The workspace's pages, then its projects as groups with each project's pages inside, as Linear lists a
+ * workspace's teams. A project's pages show only inside its group, so no link points at an unnamed project.
+ */
 export function SideNav() {
+  const ws = createMemo(() => targets().ws);
   const [loading, setLoading] = createSignal(false);
+  createEffect(ws, (id) => {
+    if (!id || featuresKnown(id)) return;
+    setLoading(true);
+    void loadFeatures(id)
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
+  });
+  createEffect(ws, (id) => {
+    if (id && projectsOf(id) === undefined) void loadProjects(id).catch(() => undefined);
+  });
+  // A project opened from anywhere (a link, the palette) shows its group open. Deferred: on a fresh load the
+  // stored choice stands, so a group closed while its project was open stays closed.
   createEffect(
-    createMemo(() => targets().ws),
-    (id) => {
-      if (!id || featuresKnown(id)) return;
-      setLoading(true);
-      void loadFeatures(id)
-        .catch(() => undefined)
-        .finally(() => setLoading(false));
+    createMemo(() => here().p),
+    (p) => {
+      const id = ws();
+      if (id && p) setGroup(id, p, true);
     },
+    { defer: true },
   );
   // While a workspace's features load, its module links are unknown; placeholders keep their room so the links
   // don't arrive in two steps. A failed load shows the links that need no feature.
-  const unknown = () => loading() && !featuresKnown(targets().ws);
+  const unknown = () => loading() && !featuresKnown(ws());
   return (
     <nav class="side-nav" aria-label="Pages" aria-busy={unknown() ? "true" : undefined}>
-      <Show when={!unknown()} fallback={<Skeleton lines={5} />}>
-        <SideGroups />
+      <Show when={ws()}>
+        {(id) => (
+          <Show when={!unknown()} fallback={<Skeleton lines={5} />}>
+            <div class="side-block">
+              <For each={itemsOf("workspace", id())}>
+                {(item) => (
+                  <Show when={navHref(item, { ws: id() })}>
+                    {(to) => <SideLink to={to()} label={item.label} />}
+                  </Show>
+                )}
+              </For>
+            </div>
+            <Projects ws={id()} />
+          </Show>
+        )}
       </Show>
     </nav>
   );
 }
 
-function SideGroups() {
+function Projects(props: { ws: string }) {
+  const [renaming, setRenaming] = createSignal<Project | undefined>(undefined);
   return (
-    <>
-      <For each={GROUPS}>
-        {(group) => (
-          <Show when={itemsOf(group.section).length > 0}>
-            <div role="group" aria-labelledby={`side-title-${group.section}`}>
-              <p class="side-title" id={`side-title-${group.section}`}>
-                {group.title}
-              </p>
-              <For each={itemsOf(group.section)}>{(item) => <SideLink item={item} />}</For>
-            </div>
-          </Show>
+    <div role="group" aria-labelledby="side-title-projects">
+      <p class="side-title" id="side-title-projects">
+        Projects
+      </p>
+      <Show when={projectsOf(props.ws)} fallback={<Skeleton lines={3} />}>
+        {(list) => (
+          <>
+            <For each={list()}>
+              {(project) => (
+                <ProjectGroup
+                  ws={props.ws}
+                  project={project}
+                  onRename={() => setRenaming(project)}
+                />
+              )}
+            </For>
+            <Show when={list().length === 0}>
+              <SideLink to={`/w/${enc(props.ws)}/projects?new=1`} label="New project" />
+            </Show>
+          </>
         )}
-      </For>
-    </>
+      </Show>
+      <Show when={renaming()}>
+        {(project) => (
+          <RenameProject
+            ws={props.ws}
+            project={project()}
+            onDone={async () => {
+              await loadProjects(props.ws);
+              setRenaming(undefined);
+            }}
+            onCancel={() => setRenaming(undefined)}
+          />
+        )}
+      </Show>
+    </div>
+  );
+}
+
+function ProjectGroup(props: { ws: string; project: Project; onRename: () => void }) {
+  const open = () => isOpen(tree(), props.ws, props.project.id, here().p);
+  const links = () =>
+    itemsOf("project", props.ws).flatMap((item) => {
+      const to = navHref(item, { ws: props.ws, p: props.project.id });
+      return to ? [{ to, label: item.label }] : [];
+    });
+  const first = () => links()[0]?.to;
+  const toggle = () => {
+    const opening = !open();
+    setGroup(props.ws, props.project.id, opening);
+    const to = first();
+    if (opening && to && here().p !== props.project.id) navigate(to);
+  };
+  const menu = (): MenuItem[] => [
+    ...(first() ? [{ label: "Open", run: () => navigate(first() ?? "") }] : []),
+    { label: "Rename project", run: props.onRename },
+    "divider",
+    { label: "All projects", run: () => navigate(`/w/${enc(props.ws)}/projects`) },
+  ];
+  const listId = () => `side-project-${props.project.id}`;
+  return (
+    <div class="side-group" role="group" aria-label={props.project.name}>
+      <div class="side-group-row">
+        <button
+          type="button"
+          class="side-group-toggle"
+          aria-expanded={open() ? "true" : "false"}
+          aria-controls={listId()}
+          onClick={toggle}
+        >
+          <span class="side-twisty" aria-hidden="true">
+            {open() ? "▾" : "▸"}
+          </span>
+          <span class="side-group-name">{props.project.name}</span>
+        </button>
+        <MenuButton
+          class="quiet side-group-more"
+          label={`${props.project.name} options`}
+          name={`${props.project.name} options`}
+          items={menu}
+        >
+          <span aria-hidden="true">…</span>
+        </MenuButton>
+      </div>
+      <Show when={open()}>
+        <div id={listId()}>
+          <For each={links()}>{(link) => <SideLink to={link.to} label={link.label} sub />}</For>
+        </div>
+      </Show>
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import { paletteRows } from "../modules";
 import { navigate } from "../router";
 import { Dialog } from "../ui/Dialog";
 import { filterRows, moveActive } from "./paletteModel";
-import { featureOn } from "../session";
+import { featureOn, projectsOf } from "../session";
 import { isAdmin, targets } from "./where";
 
 const [open, setOpen] = createSignal(false);
@@ -31,7 +31,15 @@ function PaletteDialog() {
     const params = targets();
     const on = (name: string) => featureOn(params.ws, name);
     return filterRows(
-      paletteRows({ ...contextFor(params), admin: isAdmin(), featureOn: on }, params),
+      paletteRows(
+        {
+          ...contextFor(params),
+          admin: isAdmin(),
+          featureOn: on,
+          ...(params.ws ? { projects: projectsOf(params.ws) ?? [] } : {}),
+        },
+        params,
+      ),
       query(),
     );
   });

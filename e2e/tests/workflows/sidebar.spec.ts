@@ -5,17 +5,18 @@ import { expect, test } from '../../fixtures/test'
 test.describe('the sidebar, signed in', () => {
   test.use({ persona: 'team' })
 
-  test('lists the module nav in two groups and marks the current page', async ({ page, world }) => {
+  test('lists the workspace pages, then each project with its own pages, and marks the current page', async ({ page, world }) => {
     await page.goto(`/w/${world.workspace.id}/p/${world.project.id}/secrets`)
     const pages = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Pages' })
-    await expect(pages.getByRole('group', { name: 'Project' }).getByRole('link')).toHaveText(['Secrets', 'Forms', 'Feeds'])
-    await expect(pages.getByRole('group', { name: 'Workspace' }).getByRole('link')).toHaveText(['Projects', 'Settings'])
-    await expect(pages.getByRole('link', { name: 'Secrets' })).toHaveAttribute('aria-current', 'page')
-    await expect(pages.getByRole('link', { name: 'Forms' })).not.toHaveAttribute('aria-current', 'page')
+    const workspaceLinks = pages.locator('.side-block').getByRole('link')
+    await expect(workspaceLinks).toHaveText(['Projects', 'Settings'])
+    const project = pages.getByRole('group', { name: world.project.name, exact: true })
+    await expect(project.getByRole('link')).toHaveText(['Secrets', 'Forms', 'Feeds'])
+    await expect(project.getByRole('link', { name: 'Secrets' })).toHaveAttribute('aria-current', 'page')
 
-    await pages.getByRole('link', { name: 'Forms' }).click()
-    await expect(pages.getByRole('link', { name: 'Forms' })).toHaveAttribute('aria-current', 'page')
-    await expect(pages.getByRole('link', { name: 'Secrets' })).not.toHaveAttribute('aria-current', 'page')
+    await project.getByRole('link', { name: 'Forms' }).click()
+    await expect(project.getByRole('link', { name: 'Forms' })).toHaveAttribute('aria-current', 'page')
+    await expect(project.getByRole('link', { name: 'Secrets' })).not.toHaveAttribute('aria-current', 'page')
   })
 
   test('drops the nav entry of a module the workspace turned off', async ({ page, world }) => {
@@ -25,8 +26,10 @@ test.describe('the sidebar, signed in', () => {
     await page.goto(`/w/${world.workspace.id}/settings?tab=features`)
     await page.getByRole('switch', { name: 'forms' }).click()
     await expect(page.getByRole('switch', { name: 'forms' })).toHaveAttribute('aria-checked', 'false')
-    await expect(pages.getByRole('link', { name: 'Forms' })).toHaveCount(0)
+    // Settings is outside the project, so its group is closed; opening it shows the pages without a reload.
+    await pages.getByRole('button', { name: world.project.name, exact: true }).click()
     await expect(pages.getByRole('link', { name: 'Feeds' })).toBeVisible()
+    await expect(pages.getByRole('link', { name: 'Forms' })).toHaveCount(0)
   })
 
   test('resizes from its edge, keeps the width over a reload and resets with Home', async ({ page }) => {

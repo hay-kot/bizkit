@@ -31,42 +31,44 @@
   padding: 16px var(--pad) 0;
 }
 
-.side-switchers {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.side-switch {
+/* The workspace's name at the top of the sidebar: one button that opens the workspace menu. */
+.side-ws {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   width: 100%;
   height: var(--control-sm-h);
-  padding: 0 10px;
+  padding: 0 8px;
   background: none;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   color: var(--text);
-  font: 500 var(--text-base) var(--sans);
+  font: 600 var(--text-md) var(--sans);
   text-align: left;
 }
-.side-switch > span:first-child {
+.side-ws:hover,
+.side-ws[aria-expanded="true"] {
+  background: var(--raised);
+}
+.side-ws-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font: 600 var(--text-xs) var(--mono);
+}
+.side-ws-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.side-switch:hover,
-.side-switch[aria-expanded="true"] {
-  border-color: var(--line-strong);
-}
-.side-switch .caret {
+.side-ws .caret {
+  margin-left: auto;
   color: var(--dim);
   font-size: var(--text-xs);
-}
-.side-switch[aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: default;
 }
 
 .side-search {
@@ -115,13 +117,57 @@
 .side-link[aria-current="page"] {
   background: var(--accent-tint);
 }
-/* A link with no target yet stays where it is, faded, and says why in its tooltip. */
-.side-link[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: default;
+.side-sub {
+  padding-left: 30px;
 }
-.side-link[aria-disabled="true"]:hover {
-  color: var(--muted);
+
+/* A project in the sidebar: a row that opens and closes its pages, and its menu, shown on hover or focus. */
+.side-group-row {
+  display: flex;
+  align-items: center;
+}
+.side-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: 500 var(--text-base) var(--sans);
+  text-align: left;
+}
+.side-group-toggle:hover {
+  background: var(--raised);
+}
+.side-twisty {
+  flex: none;
+  width: 10px;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+.side-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-group-more {
+  flex: none;
+  padding: 2px 8px;
+  opacity: 0;
+}
+.side-group-row:hover .side-group-more,
+.side-group-row:focus-within .side-group-more,
+.side-group-more[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .side-group-more {
+    opacity: 1;
+  }
 }
 
 .side-foot {
@@ -183,8 +229,4 @@
     z-index: 20;
     background: color-mix(in srgb, var(--page) 70%, transparent);
   }
-}
-
-.switch-skeleton {
-  width: 8ch;
 }
