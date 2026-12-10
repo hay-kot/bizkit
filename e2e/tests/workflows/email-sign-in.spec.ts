@@ -16,7 +16,8 @@ async function askForKey(page: Page, address: string) {
 async function expectSignedIn(page: Page, address: string) {
   await expect(page.getByRole('heading', { name: 'Workspaces', level: 1 })).toBeVisible()
   await page.goto('/account')
-  await expect(page.getByText(address)).toBeVisible()
+  const email = page.getByRole('term').filter({ hasText: /^Email$/ }).locator('xpath=following-sibling::dd[1]')
+  await expect(email).toHaveText(address)
 }
 
 test('a new address signs up with the link in the mail', async ({ page, request, namespace }) => {
