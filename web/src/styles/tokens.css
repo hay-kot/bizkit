@@ -1,5 +1,11 @@
 /* Palette, type and scales. Colours live here only: rules elsewhere name a token. The dark half is the
-   default; the light half answers prefers-color-scheme under the same names. */
+   default; the light half answers prefers-color-scheme under the same names.
+
+   Families: --sans is the interface voice (nav, buttons, labels, table heads, chips). --mono is for machine
+   text only: code, ids, secret names, keys and hook ids.
+
+   No card or row draws a coloured left edge: state shows as a dot, a chip, or a uniform full border.
+   styles.test.ts holds this. */
 
 @font-face {
   font-family: "Geist";
@@ -40,19 +46,32 @@
   --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* The type scale: name a step, never a number. */
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-base: 13px;
-  --text-md: 14px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
   --text-field: 15px;
   --text-body: 16px;
-  --text-lg: 17px;
-  --text-xl: 20px;
-  --text-title: clamp(28px, 3vw, 36px);
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-title: clamp(30px, 3vw, 40px);
+
+  /* Corners: controls, containers, and chips and switches. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+
+  /* The spacing scale. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
 
   /* Heights of controls and rows. */
   --control-h: 40px;
-  --control-sm-h: 32px;
+  --control-sm-h: 34px;
   --row-h: 28px;
 
   --pad: clamp(20px, 3vw, 32px);

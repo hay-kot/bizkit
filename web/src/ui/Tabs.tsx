@@ -41,8 +41,9 @@ export function Tabs<T extends string>(props: {
       if (!tab) return;
       const room = list.getBoundingClientRect();
       const box = tab.getBoundingClientRect();
-      if (box.left < room.left) list.scrollLeft -= room.left - box.left;
-      else if (box.right > room.right) list.scrollLeft += box.right - room.right;
+      // Rounded up: scrollLeft drops a fraction, which would leave the tab clipped by part of a pixel.
+      if (box.left < room.left) list.scrollLeft -= Math.ceil(room.left - box.left);
+      else if (box.right > room.right) list.scrollLeft += Math.ceil(box.right - room.right);
     },
   );
   return (
