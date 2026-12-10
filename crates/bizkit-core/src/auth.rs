@@ -3,6 +3,7 @@
 
 pub mod cookie;
 mod csrf;
+pub mod email;
 #[cfg(feature = "test-hooks")]
 pub mod fake_issuer;
 mod flows;
@@ -13,6 +14,7 @@ mod oidc;
 mod oidc_http;
 mod ops_me;
 mod ops_tokens;
+pub mod policies;
 pub(crate) mod routes;
 mod secret;
 mod session;
