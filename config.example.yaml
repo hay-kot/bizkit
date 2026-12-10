@@ -1,19 +1,21 @@
 # An example config for a real deployment. Copy it to /data/bizkit.yaml (in
 # the container) or pass it with --config. Unknown keys are an error.
 #
-# Two secrets come from the environment, never from this file:
+# Secrets come from the environment, never from this file:
 #   BIZKIT_SECRETS_KEY    32 random bytes in base64 (`openssl rand -base64 32`).
 #                         Serving fails without it. Keep it: it seals the
 #                         secrets stored in the database.
-#   GOOGLE_CLIENT_SECRET  The OAuth client secret from Google.
+#   GOOGLE_CLIENT_SECRET  The OAuth client secret from Google (with auth.google).
+#   SMTP_PASSWORD         The SMTP password (with auth.email).
 
 # The address to listen on. Behind a reverse proxy, keep it on loopback or the
 # container network.
 listen: 0.0.0.0:8080
 
-# The URL people reach the server at. It builds links and the Google redirect
-# URI (<public_url>/auth/google/callback), and the CSRF origin check compares
-# against it. Must be https unless the host is loopback.
+# The URL people reach the server at. It builds links, the Google redirect
+# URI (<public_url>/auth/google/callback) and emailed sign-in links, and the
+# CSRF origin check compares against it. Must be https unless the host is
+# loopback.
 public_url: https://bizkit.example.com
 
 # Where the database and other files live.
@@ -35,3 +37,27 @@ auth:
     client_secret_env: GOOGLE_CLIENT_SECRET
     # Workspace domains that may sign in, matched against Google's hd claim.
     allowed_domains: [recipinned.com]
+
+  # Email sign-in: bizkit mails a one-time link and code. Use it alone, with
+  # google above, or remove it. One email address is one account across both.
+  email:
+    # The sender of sign-in mail.
+    from: "bizkit <signin@example.com>"
+    transport:
+      smtp:
+        # smtps:// (implicit TLS) or smtp://...?tls=required (STARTTLS). Plain
+        # smtp:// only works for a relay on loopback. Percent-encode an @ in
+        # the user name.
+        url: smtps://signin%40example.com@smtp.example.com:465
+        # The environment variable that holds the password. This is the default.
+        password_env: SMTP_PASSWORD
+    # How long a key works, 10 to 15 minutes. This is the default.
+    key_ttl_minutes: 15
+    # Who may create an account by email. Globs ignore case, and the first
+    # policy that matches decides. sign_up: false lets only people who already
+    # have an account sign in. An address no policy matches is treated the
+    # same way.
+    policies:
+      - name: team
+        matches: ["*@recipinned.com"]
+        sign_up: true
