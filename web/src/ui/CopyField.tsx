@@ -1,4 +1,5 @@
 import { createSignal, onCleanup } from "solid-js";
+import { CopyIcon, OkIcon } from "./icons";
 import { toast } from "./toastStore";
 
 /** A value to read and copy: a secret shown once, an endpoint, a snippet (`block`). The button says when it copied. */
@@ -30,6 +31,7 @@ export function CopyField(props: { value: string; label: string; block?: boolean
         </code>
       )}
       <button type="button" class="copy-button" onClick={copy}>
+        {copied() ? <OkIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
         {copied() ? "Copied" : "Copy"}
       </button>
     </div>

@@ -78,14 +78,14 @@
   white-space: nowrap;
 }
 .dialog-x {
+  display: grid;
+  place-items: center;
   width: var(--row-h);
   height: var(--row-h);
   padding: 0;
   border: 1px solid transparent;
   background: none;
   color: var(--dim);
-  font: var(--text-lg) var(--sans);
-  line-height: 1;
 }
 .dialog-x:hover {
   color: var(--text);
@@ -187,6 +187,18 @@
 .toast.is-ok {
   border-color: var(--ok);
 }
+.toast-icon {
+  flex: none;
+  display: flex;
+  padding-top: 2px;
+  color: var(--info);
+}
+.toast.is-error .toast-icon {
+  color: var(--danger);
+}
+.toast.is-ok .toast-icon {
+  color: var(--ok);
+}
 .toast-text {
   flex: 1;
   min-width: 0;
@@ -201,8 +213,12 @@
   font-size: var(--text-base);
   overflow-wrap: anywhere;
 }
-.toast .quiet {
+.toast-x {
+  display: grid;
+  place-items: center;
+  width: var(--row-h);
   height: var(--row-h);
+  padding: 0;
 }
 
 /* A switch: on and off are never a checkbox. */
@@ -297,6 +313,10 @@
 }
 .copy-button {
   align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 0 18px;
   background: var(--accent);
   color: var(--accent-ink);
