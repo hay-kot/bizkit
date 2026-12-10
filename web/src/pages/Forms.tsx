@@ -5,7 +5,7 @@ import { createLoad } from "../load";
 import { follow, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
-import { FormsIcon } from "../ui/icons";
+import { AddIcon, FormsIcon, OkIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { Table } from "../ui/Table";
 import { CreateForm } from "./forms/CreateForm";
@@ -33,7 +33,8 @@ export default function Forms() {
   };
 
   const newButton = (
-    <button type="button" class="primary" onClick={() => setCreating(true)}>
+    <button type="button" class="primary with-icon" onClick={() => setCreating(true)}>
+      <AddIcon aria-hidden="true" />
       New form
     </button>
   );
@@ -71,6 +72,9 @@ export default function Forms() {
             width: "110px",
             cell: (f) => (
               <span class={{ chip: true, "chip-accent": f.enabled }}>
+                <Show when={f.enabled}>
+                  <OkIcon size={12} aria-hidden="true" />
+                </Show>
                 {f.enabled ? "Enabled" : "Disabled"}
               </span>
             ),

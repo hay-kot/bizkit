@@ -4,7 +4,7 @@ import { createLoad } from "../load";
 import { follow, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
 import { useCreateIntent } from "../ui/intent";
-import { FeedsIcon } from "../ui/icons";
+import { AddIcon, FeedsIcon, OkIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 import { Table } from "../ui/Table";
 import { type Feed, feedsApi } from "./feeds/api";
@@ -49,7 +49,8 @@ export default function Feeds() {
   };
 
   const newButton = (
-    <button type="button" class="primary" onClick={() => void openCreate()}>
+    <button type="button" class="primary with-icon" onClick={() => void openCreate()}>
+      <AddIcon aria-hidden="true" />
       New feed
     </button>
   );
@@ -95,6 +96,9 @@ export default function Feeds() {
             end: true,
             cell: (f) => (
               <span class={{ chip: true, "chip-accent": f.enabled }}>
+                <Show when={f.enabled}>
+                  <OkIcon size={12} aria-hidden="true" />
+                </Show>
                 {f.enabled ? "Enabled" : "Disabled"}
               </span>
             ),
