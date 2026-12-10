@@ -1,6 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
-  <rect x="2.5" y="2.5" width="19" height="19" stroke="#2dd4bf" stroke-width="2"/>
-  <circle cx="8.5" cy="8.5" r="1.5" fill="#2dd4bf"/>
-  <circle cx="15.5" cy="8.5" r="1.5" fill="#2dd4bf"/>
-  <circle cx="12" cy="15.5" r="1.5" fill="#2dd4bf"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>path { fill: #2dd4bf } @media (prefers-color-scheme: light) { path { fill: #0d9488 } }</style>
+  <path fill-rule="evenodd" d="M5.864 3A2.774 2.774 0 0 1 9.955 3A2.774 2.774 0 0 1 14.045 3A2.774 2.774 0 0 1 18.136 3A2.257 2.257 0 0 1 21 5.864A2.774 2.774 0 0 1 21 9.955A2.774 2.774 0 0 1 21 14.045A2.774 2.774 0 0 1 21 18.136A2.257 2.257 0 0 1 18.136 21A2.774 2.774 0 0 1 14.045 21A2.774 2.774 0 0 1 9.955 21A2.774 2.774 0 0 1 5.864 21A2.257 2.257 0 0 1 3 18.136A2.774 2.774 0 0 1 3 14.045A2.774 2.774 0 0 1 3 9.955A2.774 2.774 0 0 1 3 5.864A2.257 2.257 0 0 1 5.864 3ZM10 8.75a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM6.75 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM13.25 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"/>
 </svg>
