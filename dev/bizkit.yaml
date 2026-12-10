@@ -15,3 +15,10 @@ auth:
     # Seeded users get emails at the first domain here.
     allowed_domains: [bizkit.test]
     issuer: http://localhost:8080/__test/oidc
+  # Keys are not mailed: a `test-hooks` build keeps them in a sink. Read the
+  # link and code at http://localhost:8080/__test/mail/<address>.
+  email:
+    from: "bizkit <signin@bizkit.test>"
+    transport: { test_sink: {} }
+    policies:
+      - { name: team, matches: ["*@bizkit.test"], sign_up: true }

@@ -52,6 +52,12 @@ auth:
     client_id: e2e
     allowed_domains: [bizkit.test]
     issuer: $base_url/__test/oidc
+  email:
+    from: "bizkit <signin@bizkit.test>"
+    transport: { test_sink: {} }
+    policies:
+      - { name: team, matches: ["*@bizkit.test"], sign_up: true }
+      - { name: closed, matches: ["*@nosignup.test"], sign_up: false }
 YAML
 
 BIZKIT_SECRETS_KEY="$(random_secrets_key)"

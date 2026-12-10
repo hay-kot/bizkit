@@ -78,6 +78,12 @@ export default defineWebModule({
   routes: [
     { path: "/", section: "top", component: () => import("../pages/Home") },
     { path: "/sign-in", section: "top", public: true, component: () => import("../pages/SignIn") },
+    {
+      path: "/sign-in/email",
+      section: "top",
+      public: true,
+      component: () => import("../pages/EmailSignIn"),
+    },
     { path: "/account", section: "top", component: () => import("../pages/Account") },
     {
       path: "/invite/:token",

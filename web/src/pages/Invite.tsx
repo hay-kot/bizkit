@@ -3,13 +3,13 @@ import { api } from "../api";
 import { roleWords } from "../format";
 import { createLoad } from "../load";
 import { resolve } from "../modules";
-import { googleStartHref } from "../next";
 import { location, navigate } from "../router";
 import { account, loadWorkspaces } from "../session";
 import { Skeleton } from "../ui/Skeleton";
 import { toast } from "../ui/toastStore";
 import { createSubmit } from "../ui/submit";
 import { inviteProblem } from "./invitePage";
+import { SignInMethods, createMethods } from "./SignInMethods";
 
 export default function Invite() {
   const token = () => resolve(location().path)?.params["token"];
@@ -18,6 +18,7 @@ export default function Invite() {
       throw new Error(inviteProblem(e), { cause: e });
     }),
   );
+  const { methods } = createMethods();
   const [accepted, setAccepted] = createSignal(false);
   const accept = createSubmit("Joining...", async () => {
     const t = token();
@@ -67,15 +68,11 @@ export default function Invite() {
                 <Show
                   when={account()}
                   fallback={
-                    <div class="actions">
-                      {/* A full page load: the server answers with a redirect to Google, and comes back here. */}
-                      <a
-                        class="primary with-mark"
-                        href={googleStartHref(`/invite/${encodeURIComponent(token() ?? "")}`)}
-                      >
-                        Sign in with Google to join
-                      </a>
-                    </div>
+                    <SignInMethods
+                      methods={methods()}
+                      next={`/invite/${encodeURIComponent(token() ?? "")}`}
+                      googleLabel="Sign in with Google to join"
+                    />
                   }
                 >
                   <Show when={accept.error()}>

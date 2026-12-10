@@ -52,7 +52,7 @@ describe("web modules", () => {
 
   test("only core's top-level pages are public", () => {
     const open = routes.filter((route) => route.public).map((route) => route.path);
-    expect(open.toSorted()).toEqual(["/invite/:token", "/sign-in"]);
+    expect(open.toSorted()).toEqual(["/invite/:token", "/sign-in", "/sign-in/email"]);
   });
 
   test("core adds create actions, and the token one only for admins", () => {
