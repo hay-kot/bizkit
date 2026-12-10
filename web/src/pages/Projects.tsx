@@ -4,7 +4,7 @@ import { formatDate } from "../format";
 import { createLoad } from "../load";
 import { navFor, navHref } from "../modules";
 import { follow } from "../router";
-import { loadProjects, roleIn } from "../session";
+import { loadProjects, projectsOf, roleIn } from "../session";
 import { here } from "../shell/where";
 import { Dialog } from "../ui/Dialog";
 import { EmptyState } from "../ui/EmptyState";
@@ -12,9 +12,11 @@ import { useCreateIntent } from "../ui/intent";
 import { Page } from "../ui/Page";
 import { act, createSubmit } from "../ui/submit";
 import { Table } from "../ui/Table";
+import { RenameProject } from "../shell/RenameProject";
 
 export default function Projects() {
   const ws = () => here().ws;
+  // The shared list, once this page's first load is in: a rename from the project switcher then shows here too.
   const projects = createLoad(ws, loadProjects);
   const admin = () => roleIn(ws()) === "admin";
   const [creating, setCreating] = createSignal(false);
@@ -56,7 +58,7 @@ export default function Projects() {
     >
       <Table
         label="Projects"
-        rows={projects.data()}
+        rows={projects.data() && projectsOf(ws() ?? "")}
         error={projects.error()}
         empty={
           <EmptyState title="No projects yet" action={newButton}>
@@ -157,41 +159,6 @@ function NewProject(props: { ws: string; onDone: () => void; onCancel: () => voi
       working={submit.working() ?? ""}
       error={submit.error() ?? ""}
       disabled={!name().trim()}
-      onPrimary={() => void submit.run()}
-      onCancel={props.onCancel}
-    >
-      <label class="field">
-        <span>name</span>
-        <input
-          autofocus
-          maxlength="120"
-          autocomplete="off"
-          value={name()}
-          onInput={(e) => setName(e.currentTarget.value)}
-        />
-      </label>
-    </Dialog>
-  );
-}
-
-function RenameProject(props: {
-  ws: string;
-  project: Project;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = createSignal(props.project.name);
-  const submit = createSubmit("Saving...", async () => {
-    await api.renameProject(props.ws, props.project.id, name().trim());
-    props.onDone();
-  });
-  return (
-    <Dialog
-      title="Rename project"
-      primary="Save"
-      working={submit.working() ?? ""}
-      error={submit.error() ?? ""}
-      disabled={!name().trim() || name().trim() === props.project.name}
       onPrimary={() => void submit.run()}
       onCancel={props.onCancel}
     >
