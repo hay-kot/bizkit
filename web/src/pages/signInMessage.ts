@@ -12,3 +12,11 @@ export function signInMessage(code: string | null): string | undefined {
   if (!code) return undefined;
   return MESSAGES[code] ?? MESSAGES["failed"];
 }
+
+/** The line under the sign-in heading, for the methods the server offers. */
+export function signInLede(methods: { google: boolean; email: boolean }): string {
+  if (methods.google && methods.email)
+    return "Use your work Google account, or get a key by email. There is no password.";
+  if (methods.email) return "Get a sign-in key by email. There is no password.";
+  return "Use your work Google account. There is no password.";
+}

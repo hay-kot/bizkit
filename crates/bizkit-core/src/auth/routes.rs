@@ -1,35 +1,33 @@
 //! The browser-facing sign-in routes. They are raw routes, not operations:
 //! they answer with redirects and a cookie, not JSON.
 
-use std::net::{IpAddr, SocketAddr};
-
 use axum::Router;
-use axum::extract::{ConnectInfo, Query, State};
+use axum::extract::{Query, State};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
-use http::header::{CACHE_CONTROL, LOCATION, SET_COOKIE, USER_AGENT};
+use http::header::{CACHE_CONTROL, LOCATION, SET_COOKIE};
 use http::request::Parts;
 use http::{HeaderValue, StatusCode};
 use serde::Deserialize;
 
 use super::identity::{Identity, SignInFailure};
 use super::oidc::Authorization;
+use super::request::{limit, user_agent};
 use super::secret::hash_secret;
 use super::{cookie, flows, sanitize_next, session, users};
 use crate::app::Platform;
-use crate::error::ApiError;
-use crate::limit::{Limiter, Limits};
 
 /// The longest `login_hint` passed on to Google, the length of an email address.
 const MAX_HINT: usize = 254;
-const MAX_USER_AGENT: usize = 200;
 
-/// `GET /auth/google/start` and `GET /auth/google/callback`.
+/// `GET /auth/google/start`, `GET /auth/google/callback` and the email
+/// routes.
 pub(crate) fn router(platform: Platform) -> Router {
     Router::new()
         .route("/auth/google/start", get(start))
         .route("/auth/google/callback", get(callback))
-        .with_state(platform)
+        .with_state(platform.clone())
+        .merge(super::email_routes::router(platform))
 }
 
 #[derive(Debug, Deserialize)]
@@ -120,16 +118,23 @@ async fn callback(
         tracing::info!(hd = identity.hd.as_deref(), "sign-in refused: account not allowed");
         return sign_in_error(failure);
     }
-    let user_agent = parts
-        .headers
-        .get(USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .map(|agent| agent.chars().take(MAX_USER_AGENT).collect::<String>());
+    let user_agent = user_agent(&parts);
     let hd = identity.hd.as_deref().unwrap_or_default().to_lowercase();
     match open_session(&platform, &identity, &hd, user_agent.as_deref()).await {
         Ok(session) => signed_in(&platform, &parts, &session, &flow.next),
+        Err(err) if err.downcast_ref::<users::LinkError>().is_some_and(is_email_taken) => {
+            tracing::warn!(
+                error = format!("{err:#}"),
+                "sign-in refused: email belongs to another account"
+            );
+            sign_in_error(SignInFailure::Failed)
+        }
         Err(err) => failed("creating the session", &err),
     }
+}
+
+const fn is_email_taken(err: &users::LinkError) -> bool {
+    matches!(err, users::LinkError::EmailTaken { .. })
 }
 
 /// Deletes the attempt in its own transaction, so a callback replayed after a
@@ -151,7 +156,7 @@ async fn open_session(
     let mut person = identity.clone();
     person.email = person.email.trim().to_lowercase();
     let mut tx = platform.db().write().await?;
-    let user_id = users::upsert(&mut tx, &person, hd, now).await?;
+    let user_id = users::upsert_google(&mut tx, &person, hd, now).await?;
     let opened = session::create(&mut tx, user_id, user_agent, now).await?;
     tx.commit().await?;
     Ok(opened)
@@ -170,21 +175,6 @@ fn signed_in(
         response.headers_mut().append(SET_COOKIE, set);
     }
     response
-}
-
-fn limit(
-    platform: &Platform,
-    parts: &Parts,
-    pick: impl FnOnce(&Limits) -> &Limiter,
-) -> Result<(), Box<Response>> {
-    let peer = parts
-        .extensions
-        .get::<ConnectInfo<SocketAddr>>()
-        .map_or_else(|| IpAddr::from([0, 0, 0, 0]), |info| info.0.ip());
-    let key = platform.client_key(peer, &parts.headers);
-    pick(platform.limits()).allow(&key, platform.now()).map_err(|retry_after_secs| {
-        Box::new(ApiError::RateLimited { retry_after_secs }.into_response())
-    })
 }
 
 /// A hint is a hint: drop one that could not be an address instead of

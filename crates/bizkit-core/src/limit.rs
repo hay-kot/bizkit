@@ -202,6 +202,12 @@ pub struct Limits {
     pub sign_in_callback: Limiter,
     /// `invites.preview` and `invites.accept` together: 10 a minute per client.
     pub invites: Limiter,
+    /// `/auth/email/start`: 10 a minute per client.
+    pub email_start: Limiter,
+    /// The mail an address gets, keyed `email:<address>`: 5 per 15 minutes.
+    pub email_start_per_email: Limiter,
+    /// `/auth/email/verify`: 20 a minute per client.
+    pub email_verify: Limiter,
 }
 
 impl Default for Limits {
@@ -211,6 +217,9 @@ impl Default for Limits {
             sign_in_start: per_minute(20),
             sign_in_callback: per_minute(20),
             invites: per_minute(10),
+            email_start: per_minute(10),
+            email_start_per_email: Limiter::new(5, Duration::from_mins(15)),
+            email_verify: per_minute(20),
         }
     }
 }

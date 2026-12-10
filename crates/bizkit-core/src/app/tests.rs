@@ -33,7 +33,11 @@ async fn meta_is_public_and_lists_the_modules() {
     let world = World::new().await;
     let response = world.server.get("/api/v1/meta").await;
     response.assert_status_ok();
-    response.assert_json(&json!({"version": crate::build_info::VERSION, "modules": ["widgets"]}));
+    response.assert_json(&json!({
+        "version": crate::build_info::VERSION,
+        "modules": ["widgets"],
+        "sign_in": {"google": false, "email": false},
+    }));
 }
 
 #[tokio::test]
@@ -216,5 +220,5 @@ async fn build_creates_the_database_in_the_data_dir() {
         .fetch_one(app.platform.db().read())
         .await
         .unwrap();
-    assert_eq!(migrations, 3, "core's three migrations ran");
+    assert_eq!(migrations, 4, "core's four migrations ran");
 }

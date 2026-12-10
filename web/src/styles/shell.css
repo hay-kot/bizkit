@@ -148,6 +148,31 @@ p {
 .card .lede {
   margin-bottom: 28px;
 }
+.or-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  font: var(--text-sm) var(--mono);
+  color: var(--dim);
+}
+.or-divider::before,
+.or-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.card-subhead {
+  margin: 0;
+  font: 600 var(--text-md) var(--sans);
+}
+.code-entry {
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+}
+.card .form .actions {
+  margin-top: 0;
+}
 .actions {
   display: flex;
   gap: 10px;

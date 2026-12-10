@@ -343,6 +343,69 @@ mod sign_in {
         ada.client.get("/api/v1/me").await.expect(StatusCode::OK);
     }
 
+    async fn insert_user(app: &TestApp, id: &str, sub: Option<&str>, email: &str) {
+        let mut tx = app.platform().db().write().await.unwrap_or_else(|_| unreachable!());
+        sqlx::query(
+            "INSERT INTO users (id, google_sub, email, name, created_at, last_sign_in_at)
+             VALUES (?, ?, ?, ?, 0, 0)",
+        )
+        .bind(id)
+        .bind(sub)
+        .bind(email)
+        .bind(email)
+        .execute(&mut *tx)
+        .await
+        .unwrap_or_else(|_| unreachable!());
+        tx.commit().await.unwrap_or_else(|_| unreachable!());
+    }
+
+    #[tokio::test]
+    async fn google_attaches_to_a_user_without_a_google_account() {
+        let app = TestApp::new().await;
+        let id = "0190a5d0-0000-7000-8000-0000000000aa";
+        insert_user(&app, id, None, "ada@example.com").await;
+        let signed_in = app.sign_in("ada@example.com", None).await;
+        let me = signed_in.client.get("/api/v1/me").await;
+        assert_eq!(me["id"], id, "the same user");
+        assert_eq!(me["hd"], "example.com", "hd comes from Google");
+        let sub: Option<String> = sqlx::query_scalar("SELECT google_sub FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_one(app.platform().db().read())
+            .await
+            .unwrap_or_else(|_| unreachable!());
+        assert_eq!(
+            sub.as_deref(),
+            Some(bizkit_core::auth::fake_issuer::subject_for("ada@example.com").as_str()),
+            "google_sub is attached"
+        );
+    }
+
+    #[tokio::test]
+    async fn google_refuses_an_email_held_by_another_google_account() {
+        let app = TestApp::new().await;
+        insert_user(
+            &app,
+            "0190a5d0-0000-7000-8000-0000000000ab",
+            Some("someone-else"),
+            "ada@example.com",
+        )
+        .await;
+        let callback = app.start_sign_in("ada@example.com", None).await;
+        assert_eq!(error_of(&app, &callback).await, "/sign-in?error=failed");
+    }
+
+    #[tokio::test]
+    async fn a_google_rename_onto_a_taken_email_fails_without_a_500() {
+        let app = TestApp::new().await;
+        insert_user(&app, "0190a5d0-0000-7000-8000-0000000000ac", None, "ada2@example.com").await;
+        // This user's Google account now reports ada2@, which the other user holds.
+        let sub = bizkit_core::auth::fake_issuer::subject_for("ada2@example.com");
+        insert_user(&app, "0190a5d0-0000-7000-8000-0000000000ad", Some(&sub), "old@example.com")
+            .await;
+        let callback = app.start_sign_in("ada2@example.com", None).await;
+        assert_eq!(error_of(&app, &callback).await, "/sign-in?error=failed");
+    }
+
     #[tokio::test]
     async fn the_periodic_sweep_deletes_expired_sessions_and_flows() {
         let app = TestApp::new().await;

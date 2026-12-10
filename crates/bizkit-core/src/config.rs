@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
@@ -11,6 +11,12 @@ use serde::Deserialize;
 use url::{Host, Url};
 
 use crate::limit::Prefix;
+
+mod auth;
+
+pub use self::auth::{
+    AuthConfig, EmailConfig, GoogleConfig, MailTransport, PolicyConfig, SmtpConfig,
+};
 
 /// Server settings. Command-line flags override `listen` and `data_dir`
 /// before [`crate::App::build`] sees them.
@@ -48,53 +54,6 @@ impl Default for Config {
             auth: AuthConfig::default(),
             modules: BTreeMap::new(),
         }
-    }
-}
-
-/// The `auth` section.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct AuthConfig {
-    /// Google sign-in. Without it nobody can sign in, and the sign-in route
-    /// sends visitors to `/sign-in?error=unavailable`.
-    pub google: Option<GoogleConfig>,
-}
-
-/// Sign in with Google (`OpenID Connect`).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GoogleConfig {
-    /// The OAuth client ID.
-    pub client_id: String,
-    /// The name of the environment variable that holds the OAuth client
-    /// secret. Default `GOOGLE_CLIENT_SECRET`.
-    #[serde(default = "default_client_secret_env")]
-    pub client_secret_env: String,
-    /// Workspace domains that may sign in, matched against the `hd` claim
-    /// without regard to case. Must not be empty.
-    pub allowed_domains: Vec<String>,
-    /// The `OpenID Connect` issuer, compared as text with the `issuer` of its
-    /// discovery document, so no trailing slash is added. Default
-    /// `https://accounts.google.com`. Tests and the dev stack point it at
-    /// the fake issuer a `test-hooks` build serves at
-    /// `<public_url>/__test/oidc`.
-    #[serde(default = "default_issuer")]
-    pub issuer: String,
-}
-
-fn default_client_secret_env() -> String {
-    "GOOGLE_CLIENT_SECRET".to_owned()
-}
-
-fn default_issuer() -> String {
-    "https://accounts.google.com".to_owned()
-}
-
-impl GoogleConfig {
-    /// The allowed domains, lowercased.
-    #[must_use]
-    pub fn domains(&self) -> Vec<String> {
-        self.allowed_domains.iter().map(|domain| domain.trim().to_lowercase()).collect()
     }
 }
 
@@ -159,35 +118,8 @@ impl Config {
         if self.secrets_key_env.trim().is_empty() {
             errors.push("secrets_key_env must not be empty".to_owned());
         }
-        if let Some(google) = &self.auth.google {
-            check_google(google, self.public_url.as_ref(), &mut errors);
-        }
+        auth::check(&self.auth, self.public_url.as_ref(), &mut errors);
         if errors.is_empty() { Ok(()) } else { Err(ConfigErrors(errors)) }
-    }
-}
-
-fn check_google(google: &GoogleConfig, public_url: Option<&Url>, errors: &mut Vec<String>) {
-    if public_url.is_none() {
-        errors.push("auth.google needs public_url, which builds the redirect URI".to_owned());
-    }
-    if google.client_id.trim().is_empty() {
-        errors.push("auth.google.client_id must not be empty".to_owned());
-    }
-    if google.client_secret_env.trim().is_empty() {
-        errors.push("auth.google.client_secret_env must not be empty".to_owned());
-    }
-    if google.allowed_domains.is_empty() {
-        errors.push("auth.google.allowed_domains must name at least one domain".to_owned());
-    }
-    for domain in &google.allowed_domains {
-        let domain = domain.trim();
-        if domain.is_empty() || domain.contains(['@', '/', ' ', '*']) {
-            errors.push(format!("auth.google.allowed_domains entry {domain:?} is not a domain"));
-        }
-    }
-    match Url::parse(&google.issuer) {
-        Ok(issuer) => check_public_url_like(&issuer, "auth.google.issuer", errors),
-        Err(_) => errors.push("auth.google.issuer is not a URL".to_owned()),
     }
 }
 
@@ -208,7 +140,15 @@ fn check_public_url_like(url: &Url, name: &str, errors: &mut Vec<String>) {
 
 fn is_loopback(url: &Url) -> bool {
     match url.host() {
-        Some(Host::Domain(domain)) => domain == "localhost",
+        // Non-special schemes such as smtp:// keep IPs as opaque domains.
+        Some(Host::Domain(domain)) => {
+            domain == "localhost"
+                || domain
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .parse::<IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        }
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
         Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
@@ -289,38 +229,6 @@ mod tests {
         std::fs::write(&path, "bogus: 1\n").unwrap();
         let err = format!("{:#}", Config::read(&path).unwrap_err());
         assert!(err.contains("config.yaml"), "the path is in the error: {err}");
-    }
-
-    #[test]
-    fn google_defaults_and_validation() {
-        let config = Config::from_yaml(
-            "public_url: https://bizkit.example.com\nauth:\n  google:\n    client_id: abc\n    allowed_domains: [Example.com]\n",
-        )
-        .unwrap();
-        let google = config.auth.google.as_ref().unwrap();
-        assert_eq!(google.client_secret_env, "GOOGLE_CLIENT_SECRET", "secret env");
-        assert_eq!(google.issuer, "https://accounts.google.com", "no trailing slash");
-        assert_eq!(google.domains(), ["example.com"], "lowercased");
-
-        let err =
-            Config::from_yaml("auth:\n  google:\n    client_id: ''\n    allowed_domains: []\n")
-                .unwrap_err();
-        insta::assert_snapshot!(format!("{err:#}"), @"invalid config: auth.google needs public_url, which builds the redirect URI; auth.google.client_id must not be empty; auth.google.allowed_domains must name at least one domain");
-        assert!(
-            Config::from_yaml(
-                "public_url: https://x.test\nauth: {google: {client_id: a, allowed_domains: [x.test], extra: 1}}\n"
-            )
-            .is_err(),
-            "unknown key"
-        );
-        let plain = Config::from_yaml(
-            "public_url: https://x.test\nauth: {google: {client_id: a, allowed_domains: [x.test], issuer: 'http://idp.example.com'}}\n",
-        )
-        .unwrap_err();
-        assert!(
-            format!("{plain:#}").contains("auth.google.issuer"),
-            "plain http issuer: {plain:#}"
-        );
     }
 
     #[test]

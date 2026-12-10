@@ -17,6 +17,8 @@ export class ApiFailure extends Error {
 
 type Schemas = components["schemas"];
 export type Me = Schemas["Me"];
+export type Meta = Schemas["Meta"];
+export type SignInMethods = Schemas["SignInMethods"];
 export type MyWorkspace = Schemas["MyWorkspace"];
 export type Project = Schemas["Project"];
 export type Member = Schemas["Member"];
@@ -180,6 +182,7 @@ const SCRIPTS = `${WS}/projects/{project_id}/scripts` as const;
 
 /** The operations the pages use, by name. Each is one typed `call`. */
 export const api = {
+  meta: () => call("get", `${V1}/meta`),
   me: () => call("get", `${V1}/me`),
   signOut: () => call("post", `${V1}/auth/sign-out`),
   sessions: () => call("get", `${V1}/me/sessions`),

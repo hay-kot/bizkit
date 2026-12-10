@@ -13,6 +13,12 @@ pub const SECURE_NAME: &str = "__Host-bizkit_session";
 /// every browser.
 pub const PLAIN_NAME: &str = "bizkit_session";
 
+/// The email sign-in cookie's name on https.
+pub const EMAIL_SECURE_NAME: &str = "__Host-bizkit_email_sign_in";
+
+/// The email sign-in cookie's name on plain-http loopback.
+pub const EMAIL_PLAIN_NAME: &str = "bizkit_email_sign_in";
+
 /// Whether the cookie is Secure. `public_url` decides when it is set. Without
 /// it, only a loopback `Host` gets a plain cookie.
 #[must_use]
@@ -34,12 +40,7 @@ pub const fn name(secure: bool) -> &'static str {
 /// secret never is.
 #[must_use]
 pub fn set(secure: bool, value: &str, max_age_secs: i64) -> Option<HeaderValue> {
-    let secure_attr = if secure { "; Secure" } else { "" };
-    let cookie = format!(
-        "{}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}{secure_attr}",
-        name(secure)
-    );
-    HeaderValue::from_str(&cookie).ok()
+    set_named(name(secure), secure, value, max_age_secs)
 }
 
 /// A `Set-Cookie` value that makes the browser drop the cookie.
@@ -51,7 +52,43 @@ pub fn clear(secure: bool) -> Option<HeaderValue> {
 /// The session cookie's value in the request headers, if it has one.
 #[must_use]
 pub fn read(headers: &HeaderMap, secure: bool) -> Option<String> {
-    let wanted = name(secure);
+    read_named(headers, name(secure))
+}
+
+/// The name of the cookie that binds an emailed link to the browser that
+/// asked for it. Same `__Host-` rule as the session cookie.
+#[must_use]
+pub const fn email_name(secure: bool) -> &'static str {
+    if secure { EMAIL_SECURE_NAME } else { EMAIL_PLAIN_NAME }
+}
+
+/// A `Set-Cookie` value for the email sign-in cookie.
+#[must_use]
+pub fn set_email(secure: bool, value: &str, max_age_secs: i64) -> Option<HeaderValue> {
+    set_named(email_name(secure), secure, value, max_age_secs)
+}
+
+/// A `Set-Cookie` value that makes the browser drop the email sign-in cookie.
+#[must_use]
+pub fn clear_email(secure: bool) -> Option<HeaderValue> {
+    set_email(secure, "", 0)
+}
+
+/// The email sign-in cookie's value in the request headers, if it has one.
+#[must_use]
+pub fn read_email(headers: &HeaderMap, secure: bool) -> Option<String> {
+    read_named(headers, email_name(secure))
+}
+
+fn set_named(name: &str, secure: bool, value: &str, max_age_secs: i64) -> Option<HeaderValue> {
+    let secure_attr = if secure { "; Secure" } else { "" };
+    let cookie = format!(
+        "{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}{secure_attr}"
+    );
+    HeaderValue::from_str(&cookie).ok()
+}
+
+fn read_named(headers: &HeaderMap, wanted: &str) -> Option<String> {
     headers
         .get_all(COOKIE)
         .iter()
@@ -112,6 +149,18 @@ mod tests {
             "bizkit_session=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=60"
         );
         assert!(clear(true).unwrap().to_str().unwrap().contains("Max-Age=0"), "clear");
+    }
+
+    #[test]
+    fn the_email_cookie_has_its_own_name() {
+        let secure = set_email(true, "abc", 900).unwrap();
+        assert_eq!(
+            secure.to_str().unwrap(),
+            "__Host-bizkit_email_sign_in=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=900; Secure"
+        );
+        let map = headers(&[("cookie", "bizkit_session=s; bizkit_email_sign_in=e")]);
+        assert_eq!(read_email(&map, false).as_deref(), Some("e"), "email cookie");
+        assert_eq!(read(&map, false).as_deref(), Some("s"), "session cookie");
     }
 
     #[test]

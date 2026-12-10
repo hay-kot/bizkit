@@ -23,7 +23,9 @@ export default function Account() {
     >
       <div class="block">
         <h2>Profile</h2>
-        <p class="fine">Your name and email come from your Google account.</p>
+        <p class="fine">
+          Google sign-in sets your name. With email sign-in only, your name is your address.
+        </p>
         <Show when={account()}>
           {(who) => (
             <dl class="facts">
@@ -31,8 +33,14 @@ export default function Account() {
               <dd>{who().name}</dd>
               <dt>Email</dt>
               <dd>{who().email}</dd>
-              <dt>Domain</dt>
-              <dd>{who().hd}</dd>
+              <Show when={who().hd}>
+                {(hd) => (
+                  <>
+                    <dt>Domain</dt>
+                    <dd>{hd()}</dd>
+                  </>
+                )}
+              </Show>
               <dt>Joined</dt>
               <dd>{formatDate(who().created_at)}</dd>
             </dl>

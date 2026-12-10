@@ -18,6 +18,8 @@ publish = false
 # Versions name a release at least 7 days old when they were added. Cargo has
 # no release-age gate, so the exact pins (`=`) hold back releases that are
 # newer than that. The pins come from bizkit main, where they passed the gate.
+# Security fixes skip the wait, as in renovate.json: lettre 0.11.24
+# (RUSTSEC-2026-0560 to -0565).
 [workspace.dependencies]
 bizkit-core = { path = "crates/bizkit-core" }
 
@@ -35,11 +37,13 @@ clap = { version = "4", features = ["derive", "env", "string", "wrap_help"] }
 # already in the lock through openidconnect.
 ed25519-dalek = "=3.0.0"
 futures = "0.3.34"
+globset = "0.4.21"
 hex = "0.4.3"
 hmac = "0.13.0"
 http = "1.5.0"
 insta = { version = "1.49.0", features = ["filters", "json", "redactions"] }
 jsonschema = { version = "=0.61.2", default-features = false }
+lettre = { version = "=0.11.24", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
 predicates = "3"
 openidconnect = { version = "=4.1.0", default-features = false }
 proptest = "1.12.0"
@@ -61,7 +65,7 @@ thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tower = { version = "0.5.3", features = ["util"] }
 tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-util = "0.7.20"
+tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-http = { version = "0.7.1", features = ["cors", "limit", "request-id", "trace", "util"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3"

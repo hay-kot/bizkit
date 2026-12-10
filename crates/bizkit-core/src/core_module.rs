@@ -58,6 +58,17 @@ pub struct Meta {
     pub version: String,
     /// The compiled-in modules, in registration order.
     pub modules: Vec<String>,
+    /// The sign-in methods this server offers.
+    pub sign_in: SignInMethods,
+}
+
+/// Which sign-in methods are configured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SignInMethods {
+    /// Sign in with Google.
+    pub google: bool,
+    /// Sign in with a key sent by email.
+    pub email: bool,
 }
 
 /// `GET /meta`: the version and module list, so clients and the web app can
@@ -82,6 +93,10 @@ impl Operation for MetaGet {
         std::future::ready(Ok(Meta {
             version: crate::build_info::VERSION.to_owned(),
             modules: cx.platform().modules().iter().map(|m| m.name.to_owned()).collect(),
+            sign_in: SignInMethods {
+                google: cx.platform().oidc().is_some(),
+                email: cx.platform().email().is_some(),
+            },
         }))
     }
 }

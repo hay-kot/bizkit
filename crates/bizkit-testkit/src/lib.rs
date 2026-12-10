@@ -10,7 +10,7 @@ mod test_app;
 
 pub use crate::mcp_client::McpClient;
 pub use crate::seed::{SeededToken, SeededUser};
-pub use crate::sign_in::{SignedIn, location, path_of, session_cookie};
+pub use crate::sign_in::{EmailStarted, SignedIn, location, mail_key, path_of, session_cookie};
 pub use crate::spec_client::{ApiResponse, SpecChecker, SpecClient, Typed};
 pub use bizkit_core::db::tenancy_lint::{Report, Verdict, assert_tenancy, check_sql};
 pub use bizkit_core::seed::TeamManifest;

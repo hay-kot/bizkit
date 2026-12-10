@@ -143,6 +143,7 @@ impl Server {
         if let Err(err) = worker.await {
             tracing::error!(error = %err, "the job worker stopped abnormally");
         }
+        platform.drain_sign_in_work().await;
         platform.db().close().await;
         served
     }

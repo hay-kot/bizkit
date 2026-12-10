@@ -6,7 +6,7 @@ bizkit v2 is a small self-hosted hub. One Rust binary serves the web app, a REST
 - **Feeds**: an ingest URL that takes webhooks, checks their signature (GitHub, Stripe, Slack, Standard Webhooks, Discord and more, or a script of your own) and keeps each delivery as an event that tokens read with a long-poll. A feed can also mirror a form's submissions.
 - **Scripts**: small JavaScript functions (QuickJS) that run on a form's or feed's hooks, for example to post to a Discord webhook. Each script belongs to one form or feed.
 
-People sign in with Google, limited to the Google Workspace domains in the config. Data lives in one SQLite database. The design is in `docs/design/2026-12-08-bizkit-v2.md`.
+People sign in with Google, limited to the Google Workspace domains in the config, or with a one-time key that bizkit emails to them, limited by email policies. Configure either method, or both. Data lives in one SQLite database. The design is in `docs/design/2026-12-08-bizkit-v2.md`.
 
 ## Run locally
 
@@ -18,6 +18,8 @@ mise run dev
 ```
 
 Then open http://localhost:8080 and choose "Sign in with Google". The fake issuer asks for an email. Use `admin-dev@bizkit.test` to sign in as the admin of the seeded workspace, or `member-dev@bizkit.test` for a plain member.
+
+To try email sign-in, type one of those addresses in the email form instead. The dev server sends no real mail: open http://localhost:8080/__test/mail/admin-dev@bizkit.test to read the link and the code.
 
 The first run builds the web app and the binary, so it takes a while. Set `PORT` to listen on another port, for example `PORT=9000 mise run dev`.
 
@@ -42,15 +44,27 @@ Create a read token in the workspace settings, then poll the feed: `curl -H "Aut
 
 The data lives in `dev/data`, and the secrets key in `dev/secrets.key`. Both are ignored by git. To start over, stop the server and delete `dev/data`.
 
-This setup uses a fake Google issuer that anyone who can reach the port can sign in through. It is for local work only, never for production. For a real deployment, start from `config.example.yaml`.
+This setup uses a fake Google issuer and a fake mailbox that anyone who can reach the port can sign in through. It is for local work only, never for production. For a real deployment, start from `config.example.yaml`.
 
 ## Deploying
 
 The release image is `ghcr.io/hay-kot/bizkit`, a single static binary on `scratch` for linux/amd64 and linux/arm64. It runs as uid 65532, listens on 8080 and keeps its data in `/data`. Releases are tagged `vX.Y.Z` and `latest`. Until the first release, only pre-release tags such as `2.0.0-alpha.1` exist: use one of those in place of `latest` below.
 
-### Google sign-in
+### Sign-in
 
-bizkit has no passwords. Everyone signs in with Google, and only accounts from the Google Workspace domains in `auth.google.allowed_domains` get in. The server checks the `hd` claim of the ID token, so a personal `@gmail.com` account is refused.
+bizkit has no passwords. It offers Google sign-in, email sign-in, or both, depending on which sections of `auth` the config has. With neither, nobody can sign in. One email address is one account: a person who signs in with Google and later by email (or the reverse) gets the same account.
+
+#### Email sign-in
+
+A person types their email and bizkit mails them a link and an 8-character code. Either one signs them in once, within 15 minutes. The link only works in the browser that asked for it; the code works on any device.
+
+`auth.email.policies` decide who may create an account. Each policy has `matches`, a list of case-insensitive globs such as `*@example.com`, and `sign_up` (default `true`). The first policy that matches decides. A match with `sign_up: true` lets a new address create an account. With `sign_up: false`, or with no match, only people who already have an account can sign in. The sign-in form answers the same way for every address, so it does not tell anyone which addresses have accounts.
+
+bizkit sends the mail over SMTP. Set `auth.email.transport.smtp.url` to `smtps://user@host:465`, or to `smtp://user@host:587?tls=required` for STARTTLS. Percent-encode an `@` in the user name (`signin%40example.com`). Plain `smtp://` without TLS only works for a relay on loopback. Pass the password in the `SMTP_PASSWORD` environment variable.
+
+#### Google sign-in
+
+Only accounts from the Google Workspace domains in `auth.google.allowed_domains` get in. The server checks the `hd` claim of the ID token, so a personal `@gmail.com` account is refused.
 
 1. In the Google Cloud console, open "APIs & Services", then "Credentials", and create an OAuth client ID of type "Web application".
 2. Add the authorized redirect URI `<public_url>/auth/google/callback`, for example `https://bizkit.example.com/auth/google/callback`.
@@ -75,7 +89,8 @@ services:
     restart: unless-stopped
     environment:
       CONFIG_FILE: /etc/bizkit/bizkit.yaml
-      GOOGLE_CLIENT_SECRET: "<the OAuth client secret from Google>"
+      GOOGLE_CLIENT_SECRET: "<the OAuth client secret from Google>"   # with auth.google
+      SMTP_PASSWORD: "<the SMTP password>"                             # with auth.email
     # BIZKIT_SECRETS_KEY holds the key itself, so read it from the file.
     env_file: [secrets.env]
     volumes:
@@ -112,7 +127,7 @@ Check it with `curl http://127.0.0.1:8080/healthz`. The reply names the running 
 
 ### First sign-in
 
-Open the public URL and sign in with an account from an allowed domain. A new account has no workspace: create one from the home page, and you become its admin. Under the workspace's Settings, "Invites" makes a link to copy and send to a colleague (bizkit sends no mail), "Members" sets roles, "API tokens" makes tokens for scripts and agents, and "Features" turns forms and feeds on or off. Projects hold the forms, feeds and secrets.
+Open the public URL and sign in with a Google account from an allowed domain, or with an email address that a `sign_up` policy matches. A new account has no workspace: create one from the home page, and you become its admin. Under the workspace's Settings, "Invites" makes a link to copy and send to a colleague (bizkit only mails sign-in keys), "Members" sets roles, "API tokens" makes tokens for scripts and agents, and "Features" turns forms and feeds on or off. Projects hold the forms, feeds and secrets.
 
 ### Configuration
 
@@ -125,9 +140,14 @@ The config file is YAML and rejects unknown keys. `config.example.yaml` has ever
 | `data_dir` | `./data` | Where the database lives. `--data-dir` or `BIZKIT_DATA_DIR` overrides it. |
 | `trusted_proxies` | `[]` | CIDR ranges or addresses whose `X-Forwarded-For` the server trusts: your reverse proxy. Rate limits and logs use the client address it gives. |
 | `secrets_key_env` | `BIZKIT_SECRETS_KEY` | The environment variable that holds the secrets key: 32 random bytes in base64. The server does not start without it. |
-| `auth.google.client_id` | none | The OAuth client ID. Without the `auth.google` section nobody can sign in. |
+| `auth.google.client_id` | none | The OAuth client ID. Without the `auth.google` section, Google sign-in is off. |
 | `auth.google.client_secret_env` | `GOOGLE_CLIENT_SECRET` | The environment variable that holds the OAuth client secret. |
 | `auth.google.allowed_domains` | none | The Google Workspace domains that may sign in. Must not be empty. |
+| `auth.email.from` | none | The sender of sign-in mail, such as `bizkit <signin@example.com>`. Without the `auth.email` section, email sign-in is off. Needs `public_url`. |
+| `auth.email.transport.smtp.url` | none | The SMTP server: `smtps://` or `smtp://...?tls=required`. Plain `smtp://` only on loopback. |
+| `auth.email.transport.smtp.password_env` | `SMTP_PASSWORD` | The environment variable that holds the SMTP password. Not needed when the URL has no user name. |
+| `auth.email.key_ttl_minutes` | `15` | How long an emailed key works, 10 to 15 minutes. |
+| `auth.email.policies` | `[]` | Who may create an account by email: a list of `{name, matches, sign_up}`. First match wins. With none, only existing users can sign in by email. |
 | `modules.<name>` | none | A module's own settings. No module needs any today. |
 
 Other environment variables: `LOG_LEVEL` (`trace` to `error`, default `info`) and `NO_COLOR`.

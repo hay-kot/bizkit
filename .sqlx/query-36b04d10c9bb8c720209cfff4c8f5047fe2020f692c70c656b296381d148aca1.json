@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET google_sub = ?, email = ?, name = ?, picture_url = ?, hd = ?,\n                last_sign_in_at = ?\n         WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "36b04d10c9bb8c720209cfff4c8f5047fe2020f692c70c656b296381d148aca1"
+}

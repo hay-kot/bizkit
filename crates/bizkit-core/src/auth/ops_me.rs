@@ -34,8 +34,8 @@ pub(crate) struct Me {
     pub name: String,
     /// The profile picture, if the account has one.
     pub picture_url: Option<String>,
-    /// The Google Workspace domain.
-    pub hd: String,
+    /// The Google Workspace domain. Absent for people who never signed in with Google.
+    pub hd: Option<String>,
     /// When the account was first seen.
     pub created_at: UnixMillis,
     /// When the user last signed in.

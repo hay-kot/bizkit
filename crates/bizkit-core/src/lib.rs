@@ -17,6 +17,7 @@ pub mod hooks;
 pub mod ids;
 pub mod jobs;
 pub mod limit;
+pub mod mail;
 mod module;
 pub mod net;
 pub mod ops;

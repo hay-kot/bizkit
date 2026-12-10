@@ -3,6 +3,10 @@
 
 pub mod cookie;
 mod csrf;
+pub mod email;
+mod email_auth;
+mod email_keys;
+mod email_routes;
 #[cfg(feature = "test-hooks")]
 pub mod fake_issuer;
 mod flows;
@@ -13,6 +17,8 @@ mod oidc;
 mod oidc_http;
 mod ops_me;
 mod ops_tokens;
+pub mod policies;
+mod request;
 pub(crate) mod routes;
 mod secret;
 mod session;
@@ -22,6 +28,7 @@ mod tokens;
 mod users;
 
 pub(crate) use self::csrf::cross_origin_guard;
+pub(crate) use self::email_auth::EmailAuth;
 pub use self::identity::{Identity, SignInFailure};
 pub(crate) use self::middleware::authenticate;
 pub use self::next::sanitize_next;

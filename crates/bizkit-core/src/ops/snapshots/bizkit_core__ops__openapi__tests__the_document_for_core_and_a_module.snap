@@ -303,8 +303,11 @@ expression: spec
             "type": "string"
           },
           "hd": {
-            "description": "The Google Workspace domain.",
-            "type": "string"
+            "description": "The Google Workspace domain. Absent for people who never signed in with Google.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/UserId",
@@ -330,7 +333,6 @@ expression: spec
           "id",
           "email",
           "name",
-          "hd",
           "created_at",
           "last_sign_in_at"
         ],
@@ -402,6 +404,10 @@ expression: spec
             },
             "type": "array"
           },
+          "sign_in": {
+            "$ref": "#/components/schemas/SignInMethods",
+            "description": "The sign-in methods this server offers."
+          },
           "version": {
             "description": "The server version.",
             "type": "string"
@@ -409,7 +415,8 @@ expression: spec
         },
         "required": [
           "version",
-          "modules"
+          "modules",
+          "sign_in"
         ],
         "type": "object"
       },
@@ -586,6 +593,24 @@ expression: spec
           "expires_at",
           "last_seen_at",
           "current"
+        ],
+        "type": "object"
+      },
+      "SignInMethods": {
+        "description": "Which sign-in methods are configured.",
+        "properties": {
+          "email": {
+            "description": "Sign in with a key sent by email.",
+            "type": "boolean"
+          },
+          "google": {
+            "description": "Sign in with Google.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "google",
+          "email"
         ],
         "type": "object"
       },
