@@ -37,13 +37,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # scripts/test-e2e.sh installs the browser too, but without the system
-      # libraries a fresh runner image may lack.
-      - name: Install Chromium
-        run: |
-          bun install --frozen-lockfile --cwd e2e
-          e2e/node_modules/.bin/playwright install --with-deps chromium
-
+      # No `playwright install --with-deps`: scripts/test-e2e.sh downloads
+      # Chromium, and the runner image already has every library it loads.
+      # On ubuntu-26.04 the apt step only added fonts and dbus upgrades, and
+      # it failed whenever a runner came up without the Ubuntu archive in its
+      # apt sources. No test compares screenshots, so the fonts do not matter.
       - name: Run Playwright
         run: mise run test:e2e
         env:
