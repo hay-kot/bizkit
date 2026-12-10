@@ -113,7 +113,7 @@
   color: var(--text);
 }
 .side-link[aria-current="page"] {
-  background: var(--amber-tint);
+  background: var(--accent-tint);
 }
 /* A link with no target yet stays where it is, faded, and says why in its tooltip. */
 .side-link[aria-disabled="true"] {

@@ -68,7 +68,7 @@ export default function Forms() {
             label: "State",
             width: "110px",
             cell: (f) => (
-              <span class={{ chip: true, "chip-amber": f.enabled }}>
+              <span class={{ chip: true, "chip-accent": f.enabled }}>
                 {f.enabled ? "Enabled" : "Disabled"}
               </span>
             ),

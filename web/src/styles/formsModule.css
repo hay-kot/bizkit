@@ -101,7 +101,7 @@
   resize: vertical;
 }
 .field-options:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .field-problems {
