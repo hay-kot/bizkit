@@ -1,9 +1,11 @@
-import { createEffect, createMemo } from "solid-js";
+import { Show, createEffect, createMemo, createSignal } from "solid-js";
+import type { Project } from "../api";
 import { navFor, navHref } from "../modules";
 import { navigate } from "../router";
-import { loadProjects, projectsOf, workspaceList } from "../session";
+import { loadProjects, projectsOf, roleIn, workspaceList } from "../session";
 import type { MenuItem } from "../ui/Menu";
 import { MenuButton } from "./MenuButton";
+import { RenameProject } from "./RenameProject";
 import { here, targets } from "./where";
 
 function Caret() {
@@ -25,6 +27,14 @@ export function WorkspaceSwitcher() {
       run: () => navigate(`/w/${encodeURIComponent(w.id)}/projects`),
     })),
     "divider",
+    ...(here().ws && roleIn(here().ws) === "admin"
+      ? [
+          {
+            label: "Workspace settings",
+            run: () => navigate(`/w/${encodeURIComponent(here().ws ?? "")}/settings?tab=general`),
+          },
+        ]
+      : []),
     { label: "All workspaces", run: () => navigate("/") },
   ];
   return (
@@ -49,27 +59,49 @@ export function ProjectSwitcher() {
     if (!list) return <span class="skeleton switch-skeleton" />;
     return list.find((p) => p.id === id)?.name ?? id;
   };
+  const [renaming, setRenaming] = createSignal<Project | undefined>(undefined);
   const items = (): MenuItem[] => {
     const w = ws();
     if (!w) return [];
     const first = navFor("project")[0];
-    return (projectsOf(w) ?? []).map((p): MenuItem => ({
-      label: p.name,
-      run: () =>
-        navigate(
-          (first && navHref(first, { ws: w, p: p.id })) ?? `/w/${encodeURIComponent(w)}/projects`,
-        ),
-    }));
+    const open = projectsOf(w)?.find((p) => p.id === here().p);
+    return [
+      ...(projectsOf(w) ?? []).map((p): MenuItem => ({
+        label: p.name,
+        run: () =>
+          navigate(
+            (first && navHref(first, { ws: w, p: p.id })) ?? `/w/${encodeURIComponent(w)}/projects`,
+          ),
+      })),
+      "divider",
+      ...(open ? [{ label: "Rename project", run: () => setRenaming(open) }] : []),
+      { label: "All projects", run: () => navigate(`/w/${encodeURIComponent(w)}/projects`) },
+    ];
   };
   return (
-    <MenuButton
-      class="side-switch"
-      label="Projects"
-      items={items}
-      disabled={ws() ? undefined : "Pick a workspace first"}
-    >
-      <span>{current()}</span>
-      <Caret />
-    </MenuButton>
+    <>
+      <MenuButton
+        class="side-switch"
+        label="Projects"
+        items={items}
+        disabled={ws() ? undefined : "Pick a workspace first"}
+      >
+        <span>{current()}</span>
+        <Caret />
+      </MenuButton>
+      <Show when={renaming()}>
+        {(project) => (
+          <RenameProject
+            ws={ws() ?? ""}
+            project={project()}
+            onDone={async () => {
+              await loadProjects(ws() ?? "");
+              setRenaming(undefined);
+            }}
+            onCancel={() => setRenaming(undefined)}
+          />
+        )}
+      </Show>
+    </>
   );
 }

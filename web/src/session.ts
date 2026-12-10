@@ -8,6 +8,7 @@ import {
   type Role,
   api,
 } from "./api";
+import { keepUnchanged } from "./keep";
 import { type Last, parseLast, remembered } from "./lastModel";
 
 /** undefined while the first GET /me is out; null when signed out. */
@@ -63,8 +64,9 @@ export const projectsOf = (ws: string): Project[] | undefined => projectMap()[ws
 /** Loads a workspace's projects for the switcher and the palette. Pages call it again after a change. */
 export async function loadProjects(ws: string): Promise<Project[]> {
   const { items } = await api.projects(ws);
-  setProjectMap((all) => ({ ...all, [ws]: items }));
-  return items;
+  const kept = keepUnchanged(projectMap()[ws], items);
+  setProjectMap((all) => ({ ...all, [ws]: kept }));
+  return kept;
 }
 
 export function forgetWorkspace(ws: string) {
