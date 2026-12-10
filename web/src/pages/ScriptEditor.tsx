@@ -6,7 +6,7 @@ import { follow, location, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
 import { Page } from "../ui/Page";
 import { Select } from "../ui/Select";
-import { Skeleton } from "../ui/Skeleton";
+import { PageSkeleton } from "../ui/Skeleton";
 import { Switch } from "../ui/Switch";
 import { act, createSubmit } from "../ui/submit";
 import { type EditorAt, scriptIds } from "./scripts/ids";
@@ -74,14 +74,7 @@ export default function ScriptEditorPage() {
         </Page>
       }
     >
-      <Show
-        when={loaded.data()}
-        fallback={
-          <Page title="Script">
-            <Skeleton lines={6} />
-          </Page>
-        }
-      >
+      <Show when={loaded.data()} fallback={<PageSkeleton />}>
         {(data) => (
           <Show when={scriptIds()}>
             {(at) => (

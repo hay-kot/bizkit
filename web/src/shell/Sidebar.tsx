@@ -8,6 +8,7 @@ import { SideNav } from "./SideNav";
 import { ProjectSwitcher, WorkspaceSwitcher } from "./Switchers";
 import { Brand, SearchButton } from "./parts";
 import { DRAWER_QUERY, closeDrawer, drawerOpen } from "./drawer";
+import { Skeleton } from "../ui/Skeleton";
 
 export const SIDEBAR = {
   key: "sidebar",
@@ -93,5 +94,22 @@ export function Sidebar() {
       </Show>
       <Edge label="Resize sidebar" />
     </>
+  );
+}
+
+/**
+ * The sidebar's place while the first GET /me is out, at the width the sidebar will have, so the page beside it
+ * does not move when the account arrives. A signed-out person sees it go.
+ */
+export function SidebarFrame() {
+  const { width } = createSideWidth(SIDEBAR);
+  return (
+    <div class="side-col" aria-hidden="true" style={{ width: `${width()}px` }}>
+      <div class="sidebar">
+        <Brand />
+        <Skeleton lines={2} />
+        <Skeleton lines={5} />
+      </div>
+    </div>
   );
 }

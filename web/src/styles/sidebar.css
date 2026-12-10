@@ -185,3 +185,7 @@
     background: color-mix(in srgb, var(--page) 70%, transparent);
   }
 }
+
+.switch-skeleton {
+  width: 8ch;
+}

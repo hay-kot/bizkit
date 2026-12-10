@@ -25,11 +25,19 @@ export async function loadWorkspaces() {
   setWorkspaceList(items);
 }
 
-/** Loads the person and their workspaces together, so the first page already knows their roles. */
-export async function loadAccount() {
+/**
+ * Loads the person, their workspaces and, for `ws`, the projects and features the sidebar shows, all at once: the
+ * first page then already knows their roles and the shell appears whole. A failure of the workspace's own lists
+ * leaves them to the sidebar's next try.
+ */
+export async function loadAccount(ws?: string) {
   try {
-    const me = await api.me();
-    await loadWorkspaces();
+    const [me] = await Promise.all([
+      api.me(),
+      loadWorkspaces(),
+      ws ? loadProjects(ws).catch(() => undefined) : undefined,
+      ws ? loadFeatures(ws).catch(() => undefined) : undefined,
+    ]);
     setAccount(me);
   } catch (error) {
     // Anything but a refused session (the server down, a proxy page) still shows the sign-in page, with no

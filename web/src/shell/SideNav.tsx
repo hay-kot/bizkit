@@ -1,8 +1,9 @@
-import { For, Show, createEffect } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { modules, navFor, navHref } from "../modules";
 import type { NavItem, Section } from "../modules/types";
 import { follow, location } from "../router";
-import { featureOn, loadFeatures } from "../session";
+import { featureOn, featuresKnown, loadFeatures } from "../session";
+import { Skeleton } from "../ui/Skeleton";
 import { isAdmin, targets } from "./where";
 
 const GROUPS: { section: Section; title: string }[] = [
@@ -49,14 +50,32 @@ function SideLink(props: { item: NavItem }) {
 
 /** The module nav in two titled groups, project pages first: the section order of the app. */
 export function SideNav() {
+  const [loading, setLoading] = createSignal(false);
   createEffect(
-    () => targets().ws,
+    createMemo(() => targets().ws),
     (id) => {
-      if (id) void loadFeatures(id).catch(() => undefined);
+      if (!id || featuresKnown(id)) return;
+      setLoading(true);
+      void loadFeatures(id)
+        .catch(() => undefined)
+        .finally(() => setLoading(false));
     },
   );
+  // While a workspace's features load, its module links are unknown; placeholders keep their room so the links
+  // don't arrive in two steps. A failed load shows the links that need no feature.
+  const unknown = () => loading() && !featuresKnown(targets().ws);
   return (
-    <nav class="side-nav" aria-label="Pages">
+    <nav class="side-nav" aria-label="Pages" aria-busy={unknown() ? "true" : undefined}>
+      <Show when={!unknown()} fallback={<Skeleton lines={5} />}>
+        <SideGroups />
+      </Show>
+    </nav>
+  );
+}
+
+function SideGroups() {
+  return (
+    <>
       <For each={GROUPS}>
         {(group) => (
           <Show when={itemsOf(group.section).length > 0}>
@@ -69,6 +88,6 @@ export function SideNav() {
           </Show>
         )}
       </For>
-    </nav>
+    </>
   );
 }
