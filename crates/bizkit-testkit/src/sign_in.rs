@@ -166,14 +166,27 @@ impl TestApp {
     ///
     /// Never for a set cookie; a missing cookie shows as `None`.
     pub async fn email_start(&self, email: &str, next: Option<&str>) -> EmailStarted {
+        self.email_start_with(&self.client(), email, next).await
+    }
+
+    /// `POST /auth/email/start` from the browser `client` holds, so a test
+    /// can send the cookie an earlier start set.
+    ///
+    /// # Panics
+    ///
+    /// Never for a set cookie; a missing cookie shows as `None`.
+    pub async fn email_start_with(
+        &self,
+        client: &SpecClient,
+        email: &str,
+        next: Option<&str>,
+    ) -> EmailStarted {
         let body = next.map_or_else(
             || json!({ "email": email }),
             |next| json!({ "email": email, "next": next }),
         );
-        let response = self
-            .client()
-            .send_unchecked(http::Method::POST, "/auth/email/start", Some(&body))
-            .await;
+        let response =
+            client.send_unchecked(http::Method::POST, "/auth/email/start", Some(&body)).await;
         let cookie = response
             .headers
             .get_all(http::header::SET_COOKIE)

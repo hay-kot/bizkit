@@ -99,8 +99,11 @@ test('a link in another browser is refused, and the code still works there', asy
   await elsewhere.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(elsewhere.getByRole('alert')).toContainText('opened in another browser')
 
-  // The code needs no cookie, but this browser still has to reach the code field.
-  await askForKey(elsewhere, address)
+  // The code needs no cookie. Asking for another key here would send a second mail.
+  await elsewhere.goto('/sign-in')
+  await elsewhere.getByLabel('Email').fill(address)
+  await elsewhere.getByRole('button', { name: 'I already have a code' }).click()
+  await expect(elsewhere.getByRole('heading', { name: 'Check your email' })).toBeVisible()
   await elsewhere.getByLabel('8-character code').fill(signInCode(mail))
   await elsewhere.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expectSignedIn(elsewhere, address)

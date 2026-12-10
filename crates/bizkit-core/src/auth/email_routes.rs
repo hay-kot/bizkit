@@ -6,6 +6,7 @@
 //! background task, so neither the answer nor its timing shows whether an
 //! address may sign in. Only the log does.
 
+use anyhow::Context as _;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
@@ -128,7 +129,8 @@ async fn start(State(platform): State<Platform>, parts: Parts, body: Bytes) -> R
         errors.add("email", message);
         return ApiError::Validation(errors).into_response();
     }
-    let browser = random_secret();
+    let browser = reusable_browser_secret(&parts, platform.cookie_secure(&parts.headers))
+        .unwrap_or_else(random_secret);
     let request = StartRequest {
         email,
         next: sanitize_next(body.next.as_deref()),
@@ -145,6 +147,17 @@ async fn start(State(platform): State<Platform>, parts: Parts, body: Bytes) -> R
         headers.append(SET_COOKIE, set);
     }
     response
+}
+
+/// The secret of an earlier start in this browser. A second start must keep
+/// it, or the first mail's link would no longer match the cookie.
+fn reusable_browser_secret(parts: &Parts, secure: bool) -> Option<String> {
+    cookie::read_email(&parts.headers, secure).filter(|secret| is_browser_secret(secret))
+}
+
+/// The shape [`random_secret`] makes: 32 bytes as unpadded base64url.
+fn is_browser_secret(value: &str) -> bool {
+    value.len() == 43 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn ttl_secs(ttl: std::time::Duration) -> i64 {
@@ -212,8 +225,11 @@ async fn store(
 ) -> anyhow::Result<bool> {
     let Some(auth) = platform.email() else { return Ok(false) };
     let now = platform.now();
-    let mut tx = platform.db().write().await?;
-    let known = users::find_by_email(&mut tx, &request.email).await?.is_some();
+    let mut tx = platform.db().write().await.context("opening the write transaction")?;
+    let known = users::find_by_email(&mut tx, &request.email)
+        .await
+        .context("looking up the user by email")?
+        .is_some();
     let may_sign_up =
         auth.policies.match_email(&request.email).is_some_and(|policy| policy.sign_up);
     if !known && !may_sign_up {
@@ -227,8 +243,8 @@ async fn store(
         next: &request.next,
         expires_at: now.plus(auth.ttl),
     };
-    email_keys::insert(&mut tx, &row, now).await?;
-    tx.commit().await?;
+    email_keys::insert(&mut tx, &row, now).await.context("inserting the email sign-in key")?;
+    tx.commit().await.context("committing the email sign-in key")?;
     Ok(true)
 }
 
@@ -284,13 +300,18 @@ async fn redeem(
 ) -> anyhow::Result<Option<(session::NewSession, String)>> {
     let Some(auth) = platform.email() else { return Ok(None) };
     let now = platform.now();
-    let mut tx = platform.db().write().await?;
+    let mut tx = platform.db().write().await.context("opening the write transaction")?;
     let redeemed = match (credential, browser_hash) {
         (Credential::Link { token }, Some(browser_hash)) => {
-            email_keys::take_by_token(&mut tx, &hash_secret(token), browser_hash, now).await?
+            email_keys::take_by_token(&mut tx, &hash_secret(token), browser_hash, now)
+                .await
+                .context("redeeming the email sign-in link")?
         }
         (Credential::Code { email, code }, _) => {
-            match email_keys::take_by_code(&mut tx, email, &hash_secret(code), now).await? {
+            let outcome = email_keys::take_by_code(&mut tx, email, &hash_secret(code), now)
+                .await
+                .context("redeeming the email sign-in code")?;
+            match outcome {
                 CodeOutcome::Redeemed(redeemed) => Some(redeemed),
                 CodeOutcome::Wrong | CodeOutcome::Missing => None,
             }
@@ -298,21 +319,23 @@ async fn redeem(
         (Credential::Link { .. }, None) => None,
     };
     let Some(Redeemed { email, next }) = redeemed else {
-        tx.commit().await?;
+        tx.commit().await.context("committing the refused email sign-in")?;
         return Ok(None);
     };
-    let user_id = if let Some(id) = users::find_by_email(&mut tx, &email).await? {
-        users::touch_sign_in(&mut tx, id, now).await?;
+    let found = users::find_by_email(&mut tx, &email).await.context("looking up the user")?;
+    let user_id = if let Some(id) = found {
+        users::touch_sign_in(&mut tx, id, now).await.context("touching the user's sign-in")?;
         id
     } else if auth.policies.match_email(&email).is_some_and(|policy| policy.sign_up) {
-        users::create_for_email(&mut tx, &email, now).await?
+        users::create_for_email(&mut tx, &email, now).await.context("creating the user")?
     } else {
         tracing::info!(email, outcome = "not_admitted", "email sign-in refused at redeem");
-        tx.commit().await?;
+        tx.commit().await.context("committing the refused email sign-in")?;
         return Ok(None);
     };
-    let opened = session::create(&mut tx, user_id, user_agent, now).await?;
-    tx.commit().await?;
+    let opened =
+        session::create(&mut tx, user_id, user_agent, now).await.context("opening the session")?;
+    tx.commit().await.context("committing the email sign-in")?;
     tracing::info!(email, outcome = "signed_in", "email sign-in");
     Ok(Some((opened, next)))
 }

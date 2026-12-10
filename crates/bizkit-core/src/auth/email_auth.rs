@@ -51,7 +51,7 @@ impl EmailAuth {
                         )
                     })?)
                 };
-                build_mailer(email, password)?
+                build_mailer(email, password).context("building the auth.email mailer")?
             }
             #[cfg(feature = "test-hooks")]
             MailTransport::TestSink {} => {

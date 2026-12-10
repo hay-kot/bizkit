@@ -7,7 +7,7 @@ import { signInLede, signInMessage } from "./signInMessage";
 export default function SignIn() {
   const message = () => signInMessage(location().query.get("error"));
   const next = () => safeNext(location().query.get("next"));
-  const { methods } = createMethods();
+  const { methods, failed, retry } = createMethods();
   return (
     <main class="band body-band">
       <div class="wrap card-wrap">
@@ -22,7 +22,7 @@ export default function SignIn() {
               </p>
             )}
           </Show>
-          <SignInMethods methods={methods()} next={next()} />
+          <SignInMethods methods={methods()} failed={failed()} onRetry={retry} next={next()} />
         </section>
       </div>
     </main>

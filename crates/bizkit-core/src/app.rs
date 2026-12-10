@@ -1,5 +1,6 @@
 //! The application: platform state, registration and the router.
 
+mod pending;
 mod router;
 
 use std::net::IpAddr;
@@ -12,6 +13,7 @@ use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use self::pending::PendingWork;
 use crate::auth::cookie;
 use crate::auth::{EmailAuth, Oidc, OidcHttp, ReqwestOidc};
 use crate::config::Config;
@@ -35,10 +37,13 @@ pub struct ModuleInfo {
     pub description: &'static str,
 }
 
-/// How long shutdown waits for email sign-in work.
 /// Email sign-in tasks that run at once.
 const SIGN_IN_CONCURRENCY: usize = 4;
 
+/// Email sign-in tasks that wait or run. Start drops new work past this.
+const SIGN_IN_PENDING_LIMIT: usize = 100;
+
+/// How long shutdown waits for email sign-in work.
 const SIGN_IN_DRAIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Shared platform state. Cheap to clone; operations and resolvers reach it
@@ -59,6 +64,7 @@ struct PlatformInner {
     email: Option<EmailAuth>,
     sign_in_work: TaskTracker,
     sign_in_permits: Arc<Semaphore>,
+    sign_in_pending: PendingWork,
     trusted_proxies: Vec<Prefix>,
     limits: Limits,
     secrets: ProjectSecrets,
@@ -171,10 +177,20 @@ impl Platform {
 
     /// Runs email sign-in work off the request path. The tracker lets
     /// shutdown and tests wait for it, and the semaphore bounds how many
-    /// run at once.
+    /// run at once. Work is dropped, with a log line, once shutdown has
+    /// closed the tracker or [`SIGN_IN_PENDING_LIMIT`] tasks are pending.
     pub(crate) fn spawn_sign_in_work(&self, work: impl Future<Output = ()> + Send + 'static) {
+        if self.0.sign_in_work.is_closed() {
+            tracing::info!("email sign-in work skipped: the platform is shutting down");
+            return;
+        }
+        let Some(slot) = self.0.sign_in_pending.try_acquire(SIGN_IN_PENDING_LIMIT) else {
+            tracing::warn!(limit = SIGN_IN_PENDING_LIMIT, "email sign-in work dropped: queue full");
+            return;
+        };
         let permits = Arc::clone(&self.0.sign_in_permits);
         self.0.sign_in_work.spawn(async move {
+            let _slot = slot;
             if let Ok(_permit) = permits.acquire_owned().await {
                 work.await;
             }
@@ -369,6 +385,7 @@ impl App {
             email,
             sign_in_work: TaskTracker::new(),
             sign_in_permits: Arc::new(Semaphore::new(SIGN_IN_CONCURRENCY)),
+            sign_in_pending: PendingWork::default(),
             trusted_proxies,
             limits: Limits::default(),
             secrets,

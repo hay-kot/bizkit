@@ -4,7 +4,8 @@ use sqlx::SqliteConnection;
 
 use crate::time::UnixMillis;
 
-/// A key dies after this many wrong codes for its address.
+/// A key's code stops matching after this many wrong codes for its address.
+/// The key itself stays, so its link keeps working until it expires.
 const MAX_ATTEMPTS: i64 = 5;
 
 /// What `insert` stores. The token and the code never reach the database,
@@ -82,9 +83,10 @@ pub(crate) async fn take_by_token(
 }
 
 /// Redeems a typed code. A person may hold several live keys for one
-/// address, so the code is checked against all of them. A miss adds one
-/// attempt to every live key of the address and deletes the keys that
-/// reach [`MAX_ATTEMPTS`].
+/// address, so the code is checked against all of them. A key whose code
+/// has missed [`MAX_ATTEMPTS`] times no longer matches. A miss adds one
+/// attempt to every live key of the address and deletes nothing: a stranger
+/// who types wrong codes must not remove the owner's keys or links.
 pub(crate) async fn take_by_code(
     conn: &mut SqliteConnection,
     email: &str,
@@ -93,11 +95,12 @@ pub(crate) async fn take_by_code(
 ) -> sqlx::Result<CodeOutcome> {
     let hit = sqlx::query!(
         "DELETE FROM email_sign_ins
-         WHERE email = ? AND code_hash = ? AND expires_at > ?
+         WHERE email = ? AND code_hash = ? AND expires_at > ? AND attempts < ?
          RETURNING email, next",
         email,
         code_hash,
-        now
+        now,
+        MAX_ATTEMPTS
     )
     .fetch_optional(&mut *conn)
     .await?;
@@ -109,16 +112,9 @@ pub(crate) async fn take_by_code(
         email,
         now
     )
-    .execute(&mut *conn)
+    .execute(conn)
     .await?
     .rows_affected();
-    sqlx::query!(
-        "DELETE FROM email_sign_ins WHERE email = ? AND attempts >= ?",
-        email,
-        MAX_ATTEMPTS
-    )
-    .execute(conn)
-    .await?;
     Ok(if live == 0 { CodeOutcome::Missing } else { CodeOutcome::Wrong })
 }
 

@@ -191,7 +191,7 @@ mod email_sign_in {
     }
 
     #[tokio::test]
-    async fn five_wrong_codes_kill_the_key() {
+    async fn five_wrong_codes_stop_the_code_but_not_the_link() {
         let app = app().await;
         let started = app.email_start("ada@bizkit.test", None).await;
         let (token, code) = mail_key(&app.newest_mail("ada@bizkit.test").await);
@@ -201,9 +201,60 @@ mod email_sign_in {
         }
         let right = app.email_verify_code("ada@bizkit.test", &code).await;
         assert_eq!(right.status, StatusCode::UNAUTHORIZED, "the sixth try is too late");
+        assert_eq!(count(&app, "SELECT COUNT(*) FROM email_sign_ins").await, 1, "row stays");
         let link = app.email_verify_link(&token, started.cookie.as_ref()).await;
-        assert_eq!(link.status, StatusCode::UNAUTHORIZED, "the link died with it");
-        assert_eq!(count(&app, "SELECT COUNT(*) FROM email_sign_ins").await, 0, "row deleted");
+        link.expect(StatusCode::OK);
+        assert!(session_cookie(&link).is_some(), "the link still signs in");
+    }
+
+    #[tokio::test]
+    async fn a_second_start_in_the_same_browser_keeps_the_first_link_working() {
+        let app = app().await;
+        let first = app.email_start("ada@bizkit.test", None).await;
+        let (name, value) = first.cookie.clone().unwrap();
+        let (first_token, _) = mail_key(&app.newest_mail("ada@bizkit.test").await);
+        let browser = app.client().with_session(&name, &value);
+        let second = app.email_start_with(&browser, "ada@bizkit.test", None).await;
+        second.response.expect(StatusCode::ACCEPTED);
+        assert_eq!(second.cookie.as_ref(), first.cookie.as_ref(), "the browser secret is kept");
+        app.email_verify_link(&first_token, second.cookie.as_ref()).await.expect(StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn a_malformed_start_cookie_is_replaced() {
+        let app = app().await;
+        let first = app.email_start("ada@bizkit.test", None).await;
+        let (name, _) = first.cookie.unwrap();
+        let browser = app.client().with_session(&name, "short");
+        let second = app.email_start_with(&browser, "ada@bizkit.test", None).await;
+        let (_, value) = second.cookie.unwrap();
+        assert_eq!(value.len(), 43, "a fresh secret");
+    }
+
+    #[tokio::test]
+    async fn verifying_a_key_for_b_replaces_the_session_of_a() {
+        let app = app().await;
+        let ada = app.email_sign_in("ada@bizkit.test", None).await;
+        app.clock.advance(Duration::from_hours(2));
+        let started = app.email_start("bob@bizkit.test", None).await;
+        let (token, _) = mail_key(&app.newest_mail("bob@bizkit.test").await);
+        let (email_name, email_value) = started.cookie.unwrap();
+        let browser = ada.client.with_cookie(&email_name, &email_value);
+        let verified = browser
+            .send_unchecked(Method::POST, "/auth/email/verify", Some(&json!({ "token": token })))
+            .await;
+        verified.expect(StatusCode::OK);
+        let sessions: Vec<_> = verified
+            .headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .filter(|c| c.starts_with("bizkit_session="))
+            .collect();
+        assert_eq!(sessions.len(), 1, "one session cookie: {sessions:?}");
+        let (name, value) = session_cookie(&verified).unwrap();
+        let me = app.client().with_session(&name, &value).get("/api/v1/me").await;
+        assert_eq!(me["email"], "bob@bizkit.test", "the browser is now bob");
     }
 
     #[tokio::test]

@@ -12,15 +12,13 @@ import { googleStartHref } from "../next";
 import { Skeleton } from "../ui/Skeleton";
 import { signInMessage } from "./signInMessage";
 
-/** The sign-in methods the server offers; `undefined` data while loading, and none on when the server can't say. */
+/** The sign-in methods the server offers: `methods()` is undefined while loading or after a failure, which `failed()` reports. */
 export function createMethods() {
   const load = createLoad(
     () => true,
     (): Promise<Methods> => api.meta().then((meta) => meta.sign_in),
   );
-  return {
-    methods: () => (load.error() ? { google: false, email: false } : load.data()),
-  };
+  return { methods: load.data, failed: () => load.error() !== undefined, retry: load.reload };
 }
 
 /**
@@ -29,11 +27,28 @@ export function createMethods() {
  */
 export function SignInMethods(props: {
   methods: Methods | undefined;
+  /** The methods could not be loaded. */
+  failed?: boolean;
+  onRetry?: () => void;
   next: string;
   googleLabel?: string;
 }) {
   return (
-    <Show when={props.methods} fallback={<Skeleton lines={2} />}>
+    <Show
+      when={props.methods}
+      fallback={
+        <Show when={props.failed} fallback={<Skeleton lines={2} />}>
+          <p class="error" role="alert">
+            Couldn't load the sign-in options.
+          </p>
+          <div class="actions">
+            <button type="button" class="quiet" onClick={() => props.onRetry?.()}>
+              Try again
+            </button>
+          </div>
+        </Show>
+      }
+    >
       {(methods) => (
         <>
           <Show
@@ -91,6 +106,13 @@ function EmailForm(props: { next: string }) {
     }
   };
 
+  const haveCode = () => {
+    setCode("");
+    setCodeProblem(undefined);
+    setEmailProblem(undefined);
+    setSent(true);
+  };
+
   const verify = async (event: SubmitEvent) => {
     event.preventDefault();
     if (busy()) return;
@@ -134,6 +156,14 @@ function EmailForm(props: { next: string }) {
           <div class="actions">
             <button type="submit" class="primary" disabled={busy() || email().trim() === ""}>
               Email me a sign-in key
+            </button>
+            <button
+              type="button"
+              class="quiet"
+              disabled={busy() || !email().includes("@")}
+              onClick={haveCode}
+            >
+              I already have a code
             </button>
           </div>
         </form>

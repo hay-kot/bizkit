@@ -54,11 +54,28 @@ pub(crate) async fn authenticate(
     }
     let mut response = next.run(request).await;
     if let Some((value, max_age)) = refresh
+        && !sets_session_cookie(&response)
         && let Some(set) = cookie::set(secure, &value, max_age)
     {
         response.headers_mut().append(header::SET_COOKIE, set);
     }
     response
+}
+
+/// Whether the handler already set the session cookie. A sign-in does, and
+/// the refresh for the old session must not follow it: the browser keeps the
+/// last cookie of a name, so the old session would win.
+fn sets_session_cookie(response: &Response) -> bool {
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| {
+            [cookie::SECURE_NAME, cookie::PLAIN_NAME]
+                .iter()
+                .any(|name| value.strip_prefix(name).is_some_and(|rest| rest.starts_with('=')))
+        })
 }
 
 /// The token in an `Authorization: Bearer <token>` header.

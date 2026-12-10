@@ -20,11 +20,13 @@ export async function waitForMail(request: APIRequestContext, address: string, c
   return all[all.length - 1]!
 }
 
-/** Passes when no mail reaches `address` for `window` ms. */
-export async function expectNoMail(request: APIRequestContext, address: string, window = 1500) {
-  await expect(async () => {
-    expect((await mails(request, address)).length).toBeGreaterThan(0)
-  }, `a mail for ${address}`).not.toPass({ timeout: window })
+/**
+ * Waits `window` ms, then checks that `address` has no mail. Mail is sent off
+ * the request path, so a check that runs at once would pass before it arrives.
+ */
+export async function expectNoMail(request: APIRequestContext, address: string, window = 2000) {
+  await new Promise((resolve) => setTimeout(resolve, window))
+  expect(await mails(request, address), `no mail for ${address}`).toEqual([])
 }
 
 /** The sign-in link in a mail, as a path and query the page can open, and its token. */

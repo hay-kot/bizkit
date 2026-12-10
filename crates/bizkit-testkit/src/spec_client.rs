@@ -210,6 +210,7 @@ pub struct SpecClient {
     server: Arc<TestServer>,
     checker: Arc<SpecChecker>,
     session: Option<Session>,
+    extra_cookies: Vec<Session>,
     bearer: Option<String>,
     host: String,
     origin: String,
@@ -229,7 +230,25 @@ impl SpecClient {
         origin: String,
     ) -> Self {
         let host = host_of(&origin).to_owned();
-        Self { server, checker, session: None, bearer: None, host, origin }
+        Self {
+            server,
+            checker,
+            session: None,
+            extra_cookies: Vec::new(),
+            bearer: None,
+            host,
+            origin,
+        }
+    }
+
+    /// The same client sending one more cookie next to the session cookie.
+    #[must_use]
+    pub fn with_cookie(&self, name: &str, value: &str) -> Self {
+        let mut client = self.clone();
+        client
+            .extra_cookies
+            .push(Session { cookie_name: name.to_owned(), value: value.to_owned() });
+        client
     }
 
     /// The same client sending the session cookie `cookie_name` with `value`.
@@ -335,8 +354,14 @@ impl SpecClient {
         check: bool,
     ) -> ApiResponse {
         let mut request = self.server.method(method.clone(), path);
-        if let Some(session) = &self.session {
-            let cookie = format!("{}={}", session.cookie_name, session.value);
+        let cookie = self
+            .session
+            .iter()
+            .chain(&self.extra_cookies)
+            .map(|cookie| format!("{}={}", cookie.cookie_name, cookie.value))
+            .collect::<Vec<_>>()
+            .join("; ");
+        if !cookie.is_empty() {
             request = request.add_header(header::COOKIE, header_value(&cookie));
         }
         if let Some(token) = &self.bearer {

@@ -18,7 +18,7 @@ export default function Invite() {
       throw new Error(inviteProblem(e), { cause: e });
     }),
   );
-  const { methods } = createMethods();
+  const { methods, failed, retry } = createMethods();
   const [accepted, setAccepted] = createSignal(false);
   const accept = createSubmit("Joining...", async () => {
     const t = token();
@@ -70,6 +70,8 @@ export default function Invite() {
                   fallback={
                     <SignInMethods
                       methods={methods()}
+                      failed={failed()}
+                      onRetry={retry}
                       next={`/invite/${encodeURIComponent(token() ?? "")}`}
                       googleLabel="Sign in with Google to join"
                     />
