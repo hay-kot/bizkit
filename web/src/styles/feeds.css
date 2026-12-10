@@ -36,6 +36,81 @@
   margin: 0;
   font-size: var(--text-body);
 }
+.panel-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 18px 0 6px;
+}
+.event-panel .panel-subhead h4 {
+  margin: 0;
+}
+.event-panel .facts dd code {
+  overflow-wrap: anywhere;
+}
+
+/* A row's pick: plain text that opens the row's panel, underlined only on hover. */
+.row-pick {
+  font: inherit;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+.row-pick:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.row-pick[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* An id in a table: one mono line, cut to fit, with its copy button. */
+.id-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.id-cell code {
+  font-size: var(--text-base);
+}
+.copy-icon {
+  flex: none;
+  width: var(--row-h);
+  height: var(--row-h);
+  color: var(--dim);
+}
+
+/* Headers: a muted name over its value, each value free to break anywhere. */
+.kv-list {
+  margin: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--app);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  max-height: 360px;
+  overflow: auto;
+}
+.kv-row dt {
+  font: var(--text-sm) / 1.4 var(--mono);
+  color: var(--dim);
+}
+.kv-row dd {
+  margin: 0;
+  font: var(--text-base) / 1.5 var(--mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 .event-panel h4 {
   margin: 18px 0 6px;
   font: 600 var(--text-sm) var(--sans);
