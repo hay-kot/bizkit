@@ -4,6 +4,7 @@ import { formatTime } from "../../format";
 import { createLoad } from "../../load";
 import { Skeleton } from "../../ui/Skeleton";
 import { STATUS_WORDS, formatDuration, outputText } from "./model";
+import { PanelClose } from "../../ui/PanelClose";
 
 /** One run in full: how it ended, the error, what it returned and what it logged. */
 export function RunPanel(props: {
@@ -21,9 +22,7 @@ export function RunPanel(props: {
     <div class="run-panel">
       <div class="run-panel-head">
         <h3>Run details</h3>
-        <button type="button" class="quiet" onClick={props.onClose}>
-          Close
-        </button>
+        <PanelClose onClick={props.onClose} />
       </div>
       <Show
         when={!run.error()}

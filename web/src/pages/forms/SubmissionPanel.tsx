@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import type { Submission, SubmissionStatus } from "../../api";
 import { formatTime } from "../../format";
 import { valueText } from "./model";
+import { PanelClose } from "../../ui/PanelClose";
 
 /** One submission in full: every field, how it was sent and, for spam, why it was flagged, with its actions. */
 export function SubmissionPanel(props: {
@@ -15,9 +16,7 @@ export function SubmissionPanel(props: {
     <div class="detail-panel">
       <div class="detail-panel-head">
         <h3>Submission details</h3>
-        <button type="button" class="quiet" onClick={props.onClose}>
-          Close
-        </button>
+        <PanelClose onClick={props.onClose} />
       </div>
       <div class="panel-actions">
         <Show

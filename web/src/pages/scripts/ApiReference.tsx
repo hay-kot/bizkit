@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { HookInfo } from "../../api";
+import { PanelClose } from "../../ui/PanelClose";
 import { SidePanel } from "../../ui/SidePanel";
 import { failureWords, kindWords } from "./model";
 
@@ -62,9 +63,7 @@ export function ApiReference(props: { hook: HookInfo; onClose: () => void }) {
       <div class="ref-panel">
         <div class="run-panel-head">
           <h3>API reference</h3>
-          <button type="button" class="quiet" onClick={props.onClose}>
-            Close
-          </button>
+          <PanelClose onClick={props.onClose} />
         </div>
         <p class="field-hint">
           {kindWords(props.hook)}. {failureWords(props.hook)}

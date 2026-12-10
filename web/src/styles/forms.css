@@ -90,6 +90,19 @@ a.primary {
   width: var(--control-sm-h);
   padding: 0;
 }
+.quiet.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* One line of text cut with an ellipsis; its title carries the whole value. */
+.truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .primary.with-mark {
   display: inline-flex;
   align-items: center;
@@ -154,6 +167,10 @@ a.primary {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   padding: 2px 10px;
+}
+.chip-mono {
+  font-family: var(--mono);
+  font-weight: 400;
 }
 .chip-accent {
   color: var(--accent);

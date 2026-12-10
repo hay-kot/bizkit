@@ -45,7 +45,7 @@ test('a form mirrored into a feed shows its submissions live and stops when the 
   await postSubmission(baseURL!, form.public_key, { name: 'Ada', message: marker })
   const table = page.getByRole('table', { name: 'Events' })
   await expect(table.getByRole('row', { name: /application\/json/ })).toBeVisible()
-  await table.getByRole('row', { name: /application\/json/ }).getByRole('button').click()
+  await table.getByRole('row', { name: /application\/json/ }).getByRole('button').first().click()
   const panel = page.getByRole('complementary', { name: 'Event details' })
   await expect(panel.getByLabel('Body')).toContainText(marker)
   await expect(panel.getByLabel('Headers')).toContainText(`x-bizkit-source: forms.form:${form.id}`)

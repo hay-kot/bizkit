@@ -165,7 +165,7 @@ function ProjectGroup(props: { ws: string; project: Project; onRename: () => voi
   const listId = () => `side-project-${props.project.id}`;
   return (
     <div class="side-group" role="group" aria-label={props.project.name}>
-      <div class="side-group-row">
+      <div class={{ "side-group-row": true, "is-current": here().p === props.project.id }}>
         <button
           type="button"
           class="side-group-toggle"

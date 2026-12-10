@@ -143,9 +143,16 @@
 }
 
 /* A project in the sidebar: a row that opens and closes its pages, and its menu, shown on hover or focus. */
+/* The row's highlight covers the toggle and the menu button, which sits inside the row at its right edge. */
 .side-group-row {
   display: flex;
   align-items: center;
+  border-radius: var(--radius-sm);
+}
+.side-group-row:hover,
+.side-group-row:focus-within,
+.side-group-row.is-current {
+  background: color-mix(in srgb, var(--raised) 55%, transparent);
 }
 .side-group-toggle {
   flex: 1;
@@ -160,9 +167,6 @@
   color: var(--text);
   font: 600 var(--text-base) var(--sans);
   text-align: left;
-}
-.side-group-toggle:hover {
-  background: var(--raised);
 }
 .side-twisty {
   color: var(--muted);
@@ -179,11 +183,13 @@
   place-items: center;
   width: var(--row-h);
   height: var(--row-h);
+  margin-right: var(--space-1);
   padding: 0;
   opacity: 0;
 }
 .side-group-row:hover .side-group-more,
 .side-group-row:focus-within .side-group-more,
+.side-group-row.is-current .side-group-more,
 .side-group-more[aria-expanded="true"] {
   opacity: 1;
 }

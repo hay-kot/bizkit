@@ -85,10 +85,14 @@ export function bodyText(event: Pick<FeedEvent, "body" | "body_encoding">): stri
   }
 }
 
+/** The stored headers as `[name, value]` pairs, sorted by name. */
+export function headerEntries(headers: Record<string, string>): [string, string][] {
+  return Object.entries(headers).toSorted(([a], [b]) => a.localeCompare(b));
+}
+
 /** The stored headers as `name: value` lines, sorted by name. */
 export function headersText(headers: Record<string, string>): string {
-  return Object.entries(headers)
-    .toSorted(([a], [b]) => a.localeCompare(b))
+  return headerEntries(headers)
     .map(([name, value]) => `${name}: ${value}`)
     .join("\n");
 }

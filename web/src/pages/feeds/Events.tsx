@@ -1,4 +1,5 @@
 import { Show, createSignal } from "solid-js";
+import { CopyButton } from "../../ui/CopyButton";
 import { EmptyState } from "../../ui/EmptyState";
 import { SidePanel } from "../../ui/SidePanel";
 import { Table } from "../../ui/Table";
@@ -33,15 +34,15 @@ export function Events(props: { ws: string; p: string; id: string }) {
               </EmptyState>
             }
             columns={[
-              { key: "seq", label: "Seq", width: "70px", end: true, cell: (e) => String(e.seq) },
+              { key: "seq", label: "Seq", width: "32px", end: true, cell: (e) => String(e.seq) },
               {
                 key: "received",
                 label: "Received",
-                width: "minmax(0, 2fr)",
+                width: "minmax(140px, 1fr)",
                 cell: (e) => (
                   <button
                     type="button"
-                    class="link"
+                    class="row-pick"
                     aria-pressed={open()?.id === e.id ? "true" : "false"}
                     onClick={() => setOpen(open()?.id === e.id ? undefined : e)}
                   >
@@ -52,14 +53,29 @@ export function Events(props: { ws: string; p: string; id: string }) {
               {
                 key: "provider",
                 label: "Event ID",
-                width: "minmax(0, 3fr)",
-                cell: (e) => <span class="mono-cell">{e.provider_event_id ?? ""}</span>,
+                width: "minmax(0, 2fr)",
+                cell: (e) => (
+                  <Show when={e.provider_event_id}>
+                    {(id) => (
+                      <span class="id-cell">
+                        <code class="truncate" title={id()}>
+                          {id()}
+                        </code>
+                        <CopyButton value={id()} label={`Copy event ID ${id()}`} />
+                      </span>
+                    )}
+                  </Show>
+                ),
               },
               {
                 key: "type",
                 label: "Content type",
-                width: "minmax(0, 2fr)",
-                cell: (e) => e.content_type ?? "",
+                width: "minmax(0, 1fr)",
+                cell: (e) => (
+                  <span class="truncate" title={e.content_type ?? ""}>
+                    {e.content_type ?? ""}
+                  </span>
+                ),
               },
             ]}
           />
