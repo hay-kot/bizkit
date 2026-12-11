@@ -147,6 +147,8 @@
 }
 
 .hook-script {
+  /* The name's line box: the run dot centres on it, not on the whole card. */
+  --name-line: 22px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -160,6 +162,7 @@
   color: var(--muted);
 }
 .hook-script-text {
+  align-self: flex-start;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -168,6 +171,7 @@
 }
 .hook-script-text strong {
   font-size: var(--text-md);
+  line-height: var(--name-line);
   overflow-wrap: anywhere;
 }
 .hook-script-meta {
@@ -186,6 +190,8 @@
 
 .run-dot {
   flex: none;
+  align-self: flex-start;
+  margin-top: calc((var(--name-line) - 8px) / 2);
   width: 8px;
   height: 8px;
   border-radius: 50%;
