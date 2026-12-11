@@ -1,9 +1,9 @@
-import { Show, createSignal } from "solid-js";
+import { Show } from "solid-js";
 import { type ScriptRunSummary, api } from "../../api";
 import { formatTime } from "../../format";
 import { createLoad } from "../../load";
 import { EmptyState } from "../../ui/EmptyState";
-import { SidePanel } from "../../ui/SidePanel";
+import { SidePanel, createPanelState } from "../../ui/SidePanel";
 import { Table } from "../../ui/Table";
 import { RunPanel } from "./RunPanel";
 import { STATUS_WORDS, attemptWords, causeWords, formatDuration } from "./model";
@@ -16,7 +16,7 @@ export function Runs(props: { ws: string; p: string; id: string }) {
     () => `${props.ws}/${props.p}/${props.id}`,
     async () => (await api.runs(props.ws, props.p, props.id)).items,
   );
-  const [open, setOpen] = createSignal<string | undefined>(undefined);
+  const [open, setOpen] = createPanelState<string>();
   return (
     <div class="block">
       <div class="runs-head">

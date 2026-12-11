@@ -4,6 +4,7 @@ import { createLoad } from "../load";
 import { feedsApi } from "./feeds/api";
 import { follow, location, navigate } from "../router";
 import { EmptyState } from "../ui/EmptyState";
+import { transition } from "../ui/motion";
 import { Page } from "../ui/Page";
 import { Select } from "../ui/Select";
 import { PageSkeleton } from "../ui/Skeleton";
@@ -209,7 +210,7 @@ function Editor(props: {
           <button
             type="button"
             aria-expanded={showReference() ? "true" : "false"}
-            onClick={() => setShowReference(!showReference())}
+            onClick={() => transition("panel", () => setShowReference(!showReference()))}
           >
             API reference
           </button>
@@ -290,7 +291,10 @@ function Editor(props: {
           </Show>
         </div>
         <Show when={showReference()}>
-          <ApiReference hook={props.hook} onClose={() => setShowReference(false)} />
+          <ApiReference
+            hook={props.hook}
+            onClose={() => transition("panel", () => setShowReference(false))}
+          />
         </Show>
       </div>
     </Page>

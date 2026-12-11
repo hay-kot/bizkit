@@ -59,3 +59,39 @@ test("catches the accent forms it guards against", () => {
   expect(accent("box-shadow: inset 0 -2px 0 var(--accent);")).toBeUndefined();
   expect(accent("border-left-color: var(--text);", ".cm-editor .cm-cursor")).toBeUndefined();
 });
+
+// Hayden, 2026-12-10: motion is fast and subtle. Every animation and transition takes its time from a
+// --motion-* token, and no token passes 200 ms, so nothing waits on an animation.
+
+/** Literal times in a rule's animation and transition declarations. */
+function literalTimes(rule: Rule): string[] {
+  const decls = [...rule.body.matchAll(/(?:^|;)\s*((?:animation|transition)[\w-]*\s*:[^;]*)/g)];
+  return decls.flatMap((decl) =>
+    [...(decl[1] ?? "").matchAll(/(?<![\w-])\d*\.?\d+m?s\b/g)].map((m) => m[0]),
+  );
+}
+
+test("animations and transitions take their times from motion tokens", () => {
+  const found = sheets.flatMap((name) =>
+    rulesOf(readFileSync(join(dir, name), "utf8")).flatMap((rule) =>
+      literalTimes(rule).map((time) => `${name}: ${rule.selector} (${time})`),
+    ),
+  );
+  expect(found).toEqual([]);
+  expect(literalTimes({ selector: ".x", body: "transition: opacity 120ms ease;" })).toEqual([
+    "120ms",
+  ]);
+  expect(literalTimes({ selector: ".x", body: "animation: spin 1.4s linear;" })).toEqual(["1.4s"]);
+  expect(literalTimes({ selector: ".x", body: "transition: opacity var(--motion-fast);" })).toEqual(
+    [],
+  );
+});
+
+test("no motion duration passes 200 ms", () => {
+  const tokens = readFileSync(join(dir, "tokens.css"), "utf8");
+  const durations = [...tokens.matchAll(/--motion-(fast|base|page)\s*:\s*(\d+)ms/g)].map((m) =>
+    Number(m[2]),
+  );
+  expect(durations.length).toBeGreaterThan(5);
+  expect(durations.every((ms) => ms <= 200)).toBe(true);
+});

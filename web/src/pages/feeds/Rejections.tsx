@@ -1,7 +1,7 @@
-import { Show, createSignal } from "solid-js";
+import { Show } from "solid-js";
 import { createLoad } from "../../load";
 import { EmptyState } from "../../ui/EmptyState";
-import { SidePanel } from "../../ui/SidePanel";
+import { SidePanel, createPanelState } from "../../ui/SidePanel";
 import { Table } from "../../ui/Table";
 import { type Rejection, feedsApi } from "./api";
 import { receivedAt } from "./model";
@@ -21,7 +21,7 @@ export function Rejections(props: { ws: string; p: string; id: string }) {
     () => `${props.ws}/${props.p}/${props.id}`,
     async () => (await feedsApi.rejections(props.ws, props.p, props.id)).items,
   );
-  const [open, setOpen] = createSignal<Rejection | undefined>(undefined);
+  const [open, setOpen] = createPanelState<Rejection>();
 
   return (
     <div class="block">

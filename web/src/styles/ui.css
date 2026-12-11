@@ -250,7 +250,7 @@
   height: 14px;
   background: var(--dim);
   border-radius: var(--radius-pill);
-  transition: transform 120ms ease;
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 .switch[aria-checked="true"] .switch-track {
   background: var(--accent-tint);
@@ -266,6 +266,7 @@
 
 /* Tabs between a page's views. */
 .tabs {
+  position: relative;
   display: flex;
   overflow-x: auto;
   gap: 4px;
@@ -299,7 +300,19 @@
 }
 .tab[aria-selected="true"] {
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--accent);
+}
+/* The selected tab's underline: one bar for the row, so a change slides it (Tabs sets its place). */
+.tab-ink {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 
 /* A value to read or copy: a secret shown once, an endpoint. */
@@ -390,7 +403,7 @@
   display: block;
   height: 1em;
   background: linear-gradient(90deg, var(--raised), var(--shimmer), var(--raised)) 0 0 / 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  animation: shimmer var(--motion-shimmer) linear infinite;
   border-radius: 6px;
 }
 @keyframes shimmer {
@@ -402,7 +415,7 @@
 .chevron {
   display: block;
   flex: none;
-  transition: transform 120ms ease;
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 .chevron.is-closed {
   transform: rotate(-90deg);
@@ -410,9 +423,6 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
-  }
-  .chevron {
-    transition: none;
   }
 }
 .page-skeleton-title {

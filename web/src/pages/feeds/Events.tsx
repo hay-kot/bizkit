@@ -1,7 +1,7 @@
-import { Show, createSignal } from "solid-js";
+import { Show } from "solid-js";
 import { CopyButton } from "../../ui/CopyButton";
 import { EmptyState } from "../../ui/EmptyState";
-import { SidePanel } from "../../ui/SidePanel";
+import { SidePanel, createPanelState } from "../../ui/SidePanel";
 import { Table } from "../../ui/Table";
 import type { FeedEvent } from "./api";
 import { createEventStream } from "./eventStream";
@@ -13,7 +13,7 @@ const PANEL = { key: "feed-event", side: "right", default: 440, min: 280, maxSha
 /** A feed's events, oldest first, live while the tab is open, with a "Load more" button and a side panel for the one picked. */
 export function Events(props: { ws: string; p: string; id: string }) {
   const stream = createEventStream(() => props);
-  const [open, setOpen] = createSignal<FeedEvent | undefined>(undefined);
+  const [open, setOpen] = createPanelState<FeedEvent>();
 
   return (
     <div class="block">
@@ -28,6 +28,7 @@ export function Events(props: { ws: string; p: string; id: string }) {
           <Table<FeedEvent>
             label="Events"
             rows={stream.items()}
+            live
             empty={
               <EmptyState title="No events yet">
                 Deliveries to this feed's URL show up here as they arrive.

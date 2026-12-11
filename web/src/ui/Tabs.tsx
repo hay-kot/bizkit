@@ -1,6 +1,7 @@
 import { Dynamic } from "@solidjs/web";
 import { For, createEffect } from "solid-js";
 import type { Icon } from "./icons";
+import { transition } from "./motion";
 
 export type TabItem<T extends string> = { id: T; label: string; icon?: Icon };
 
@@ -11,6 +12,10 @@ export function Tabs<T extends string>(props: {
   value: T;
   onChange: (id: T) => void;
 }) {
+  const pick = (id: T) => {
+    if (id === props.value) return;
+    transition("tab", () => props.onChange(id), { named: panelOf(list) });
+  };
   const move = (event: KeyboardEvent, at: number) => {
     const last = props.items.length - 1;
     const target =
@@ -26,7 +31,7 @@ export function Tabs<T extends string>(props: {
     const item = target === undefined ? undefined : props.items[target];
     if (!item) return;
     event.preventDefault();
-    props.onChange(item.id);
+    pick(item.id);
     queueMicrotask(() =>
       (event.currentTarget as HTMLElement | null)?.parentElement
         ?.querySelector<HTMLElement>(`[data-tab="${item.id}"]`)
@@ -34,11 +39,29 @@ export function Tabs<T extends string>(props: {
     );
   };
   let list!: HTMLDivElement;
+  let ink!: HTMLSpanElement;
+  // One underline for the row, moved under the selected tab, so a change slides it across.
+  const place = () => {
+    const tab = list.querySelector<HTMLElement>(`[data-tab="${props.value}"]`);
+    ink.style.transform = tab
+      ? `translateX(${tab.offsetLeft}px) scaleX(${tab.offsetWidth})`
+      : "scaleX(0)";
+  };
+  // A label can change width (a count goes up) and fonts load late: each tab's size moves the underline.
+  createEffect(
+    () => props.items.map((item) => item.id).join(),
+    () => {
+      const watch = new ResizeObserver(place);
+      for (const tab of list.querySelectorAll(".tab")) watch.observe(tab);
+      return () => watch.disconnect();
+    },
+  );
   // On a phone the row scrolls sideways; a page opened on a later tab must still show that tab. Only the
   // row scrolls, so the page itself never jumps.
   createEffect(
     () => props.value,
     (id) => {
+      place();
       const tab = list.querySelector<HTMLElement>(`[data-tab="${id}"]`);
       if (!tab) return;
       const room = list.getBoundingClientRect();
@@ -59,7 +82,7 @@ export function Tabs<T extends string>(props: {
             data-tab={entry.item.id}
             aria-selected={props.value === entry.item.id ? "true" : "false"}
             tabindex={props.value === entry.item.id ? 0 : -1}
-            onClick={() => props.onChange(entry.item.id)}
+            onClick={() => pick(entry.item.id)}
             onKeyDown={(e) => move(e, entry.at)}
           >
             <Dynamic component={entry.item.icon} aria-hidden="true" />
@@ -67,6 +90,16 @@ export function Tabs<T extends string>(props: {
           </button>
         )}
       </For>
+      <span class="tab-ink" aria-hidden="true" ref={(el) => (ink = el)} />
     </div>
   );
+}
+
+/** The tab panel these tabs switch: the next tabpanel after the row or after one of its wrappers. */
+function panelOf(list: HTMLElement | undefined) {
+  for (let at = list; at; at = at.parentElement ?? undefined) {
+    const next = at.nextElementSibling;
+    if (next instanceof HTMLElement && next.getAttribute("role") === "tabpanel") return next;
+  }
+  return undefined;
 }

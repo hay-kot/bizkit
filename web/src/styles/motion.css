@@ -1,0 +1,153 @@
+/* Motion: page, tab, panel, drawer and toast changes, and the menus, dialogs and rows that appear. Every
+   duration is a token from tokens.css, 0 until the first input and under reduced motion. Changes run as view
+   transitions (ui/motion.ts); the no-vt rules stand in where the browser has none. Only the named part
+   moves: the rest of the page (the root) changes at once, so nothing waits on an animation. */
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-rise));
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes slide-in-end {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-rise));
+  }
+}
+@keyframes slide-out-end {
+  to {
+    opacity: 0;
+    transform: translateX(var(--motion-rise));
+  }
+}
+@keyframes slide-in-start {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes slide-out-start {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* Clicks and keys go to the live page while a transition runs. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(*) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--ease-out);
+}
+
+/* A new page: the content fades and rises in; the sidebar and the top row stay where they are. */
+.vt-page .page {
+  view-transition-name: page;
+}
+::view-transition-group(page) {
+  animation: none;
+}
+::view-transition-old(page) {
+  animation: fade-out var(--motion-fast) var(--ease-out) both;
+}
+::view-transition-new(page) {
+  animation: rise-in var(--motion-page) var(--ease-out) both;
+}
+
+/* A tab change cross-fades the tab panel (Tabs names it while the change runs). */
+::view-transition-group(tab) {
+  animation: none;
+}
+::view-transition-old(tab) {
+  animation: fade-out var(--motion-fast) var(--ease-out) both;
+}
+::view-transition-new(tab) {
+  animation: fade-in var(--motion-base) var(--ease-out) both;
+}
+
+/* A side panel slides in from and out to its edge; a new row in an open panel cross-fades. */
+.vt-panel .side-panel {
+  view-transition-name: panel;
+}
+::view-transition-new(panel):only-child {
+  animation: slide-in-end var(--motion-base) var(--ease-out) both;
+}
+::view-transition-old(panel):only-child {
+  animation: slide-out-end var(--motion-base) var(--ease-out) both;
+}
+
+/* The phone drawer slides from the left over a fading scrim. */
+.vt-drawer .side-col.is-open {
+  view-transition-name: drawer;
+}
+.vt-drawer .scrim {
+  view-transition-name: scrim;
+}
+::view-transition-new(drawer):only-child {
+  animation: slide-in-start var(--motion-base) var(--ease-out) both;
+}
+::view-transition-old(drawer):only-child {
+  animation: slide-out-start var(--motion-base) var(--ease-out) both;
+}
+::view-transition-new(scrim):only-child {
+  animation: fade-in var(--motion-base) var(--ease-out) both;
+}
+::view-transition-old(scrim):only-child {
+  animation: fade-out var(--motion-base) var(--ease-out) both;
+}
+
+/* A dismissed toast fades out (toastStore names it); a new one rises in. */
+::view-transition-old(toast):only-child {
+  animation: fade-out var(--motion-base) var(--ease-out) both;
+}
+.toast {
+  animation: rise-in var(--motion-base) var(--ease-out);
+}
+
+/* A menu fades in once placed; it closes at once, as a pick acts at once. */
+.menu {
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+.menu[data-placed] {
+  opacity: 1;
+}
+
+.dialog[open] {
+  animation: rise-in var(--motion-base) var(--ease-out);
+}
+.dialog[open]::backdrop {
+  animation: fade-in var(--motion-base) var(--ease-out);
+}
+
+/* A row that arrives while the page is open, such as a live feed event, fades in. */
+.tr.is-new {
+  animation: fade-in var(--motion-base) var(--ease-out);
+}
+
+/* No view transitions: new pages, panels and the drawer still come in; nothing animates out. */
+.no-vt .page {
+  animation: rise-in var(--motion-page) var(--ease-out);
+}
+.no-vt .side-panel {
+  animation: slide-in-end var(--motion-base) var(--ease-out);
+}
+.no-vt .side-col.is-open {
+  animation: slide-in-start var(--motion-base) var(--ease-out);
+}

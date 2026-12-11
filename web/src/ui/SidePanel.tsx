@@ -1,4 +1,5 @@
-import type { ParentProps } from "solid-js";
+import { type ParentProps, createSignal } from "solid-js";
+import { transition } from "./motion";
 import { createSideWidth } from "./SideEdge";
 import type { Spec } from "./sideWidth";
 
@@ -20,4 +21,14 @@ export function SidePanel(props: ParentProps<{ spec: Spec; label: string }>) {
       <Edge label={`Resize ${props.label}`} gap={GAP} />
     </>
   );
+}
+
+/** What a page's side panel shows, or undefined while it is shut. A change slides the panel in or out. */
+export function createPanelState<T>() {
+  const [open, set] = createSignal<T | undefined>(undefined);
+  const setOpen = (next: T | undefined) => {
+    if (next === open()) return;
+    transition("panel", () => set(() => next));
+  };
+  return [open, setOpen] as const;
 }

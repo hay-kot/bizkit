@@ -76,8 +76,26 @@
 
   --pad: clamp(20px, 3vw, 32px);
   --content-max: 1040px;
+  /* Motion (motion.css): fast and small. The durations stay 0 until the person's first input, so the first
+     page load never moves, and reduced motion keeps them 0. No duration passes 200 ms. */
+  --motion-fast: 0ms;
+  --motion-base: 0ms;
+  --motion-page: 0ms;
+  --motion-rise: 6px;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  /* The skeleton's sweep: a loading cue, so it runs from the first paint. */
+  --motion-shimmer: 1.4s;
+
   /* A resize edge while hovered or held: the accent. */
   --drag: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion] {
+    --motion-fast: 120ms;
+    --motion-base: 150ms;
+    --motion-page: 180ms;
+  }
 }
 
 @media (prefers-color-scheme: light) {
