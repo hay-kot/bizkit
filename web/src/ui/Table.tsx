@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { For, Match, Switch } from "solid-js";
+import { For, Match, Switch, createEffect } from "solid-js";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 
@@ -26,7 +26,18 @@ export function Table<R>(props: {
   error?: string;
   empty?: JSX.Element;
   onRow?: (row: R) => void;
+  /** Rows arrive while the page is open: a row added after the first ones fades in. */
+  live?: boolean;
 }) {
+  // Rows from the first load show at once; only later ones fade in. The effect runs after the first rows
+  // are in the page, so they never count as new.
+  let primed = false;
+  createEffect(
+    () => props.rows !== undefined,
+    (loaded) => {
+      if (loaded) primed = true;
+    },
+  );
   const tracks = () => props.columns.map((column) => column.width ?? "minmax(0, 1fr)").join(" ");
   return (
     <Switch
@@ -43,33 +54,40 @@ export function Table<R>(props: {
               </For>
             </div>
             <For each={props.rows}>
-              {(row) => (
-                <div
-                  class={{ tr: true, "is-link": !!props.onRow }}
-                  role="row"
-                  style={{ "grid-template-columns": tracks() }}
-                  tabindex={props.onRow ? 0 : undefined}
-                  onClick={() => props.onRow?.(row)}
-                  onKeyDown={(e) => {
-                    if (props.onRow && (e.key === "Enter" || e.key === " ")) {
-                      e.preventDefault();
-                      props.onRow(row);
-                    }
-                  }}
-                >
-                  <For each={props.columns}>
-                    {(column) => (
-                      <span
-                        class={{ td: true, "td-end": !!column.end, "td-actions": !!column.actions }}
-                        role="cell"
-                        data-label={column.label}
-                      >
-                        {column.cell(row)}
-                      </span>
-                    )}
-                  </For>
-                </div>
-              )}
+              {(row) => {
+                const fresh = !!props.live && primed;
+                return (
+                  <div
+                    class={{ tr: true, "is-link": !!props.onRow, "is-new": fresh }}
+                    role="row"
+                    style={{ "grid-template-columns": tracks() }}
+                    tabindex={props.onRow ? 0 : undefined}
+                    onClick={() => props.onRow?.(row)}
+                    onKeyDown={(e) => {
+                      if (props.onRow && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        props.onRow(row);
+                      }
+                    }}
+                  >
+                    <For each={props.columns}>
+                      {(column) => (
+                        <span
+                          class={{
+                            td: true,
+                            "td-end": !!column.end,
+                            "td-actions": !!column.actions,
+                          }}
+                          role="cell"
+                          data-label={column.label}
+                        >
+                          {column.cell(row)}
+                        </span>
+                      )}
+                    </For>
+                  </div>
+                );
+              }}
             </For>
           </div>
         </div>

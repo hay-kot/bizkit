@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { transition } from "../ui/motion";
 
 const [drawerOpen, setDrawerOpen] = createSignal(false);
 
@@ -23,13 +24,13 @@ function setPageInert(inert: boolean) {
 
 export function openDrawer() {
   setPageInert(true);
-  setDrawerOpen(true);
+  transition("drawer", () => setDrawerOpen(true));
 }
 
 /** `restoreFocus` is false when something else takes the focus next, such as the search dialog. */
 export function closeDrawer(restoreFocus = true) {
   if (!drawerOpen()) return;
   setPageInert(false);
-  setDrawerOpen(false);
+  transition("drawer", () => setDrawerOpen(false));
   if (restoreFocus) menuButton?.focus();
 }

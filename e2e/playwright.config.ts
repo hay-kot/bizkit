@@ -13,6 +13,8 @@ export default defineConfig({
     baseURL: process.env.BASE_URL,
     trace: 'on-first-retry',
     ...devices['Desktop Chrome'],
+    // The app turns its motion off for reduced motion, so a test never waits on or races an animation.
+    contextOptions: { reducedMotion: 'reduce' },
   },
   projects: [
     { name: 'smoke', testDir: 'tests/smoke' },

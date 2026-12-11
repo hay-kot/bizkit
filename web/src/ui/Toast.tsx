@@ -9,6 +9,7 @@ export function Toaster() {
       <For each={toasts()}>
         {(item) => (
           <div
+            data-toast={item.id}
             class={{
               toast: true,
               "is-error": item.tone === "error",

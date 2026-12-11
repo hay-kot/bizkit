@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { transition } from "./motion";
 
 export type Tone = "info" | "ok" | "error";
 
@@ -13,8 +14,12 @@ export const lifetime = (tone: Tone) => (tone === "error" ? 10_000 : 5_000);
 
 let next = 1;
 
+/** Removes a toast; it fades out where motion is on. */
 export function dismiss(id: number) {
-  setItems((all) => all.filter((item) => item.id !== id));
+  if (!items().some((item) => item.id === id)) return;
+  transition("toast", () => setItems((all) => all.filter((item) => item.id !== id)), {
+    named: document.querySelector<HTMLElement>(`[data-toast="${id}"]`) ?? undefined,
+  });
 }
 
 /**

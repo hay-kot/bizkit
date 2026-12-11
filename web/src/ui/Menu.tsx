@@ -80,9 +80,9 @@ export function Menu(props: {
       style={{
         left: `${spot()?.left ?? 0}px`,
         top: `${spot()?.top ?? 0}px`,
-        // Not visibility: a hidden menu cannot take the focus it asks for once placed.
-        opacity: spot() ? "1" : "0",
       }}
+      // Shown by opacity, not visibility (motion.css): a hidden menu cannot take the focus it asks for.
+      data-placed={spot() ? "" : undefined}
       onKeyDown={onKey}
     >
       <For each={props.items.map((item, at) => ({ item, at }))}>

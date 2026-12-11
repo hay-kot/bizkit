@@ -3,7 +3,7 @@ import { type Form, type Submission, type SubmissionStatus, api } from "../../ap
 import { formatTime } from "../../format";
 import { createLoad } from "../../load";
 import { EmptyState } from "../../ui/EmptyState";
-import { SidePanel } from "../../ui/SidePanel";
+import { SidePanel, createPanelState } from "../../ui/SidePanel";
 import { act } from "../../ui/submit";
 import { Tabs } from "../../ui/Tabs";
 import { Table } from "../../ui/Table";
@@ -35,7 +35,7 @@ export function Submissions(props: { ws: string; p: string; form: Form; onChange
   const [tail, setTail] = createSignal<Tail | undefined>(undefined);
   const [moreError, setMoreError] = createSignal<string | undefined>(undefined);
   const [loadingMore, setLoadingMore] = createSignal(false);
-  const [open, setOpen] = createSignal<string | undefined>(undefined);
+  const [open, setOpen] = createPanelState<string>();
 
   createEffect(
     () => `${id()}/${status()}`,
@@ -121,7 +121,7 @@ export function Submissions(props: { ws: string; p: string; form: Form; onChange
           onChange={setStatus}
         />
       </div>
-      <div class="with-panel">
+      <div class="with-panel" role="tabpanel" aria-label={status() === "spam" ? "Spam" : "Inbox"}>
         <div class="panel-main">
           <Table<Submission>
             label="Submissions"
