@@ -1,7 +1,8 @@
-/* Motion: page, tab, panel, drawer and toast changes, and the menus, dialogs and rows that appear. Every
-   duration is a token from tokens.css, 0 until the first input and under reduced motion. Changes run as view
-   transitions (ui/motion.ts); the no-vt rules stand in where the browser has none. Only the named part
-   moves: the rest of the page (the root) changes at once, so nothing waits on an animation. */
+/* Motion: page, panel, drawer and toast changes, the tab underline, and the menus, dialogs and rows that
+   appear. Every duration is a token from tokens.css, 0 until the first input and under reduced motion.
+   Changes run as view transitions (ui/motion.ts); the no-vt rules stand in where the browser has none. Only
+   the named part moves: the rest of the page (the root) changes at once, so nothing waits on an animation.
+   A tab change has no transition: its panel swaps at once and only the underline slides. */
 
 @keyframes rise-in {
   from {
@@ -46,22 +47,19 @@
 ::view-transition {
   pointer-events: none;
 }
-::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
 }
+/* No group morphs its size or place: a named part snaps to its new box, and only its opacity or a small
+   offset animates. A morph stretches the snapshot when the old and new boxes differ. */
 ::view-transition-group(*) {
-  animation-duration: var(--motion-base);
-  animation-timing-function: var(--ease-out);
+  animation: none;
 }
 
 /* A new page: the content fades and rises in; the sidebar and the top row stay where they are. */
 .vt-page .page {
   view-transition-name: page;
-}
-::view-transition-group(page) {
-  animation: none;
 }
 ::view-transition-old(page) {
   animation: fade-out var(--motion-fast) var(--ease-out) both;
@@ -70,18 +68,7 @@
   animation: rise-in var(--motion-page) var(--ease-out) both;
 }
 
-/* A tab change cross-fades the tab panel (Tabs names it while the change runs). */
-::view-transition-group(tab) {
-  animation: none;
-}
-::view-transition-old(tab) {
-  animation: fade-out var(--motion-fast) var(--ease-out) both;
-}
-::view-transition-new(tab) {
-  animation: fade-in var(--motion-base) var(--ease-out) both;
-}
-
-/* A side panel slides in from and out to its edge; a new row in an open panel cross-fades. */
+/* A side panel slides in from and out to its edge; a new row in an open panel swaps at once. */
 .vt-panel .side-panel {
   view-transition-name: panel;
 }
