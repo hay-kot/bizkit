@@ -1,6 +1,7 @@
 import type { Rejection } from "./api";
-import { headersText, receivedAt } from "./model";
 import { PanelClose } from "../../ui/PanelClose";
+import { HeadersList } from "./HeadersList";
+import { receivedAt } from "./model";
 
 /** One refused delivery: when it came, why it failed and the headers it carried. */
 export function RejectionPanel(props: { rejection: Rejection; onClose: () => void }) {
@@ -16,10 +17,7 @@ export function RejectionPanel(props: { rejection: Rejection; onClose: () => voi
         <dt>reason</dt>
         <dd>{props.rejection.reason}</dd>
       </dl>
-      <h4>headers</h4>
-      <pre class="event-text" tabindex="0" aria-label="Headers">
-        {headersText(props.rejection.headers) || "No headers kept."}
-      </pre>
+      <HeadersList headers={props.rejection.headers} />
     </div>
   );
 }

@@ -50,11 +50,11 @@ export function Rejections(props: { ws: string; p: string; id: string }) {
               {
                 key: "at",
                 label: "Received",
-                width: "minmax(0, 2fr)",
+                width: "minmax(140px, 2fr)",
                 cell: (r) => (
                   <button
                     type="button"
-                    class="link"
+                    class="row-pick"
                     aria-pressed={open()?.id === r.id ? "true" : "false"}
                     onClick={() => setOpen(open()?.id === r.id ? undefined : r)}
                   >
