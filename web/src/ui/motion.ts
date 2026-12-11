@@ -1,7 +1,7 @@
 import { flush } from "solid-js";
 
 /** What a view transition moves; motion.css styles each one. */
-export type MotionKind = "page" | "tab" | "panel" | "drawer" | "toast";
+export type MotionKind = "page" | "panel" | "drawer" | "toast";
 
 const root = document.documentElement;
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");

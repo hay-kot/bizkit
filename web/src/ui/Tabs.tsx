@@ -1,7 +1,6 @@
 import { Dynamic } from "@solidjs/web";
 import { For, createEffect } from "solid-js";
 import type { Icon } from "./icons";
-import { transition } from "./motion";
 
 export type TabItem<T extends string> = { id: T; label: string; icon?: Icon };
 
@@ -12,9 +11,10 @@ export function Tabs<T extends string>(props: {
   value: T;
   onChange: (id: T) => void;
 }) {
+  // A tab change swaps the panel at once: no view transition, which would overlay the old panel's snapshot
+  // on the new one. Only the underline moves.
   const pick = (id: T) => {
-    if (id === props.value) return;
-    transition("tab", () => props.onChange(id), { named: panelOf(list) });
+    if (id !== props.value) props.onChange(id);
   };
   const move = (event: KeyboardEvent, at: number) => {
     const last = props.items.length - 1;
@@ -93,13 +93,4 @@ export function Tabs<T extends string>(props: {
       <span class="tab-ink" aria-hidden="true" ref={(el) => (ink = el)} />
     </div>
   );
-}
-
-/** The tab panel these tabs switch: the next tabpanel after the row or after one of its wrappers. */
-function panelOf(list: HTMLElement | undefined) {
-  for (let at = list; at; at = at.parentElement ?? undefined) {
-    const next = at.nextElementSibling;
-    if (next instanceof HTMLElement && next.getAttribute("role") === "tabpanel") return next;
-  }
-  return undefined;
 }
